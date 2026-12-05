@@ -1,0 +1,2 @@
+﻿name,src_file,src_line,total_ns,total_perc,counts,mean_ns,min_ns,max_ns,std_ns
+scene step,C:\Users\aramv\OneDrive\Escritorio\LIBERTY\apps\sandbox\scene_demo.cpp,236,10154567,0.117731,5158,1968,20,254434,9890.947087

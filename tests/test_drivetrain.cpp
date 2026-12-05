@@ -1,0 +1,91 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+
+#include "liberty/game/drivetrain.hpp"
+#include "liberty/game/vehicle_config.hpp"
+
+namespace {
+
+constexpr float kStep = 1.0f / 60.0f;
+constexpr float kTorqueEpsilon = 1.0e-4f;
+constexpr float kRpmEpsilon = 1.0e-3f;
+
+liberty::game::VehicleConfig default_config() {
+  return liberty::game::VehicleConfig{};
+}
+
+}  // namespace
+
+// Sin acelerador el motor gira al ralentí pero no entrega par.
+TEST_CASE("transmision: sin acelerador no entrega par", "[vehicle]") {
+  const liberty::game::VehicleConfig config = default_config();
+  liberty::game::Drivetrain drivetrain(config);
+
+  const float torque = drivetrain.update(0.0f, 0.0f, kStep);
+  const float rpm = drivetrain.rpm();
+
+  REQUIRE(std::abs(torque) < kTorqueEpsilon);
+  REQUIRE(std::abs(rpm - config.idle_rpm) < kRpmEpsilon);
+}
+
+// A igual velocidad y régimen, más acelerador implica más par.
+TEST_CASE("transmision: mas acelerador entrega mas par", "[vehicle]") {
+  const liberty::game::VehicleConfig config = default_config();
+  liberty::game::Drivetrain half_throttle_drivetrain(config);
+  liberty::game::Drivetrain quarter_throttle_drivetrain(config);
+
+  const float half_throttle_torque =
+      half_throttle_drivetrain.update(0.5f, 0.0f, kStep);
+  const float quarter_throttle_torque =
+      quarter_throttle_drivetrain.update(0.25f, 0.0f, kStep);
+
+  REQUIRE(half_throttle_torque > quarter_throttle_torque);
+  REQUIRE(quarter_throttle_torque > 0.0f);
+}
+
+// Acelerando de 0 a 40 m/s la caja debe encadenar varias subidas de marcha sin
+// que el régimen supere el corte.
+TEST_CASE("transmision: sube de marcha al llegar al regimen", "[vehicle]") {
+  const liberty::game::VehicleConfig config = default_config();
+  liberty::game::Drivetrain drivetrain(config);
+
+  for (int i = 0; i <= 400; ++i) {
+    const float speed = static_cast<float>(i) * 0.1f;
+    drivetrain.update(1.0f, speed, kStep);
+  }
+
+  const int final_gear = drivetrain.gear();
+  const float final_rpm = drivetrain.rpm();
+
+  REQUIRE(final_gear >= 3);
+  REQUIRE(final_rpm >= config.idle_rpm);
+  REQUIRE(final_rpm <= config.max_rpm + 1.0f);
+}
+
+// Mientras dura el cambio el par es nulo; al agotarse el temporizador vuelve a
+// haber tracción.
+TEST_CASE("transmision: el cambio corta el par", "[vehicle]") {
+  const liberty::game::VehicleConfig config = default_config();
+  liberty::game::Drivetrain drivetrain(config);
+
+  // A 20 m/s en primera el régimen pide subida de marcha.
+  drivetrain.update(1.0f, 20.0f, kStep);
+
+  REQUIRE(drivetrain.shifting());
+  REQUIRE(drivetrain.wheel_torque() == 0.0f);
+
+  int steps = 0;
+  while (drivetrain.shifting() && steps < 1000) {
+    drivetrain.update(1.0f, 20.0f, kStep);
+    ++steps;
+  }
+
+  REQUIRE(!drivetrain.shifting());
+
+  // El paso que agota el temporizador aún entrega cero; el siguiente ya tracciona.
+  const float torque = drivetrain.update(1.0f, 20.0f, kStep);
+
+  REQUIRE(torque > 0.0f);
+  REQUIRE(drivetrain.wheel_torque() > 0.0f);
+}

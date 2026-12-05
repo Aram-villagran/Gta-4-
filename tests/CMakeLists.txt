@@ -1,0 +1,22 @@
+find_package(Catch2 3 CONFIG REQUIRED)
+
+add_executable(liberty_tests
+  test_allocations.cpp
+  test_arena.cpp
+  test_camera.cpp
+  test_determinism.cpp
+  test_drivetrain.cpp
+  test_events.cpp
+  test_jobs.cpp
+  test_physics.cpp
+  test_player.cpp
+  test_time.cpp
+  test_tire.cpp
+  test_vehicle.cpp
+)
+
+target_link_libraries(liberty_tests PRIVATE liberty::core liberty::physics
+                                             liberty::game Catch2::Catch2WithMain)
+
+include(Catch)
+catch_discover_tests(liberty_tests)

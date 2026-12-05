@@ -1,0 +1,13 @@
+{
+  "name": "liberty",
+  "version": "0.3.0",
+  "description": "LIBERTY: technical reconstruction of open-world urban simulation systems",
+  "dependencies": [
+    "sdl3",
+    "catch2",
+    "tracy",
+    "joltphysics",
+    "glm",
+    "entt"
+  ]
+}
