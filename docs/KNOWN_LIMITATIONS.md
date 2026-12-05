@@ -41,6 +41,48 @@ Este documento existe para impedir que el proyecto se engañe a sí mismo. Todo 
 - **Radio medido solo a 0,5 m/s y volante a tope.** No valida subviraje a velocidad de carretera ni estabilidad transitoria; el ensayo es estacionario.
 - **Sin medición Tracy del vehículo.** El costo por paso del controlador (4 raycasts + 4 evaluaciones de neumático) no está medido todavía contra el presupuesto de física de ≤ 3 ms.
 
+### Límites de P2.4 (2026-12-05)
+
+- **Daño sin deformación.** Cinco flotantes por vehículo; no hay abolladuras, cristales rotos, piezas sueltas ni pérdida de geometría. La presentación puede leer `damage()`, pero la malla no cambia.
+- **Daño acumulativo sin reparación.** No hay taller, ni `clear()` en juego, ni desgaste por uso: solo impactos.
+- **Zonas por caja local.** El punto de contacto se clasifica con umbrales fijos sobre el marco del chasis; un golpe en un vértice ambiguo puede caer en una zona vecina. No hay zonas de cristales ni de ocupantes.
+- **Un impacto por contacto nuevo.** Jolt avisa del primer punto del manifold (`OnContactAdded`); un golpe que genere varios puntos o contactos sucesivos aporta varios golpes pequeños, no un único pico.
+- **Efectos lineales.** Par, ángulo y adherencia degradan proporcionalmente al daño; no hay umbrales de fallo mecánico (motor que se cala, dirección que se bloquea) ni probabilidad de avería.
+- **Entrada/salida instantáneas.** No hay animación ni duración: la cápsula desaparece y la transformación ocurre en un paso. La puerta está siempre en el costado izquierdo.
+- **Salida sin comprobación de hueco.** Si hay un obstáculo en la puerta, la cápsula se coloca dentro; Jolt la resuelve en los pasos siguientes con penetración inicial.
+- **Cámara de conducción rígida.** Sin control manual, sin zoom, sin cabeceo dinámico ni oscilación por aceleración; la guiñada solo sigue el rumbo con un retardo fijo de 4 s⁻¹.
+
+### Límites de P2.5 (2026-12-05)
+
+- **Peatón provisional.** `PedestrianController` no es la IA de P4: ruta fija en ping-pong, una sola velocidad, sin percepción (solo mide distancia, cierre y línea de visión a *un* vehículo), sin memoria, sin utilidad ni estados de espera/cruce/huida. No hay esqueleto, animación ni reacción al impacto.
+- **Una regla de cede, no un planificador.** Retrocede en línea recta al extremo seguro más cercano de su ruta; no elige itinerario, no mide huecos ni asiente con la cabeza al conductor. La histéresis de 3 s/5 s es un par de umbrales fijos.
+- **El peatón no es una amenaza para el coche.** Aunque lo atropelle, la cápsula de 80 kg apenas altera el chasis; no hay eventos de atropello, ni consecuencias, ni registro.
+- **Manzana de una sola calle.** 8 m de calzada, dos aceras y dos fachadas rectangulares; sin cruces, semáforos, mobiliario, aparcamiento ni tráfico. El tráfico y la red de calles llegan en P3.
+- **Cámara sin control.** Cambia sola entre persecución y seguimiento; la guiñada a pie sigue la dirección de movimiento (`atan2`) con suavizado de 6 s⁻¹ dependiente del paso. No hay ratón, ni órbita, ni zoom.
+- **Vista 2D de depuración.** `--block01` dibuja la manzana en cenital con SDL3: no hay malla 3D, iluminación, materiales ni animación. El desplazamiento de la ventana cambia lo que se ve, no lo que se simula.
+- **Sin registro de eventos de la manzana.** Entrar, salir, ceder el paso o chocar no publican eventos en el bus de P0; la presentación lee estado, no eventos de juego. Las reglas de delito y testigos llegan en P5.
+- **Sin LOD de simulación.** El vehículo se actualiza cada paso aunque esté aparcado: 19,2 µs de media por paso en Release (PERFORMANCE). Con veinte vehículos IA serían ~0,38 ms por paso; el LOD de simulación es una decisión pendiente (ADR-0009, P3).
+
+### Límites de P3.1–P3.2 (2026-12-05)
+
+- **Red de carriles rectos.** Los carriles van de nodo a nodo sin curvas ni arcos: un giro cambia el rumbo de golpe en el nodo y el vehículo lo afronta a velocidad de carril. No hay carriles de giro, anchos variables, jerarquía de vías ni aceras en el grafo.
+- **Una intersección es un punto.** Todos los carriles de un cruce comparten nodo; no hay caja de intersección, prioridad, ni control de ocupación hasta P3.4.
+- **Continuación única.** `LaneFollower` toma la primera continuación del carril; no elige el giro según el destino ni respeta la preferencia de paso. No hay rutas origen-destino.
+- **Seguimiento sin feedback lateral explícito.** El control es persecución pura sobre el punto de mira: no corrige por error lateral directo ni anticipa curvatura (no hay curvatura que anticipar en un carril recto). El controlador tampoco gobierna el freno por obstáculo: la distancia de seguridad llega con el IDM de P3.3.
+- **Límite de velocidad uniforme por carril.** Un único límite por carril, sin señales, sin cambios por clima ni por proximidad a una intersección.
+- ~~**Sin tráfico todavía.**~~ `LaneFollower` se prueba con un vehículo aislado; no hay flota, ni interacción entre vehículos, ni oclusión entre ellos. *(Superado en P3.3: `TrafficFleet` añade la flota y su interacción; ver EV-M-009.)*
+
+### Límites de P3.3 (2026-12-05)
+
+- **Una sola calibración de conductor.** Todos los vehículos comparten los mismos parámetros del IDM (A 1,5; b 2,0; s₀ 2,0 m; T 1,4 s; δ 4). No hay conductores agresivos, lentos ni distraídos, ni dispersión estadística entre coches.
+- **Sin cambio de carril voluntario.** El único cambio de carril es el de continuación al final del carril actual (el primero de `next`); no hay adelantamiento, ni elección de carril por destino, ni maniobra de incorporación.
+- **Líder por ruta, no por espacio.** `route_gap` recorre el mismo carril o hasta 8 continuaciones para cada pareja, así que cada paso cuesta O(N²) en coches. Con 20 coches es despreciable (≈0,1 ms por paso en Release), pero no es la estructura que se usará con la ciudad entera: la partición espacial y el LOD de P3.5 lo sustituyen.
+- **El IDM solo modula la velocidad.** La dirección sigue siendo persecución pura sin anticipación de giro; la aceleración del IDM se integra con un horizonte fijo de 1 s y se recorta entre 0 y el límite del carril. Es un acoplamiento, no el IDM canónico que actúa directamente sobre el acelerador.
+- **Sin semáforos ni prioridad.** Una intersección sigue siendo un punto: los coches se cruzan guiados solo por el IDM y por la suerte de no compartir trayectoria exacta. Los escenarios medidos no tienen cruces reales (recta y anillo de un solo sentido por carril); el cruce con conflicto llega en P3.4.
+- **Rectas y giros en el nodo.** Los carriles son rectos: en el anillo el vehículo cambia de rumbo de golpe al pasar de carril. El IDM no frena por la curvatura porque no hay curvatura que medir; solo la anticipación de giro del seguidor reduce la velocidad antes del nodo.
+- **Flota fuera de la escena de juego.** `TrafficFleet` no está integrada en Block 01 ni en la ventana del sandbox: vive en tests y en `--traffic-metrics`. No hay interacción con el coche del jugador, con los peatones ni con el daño.
+- **Sin coche de emergencia.** El caso prioritario del entregable de P3 se implementa en P3.4.
+
 ## 3. Lo que este proyecto no pretende
 
 - Competir con un estudio.

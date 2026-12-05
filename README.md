@@ -4,7 +4,7 @@ Proyecto de reconstrucción técnica de la **arquitectura funcional** de un mund
 
 ## Estado
 
-**P1 — mundo y física: criterios de salida cumplidos, pendiente de gate.** Existen núcleo determinista, física sobre Jolt 5.7, jugador-cápsula, cámara con colisión, escena visual mínima y 32 tests en verde en Debug y Release. Ver [docs/ROADMAP.md](docs/ROADMAP.md) y [docs/CHANGELOG.md](docs/CHANGELOG.md).
+**P3 — navegación y tráfico: en curso (P3.1–P3.3 completadas).** P2 quedó cerrada con el gate del 2026-12-05: vehículo con tren motriz, neumáticos, daño por zonas, entrada/salida y cámara, y Block 01 jugable (M1). P3 añade la red viaria con la manzana de prueba en cruz, el seguidor de carril sobre el vehículo real y una flota de 20 vehículos IA con modelo IDM. 73 tests en verde en Debug y Release. Ver [docs/ROADMAP.md](docs/ROADMAP.md) y [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
 ## Compilación y uso
 
@@ -25,6 +25,12 @@ Modos del sandbox:
 | `liberty_sandbox.exe --physics` | CCD 100/100 y estrés de 200 cuerpos con p50/p99 |
 | `liberty_sandbox.exe --scene --window-seconds 10` | Escena cenital con suelo, pared, cajas y esfera |
 | `liberty_sandbox.exe --camera-stress` | Recorrido de cámara de 30 min; falla si penetra más de 5 cm |
+| `liberty_sandbox.exe --vehicle` | Asentamiento, 0–100 km/h, frenada desde 50 km/h y radio de giro |
+| `liberty_sandbox.exe --vehicle-damage` | Choque contra pared con el aviso de contactos real |
+| `liberty_sandbox.exe --block01` | Block 01 jugable en cenital: WASD/flechas, E para entrar o salir |
+| `liberty_sandbox.exe --block01-metrics` | 0–50 km/h, evitación del peatón y error de salida |
+| `liberty_sandbox.exe --lane-metrics` | Seguimiento de carril, corrección lateral y límite de velocidad |
+| `liberty_sandbox.exe --traffic-metrics` | 20 coches en recta y en anillo durante 10 min: separación, oscilación y colisiones |
 
 ## Principios
 

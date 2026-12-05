@@ -44,7 +44,7 @@ Salida:
 
 ### P2 — Vehículos (12–16 semanas)
 
-> **Estado (2026-12-05):** **en curso.** P2.1–P2.3 completadas con métricas medidas (`0–100 = 8,32 s`, `frenada = 11,87 m`, `radio = +0,1 %` del modelo). Quedan P2.4 (daño, entrada/salida, cámara de conducción) y P2.5 (integración de Block 01).
+> **Estado (2026-12-05):** **gate aprobado; fase cerrada.** P2.1–P2.5 completadas. Métricas medidas: `0–100 = 8,32 s`, `frenada = 11,87 m`, `radio = +0,1 %` del modelo, transición con error < 2 cm, Block 01 con `0–50 = 3,92 s`, paso junto al peatón a 5,9 m de distancia y 100/100 semillas sin atropello; medición Tracy del vehículo hecha (19,2 µs por paso).
 
 Módulos: 28–30, 33.
 
@@ -54,22 +54,33 @@ Subfases:
 
 1. **P2.1 — Núcleo mecánico:** `VehicleConfig`, curva de par, caja automática, Pacejka simplificada y tests unitarios. *(Completada 2026-12-05.)*
 2. **P2.2 — Chasis raycast:** 4 ruedas con suspensión spring-damper, fuerzas de neumático y controlador sobre Jolt. *(Completada 2026-12-05.)*
-3. **P2.3 — Métricas:** 0–100 km/h, frenada desde 50 km/h y radio de giro; banco de pruebas `--vehicle`. *(Completada 2026-12-05; medición Tracy específica pendiente.)*
-4. **P2.4 — Daño y transiciones:** zonas de daño (ADR-0010), entrada/salida del jugador y cámara de conducción.
-5. **P2.5 — Integración Block 01:** calle, coche, peatón y cámara; M1.
+3. **P2.3 — Métricas:** 0–100 km/h, frenada desde 50 km/h y radio de giro; banco de pruebas `--vehicle`. *(Completada 2026-12-05; medición Tracy del vehículo hecha en P2.5: 19,2 µs por paso.)*
+4. **P2.4 — Daño y transiciones:** zonas de daño (ADR-0010), entrada/salida del jugador y cámara de conducción. *(Completada 2026-12-05.)*
+5. **P2.5 — Integración Block 01:** calle, coche, peatón y cámara; M1. *(Completada 2026-12-05.)*
 
 Salida:
 - 0–100 en 8,5 s ±0,5 con parámetros de referencia.
 - Frenada 50 km/h → 12 m ±1.
 - Giro estacionario ±5 % del modelo teórico.
 - Transición entrar/salir con error < 2 cm.
+- Peatón que cruza y evita el coche en ≥ 95/100 semillas.
 - **Milestone M1: Block 01 jugable.**
 
 ### P3 — Navegación y tráfico (8–10 semanas)
 
+> **Estado (2026-12-05):** **en curso.** P3.1 (red viaria), P3.2 (seguimiento de carril) y P3.3 (IDM y flota) completadas; P3.4 en preparación. Gate de P2 aprobado el 2026-12-05.
+
 Módulos: 15, 31–32, parte de 48.
 
 Entregable: grafo de carreteras de una manzana de prueba, 20 vehículos IA con IDM y FSM de intersección, semáforos, vehículo de emergencia.
+
+Subfases:
+
+1. **P3.1 — Red viaria:** nodos, carriles rectos con desplazamiento lateral, longitud, límite de velocidad, conexiones entre carriles contiguos y consultas de geometría (`point_at`, `heading_at`); manzana de prueba en cruz. *(Completada 2026-12-05.)*
+2. **P3.2 — Seguimiento de carril:** controlador que lleva el vehículo por un carril con dirección por error lateral y angular, y aceleración por distancia de seguridad. *(Completada 2026-12-05.)*
+3. **P3.3 — IDM y flota:** modelo de seguimiento con separación estable, 20 vehículos en la manzana y ausencia de colisiones no resueltas en 10 minutos. *(Completada 2026-12-05.)*
+4. **P3.4 — Intersecciones y semáforos:** FSM de aproximación, espera y cruce; semáforo respetado en ≥ 95 % de los cruces; vehículo de emergencia como caso prioritario.
+5. **P3.5 — LOD de simulación y M2:** niveles de simulación por distancia sin discontinuidades visibles y tráfico colectivo cerrado en la manzana.
 
 Salida:
 - 20 vehículos sin colisiones no resueltas en 10 min.

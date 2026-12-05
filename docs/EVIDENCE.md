@@ -200,6 +200,237 @@ Estado:        cerrada para estos escenarios
 Siguiente:     P2.4 (dano, entrada/salida, camara); medicion Tracy del vehiculo.
 ```
 
+### EV-M-005 — Daño por zonas y transiciones (P2.4)
+
+```
+ID:            EV-M-005
+Subsistema:    Vehículos (daño), interacción jugador-vehículo, cámara de conducción
+Hipótesis:     Un choque frontal a velocidad de carretera produce daño de zona
+               medible y efectos monótonos sobre dirección y adherencia; la
+               entrada y salida del jugador conserva posiciones con error
+               menor de 2 cm, y la cámara de conducción queda detrás del
+               vehículo y no atraviesa geometría.
+Condiciones:   Windows 11, MSVC 19.44, build Debug y Release, Jolt 5.7,
+               paso fijo 1/60 s, Jolt en precision simple (RVec3 == Vec3).
+Procedimiento: (1) CTest completo en ambos perfiles (58 casos). (2) Banco
+               --vehicle-damage: suelo plano, pared a 40 m y acelerador a
+               fondo; el aviso de contactos de PhysicsWorld llama a
+               VehicleController::handle_contact, que traduce el punto al
+               marco local y asigna zona. (3) Tests de daño unitarios y de
+               integración: umbral, saturación, mapeo de zonas por punto
+               local, motor dañado frente a sano a los 4 s, desvío de
+               dirección por lado. (4) Test de entrada/salida: jugador junto
+               a la puerta, entrada, comprobación de que la cápsula inactiva
+               no se mueve, salida y distancia al punto de puerta tras un
+               paso. (5) Tests de cámara: posición detrás, pared trasera y
+               retardo de guiñada ante un giro de 90 grados.
+Resultado:     58/58 tests en ambos perfiles.
+               Choque: impacto a 58,1 km/h, zona frontal 0,35, steer_scale
+               0,79; motor, trasera y laterales sin daño (el golpe fue
+               centrado y de frente).
+               Métricas P2.1-P2.3 sin cambios con daño nulo: 0-100 = 8,32 s,
+               frenada = 11,872 m, radio = 3,80 m (+0,1 %).
+               Salida del vehículo: error horizontal < 0,02 m y cápsula
+               apoyada a 0,90 m del suelo tras un paso.
+Interpretacion: El daño se genera desde el contacto real de Jolt, no desde un
+               script; el impacto a 58 km/h deja la dirección recortada un
+               21 % sin tocar el par, coherente con un golpe frontal centrado.
+               Las transformadas se incluyen en el evento de contacto porque
+               consultar el mundo durante el aviso viola el bloqueo de Jolt
+               (assert de prioridad de cerrojo reproducido antes de la
+               corrección).
+Alternativas:  Solo se ensaya un choque frontal centrado; impactos laterales
+               y traseros se cubren con tests sintéticos de zona, no con
+               física real. Sin deformación visual ni reparación. La
+               calibración de las constantes de efecto contra el original
+               sigue pendiente (EV-E-004).
+Confianza:     OBSERVADO
+Estado:        cerrada para estos escenarios
+Siguiente:     P2.5 (integracion de Block 01); medicion Tracy del vehiculo.
+```
+
+### EV-M-006 — Block 01: calle, coche, peatón y cámara (P2.5, M1)
+
+```
+ID:            EV-M-006
+Subsistema:    Block 01 (integración), peatón provisional, cámara
+Hipótesis:     En la manzana, un peatón que cruza cede el paso a un coche
+               lanzado entre 15 y 70 km/h en al menos 95 de 100 semillas sin
+               solaparse con él, el coche se conduce desde el aparcamiento
+               con la cámara detrás y el jugador vuelve a aparecer en la
+               puerta con error menor de 2 cm; dos ejecuciones del mismo
+               guion producen estado idéntico.
+Condiciones:   Windows 11, MSVC 19.44, build Debug y Release, Jolt 5.7,
+               paso fijo 1/60 s, GLM 1.0.3, sin entrada de acelerador tras
+               el lanzamiento inicial en el escenario de evitación.
+Procedimiento: (1) Tests [pedestrian]: 100 semillas con velocidad uniforme
+               15-70 km/h y desplazamiento inicial de 0 a 4 m; en cada paso
+               se comprueba el OBB del coche contra la cápsula del peatón en
+               el marco del chasis y se exige que el peatón complete el
+               cruce después de que el coche pase. (2) Test [pedestrian] de
+               cede y reanuda: coche parado sin amenaza, después lanzado a
+               12 m/s; el peatón debe retroceder a la acera. (3) Test [block01]:
+               asentar, entrar, acelerar 2 s, frenar, comprobar la cámara
+               detrás y salir. (4) Test [block01] de determinismo: dos
+               ejecuciones del mismo guion comparan posición y rumbo del
+               coche, velocidad, jugador, ambos peatones y cámara. (5) Banco
+               --block01-metrics con 0-50 km/h, distancia mínima al peatón,
+               frenada final y error de salida.
+Resultado:     62/62 tests en ambos perfiles.
+               Evitación: 100/100 semillas; distancia mínima centro a centro
+               2,09 m.
+               Block 01: 0-50 km/h = 3,92 s, el peatón cede, distancia
+               mínima al peatón 5,92 m, parada a |v| <= 1 km/h, error de
+               salida 0,004 m.
+               Determinismo: estado final idéntico bit a bit en las dos
+               ejecuciones dentro del mismo binario.
+Interpretacion: La regla de cede (tiempo hasta el choque con línea de visión
+               e histéresis) basta para evitar el atropello a todas las
+               velocidades probadas aunque el peatón solo retroceda
+               caminando: en el peor caso el coche pasa a 2,09 m del centro
+               del peatón sin tocarlo. El banco mide una distancia mayor
+               (5,92 m) porque el coche arranca desde el aparcamiento y el
+               cruce queda más lejos del punto de paso. Las métricas
+               P2.1-P2.4 no cambian.
+Alternativas:  El peatón no percibe, no recuerda y no planifica: es una regla
+               de un solo vehículo con ruta fija, no la IA de P4. No hay
+               animación ni esqueleto. La vista --block01 es cenital 2D; no
+               valida nada de presentación.
+Confianza:     OBSERVADO
+Estado:        cerrada para estos escenarios
+Siguiente:     Gate de P2 (aprobado el 2026-12-05); medicion Tracy del vehiculo
+               hecha en P2.5.
+```
+
+### EV-M-007 — Red viaria: carriles, conexiones y manzana en cruz (P3.1)
+
+```
+ID:            EV-M-007
+Subsistema:    Navegacion (red viaria)
+Hipotesis:     Una red de nodos y carriles rectos con desplazamiento lateral,
+               longitud y limite de velocidad basta para colocar un coche con
+               punto y rumbo en cualquier posicion de un carril, solo conecta
+               carriles contiguos y describe una manzana en cruz sin ambiguedad
+               geometrica.
+Condiciones:   Windows 11, MSVC 19.44, build Debug y Release, C++20, GLM
+               1.0.3, paso fijo 1/60 s (no interviene en estas pruebas).
+Procedimiento: Tests [road] (prefijo red:): (1) carril recto de 40 m con
+               punto medio, acotado de s fuera de rango y desplazamiento
+               lateral positivo; (2) carril hacia +X con desplazamiento -1,75 m
+               comprobado contra su lado derecho y su rumbo pi/2; (3) reglas de
+               conexion: consigo mismo, con un carril no contiguo y con un
+               carril contiguo, comprobando lista de continuaciones; (4)
+               make_cross(40): recuento de nodos y carriles, reparto de
+               continuaciones, longitud y rumbo de los 8 carriles y separacion
+               de 3,5 m entre los dos sentidos del brazo norte.
+Resultado:     66/66 tests en ambos perfiles; 4 casos y 42 aserciones nuevas.
+               make_cross(40): 5 nodos, 8 carriles, 4 continuaciones rectas y
+               4 salidas; los 8 rumbos coinciden con la direccion geometrica
+               con error < 1e-3; separacion de sentidos 3,5 m.
+Interpretacion: La red cubre lo necesario para P3.2 (seguimiento de carril):
+               cualquier punto de un carril tiene posicion y rumbo sin estado
+               adicional. Las conexiones contiguas son la unica transicion
+               valida, lo que deja los giros como responsabilidad explicita de
+               la FSM de interseccion (P3.4). El modelo es recto y sin curvas:
+               un giro cambia el rumbo de golpe en el nodo.
+Alternativas:  Las curvas, los carriles de giro, el ancho por carril, la
+               jerarquia de vias y las rutas origen-destino quedan fuera de
+               P3.1. No se usa un modelo de spline porque ninguna subfase de
+               P3 lo requiere todavia.
+Confianza:     OBSERVADO
+Estado:        P3.1 cerrada
+Siguiente:     P3.2 - seguimiento de carril.
+```
+
+### EV-M-008 — Seguimiento de carril con el vehículo real (P3.2)
+
+```
+ID:            EV-M-008
+Subsistema:    Navegacion (seguimiento de carril)
+Hipotesis:     Un controlador de persecucion pura sobre el carril, con mira
+               proporcional a la velocidad y control de velocidad contra el
+               limite del carril, mantiene el vehiculo dentro de 0,9 m del eje,
+               corrige un desplazamiento lateral de 1,2 m en menos de 4 s,
+               pasa al carril siguiente en el cruce y no supera el limite de
+               velocidad.
+Condiciones:   Windows 11, MSVC 19.44, Debug y Release, Jolt 5.7, paso fijo
+               1/60 s, manzana make_cross(40), configuracion de vehiculo por
+               defecto, suelo plano.
+Procedimiento: (1) Tests [lane] y banco --lane-metrics: carril norte desde 8 m
+               hasta pasar al carril de continuacion, registrando la desviacion
+               lateral maxima. (2) Arranque 1,2 m a la izquierda del eje y
+               correccion durante 4 s. (3) Carril recto de 220 m con limite
+               8 m/s durante 10 s. (4) El mismo carril con limite por defecto y
+               override externo de 5 m/s.
+Resultado:     70/70 tests en ambos perfiles. Banco identico en Debug y
+               Release: desviacion maxima 0,00 m, cruce en 4,35 s; error
+               lateral de 1,20 m reducido a 0,08 m; con limite 8 m/s, maximo y
+               final 7,98 m/s; con override 5 m/s, velocidad final 5 +- 1 m/s.
+Interpretacion: El seguimiento recto no necesito correccion (el coche arranca
+               alineado y el carril es recto, de ahi 0,00 m), pero la prueba de
+               desplazamiento demuestra que la direccion corrige de verdad: el
+               error baja 15 veces en 4 s. El control de velocidad llega al
+               limite sin sobrepasarlo porque el freno actua antes de superarlo.
+               La transicion de carril solo evalua continuaciones rectas.
+Alternativas:  No hay curvas, ni feedback de error lateral explicito, ni
+               anticipacion del giro: la mira basta para estos carriles. La
+               eleccion de giro en una interseccion queda para P3.4 y la
+               distancia de seguridad para P3.3.
+Confianza:     OBSERVADO
+Estado:        P3.2 cerrada
+Siguiente:     P3.3 - IDM y flota de 20 vehiculos.
+```
+
+### EV-M-009 — Flota de tráfico: seguimiento IDM sin colisiones (P3.3)
+
+```
+ID:            EV-M-009
+Subsistema:    Trafico (flota de vehiculos IA)
+Hipotesis:     Un modelo IDM acoplado al seguidor de carril mantiene una
+               separacion de equilibrio estable en un platon y sostiene veinte
+               vehiculos sobre la red durante diez minutos de simulacion sin
+               solapamientos, tanto en recta como con giros en el anillo.
+Condiciones:   Windows 11, MSVC 19.44, Debug y Release, Jolt 5.7, paso fijo
+               1/60 s, configuracion de vehiculo por defecto; recta de 20 km
+               con carril a 13,9 m/s y anillo make_ring(100) con cuatro
+               carriles de 100 m; suelo plano.
+Procedimiento: (1) Tests [traffic]: equilibrio del IDM sin lider, a la
+               velocidad deseada con separacion de equilibrio y con separacion
+               nula; platon de dos coches en un carril de 10 km, 240 s de
+               rodaje y 60 s de medida de la separacion libre; veinte coches
+               (5 por carril) en el anillo durante 90 s. (2) Banco
+               --traffic-metrics: veinte coches en recta durante 10 minutos y
+               veinte coches en el anillo durante 10 minutos, registrando la
+               distancia minima entre centros de cualquier pareja, la
+               oscilacion de la separacion en el ultimo minuto, la velocidad
+               media y los cambios de carril.
+Resultado:     73/73 tests en ambos perfiles. Banco identico en Debug y
+               Release: recta con separacion minima entre centros 19,78 m,
+               separacion libre en regimen 48,58 m, oscilacion 4,2 % y
+               velocidad media 13,41 m/s; anillo con separacion minima 14,35 m,
+               velocidad media 7,60 m/s y 924 cambios de carril.
+Interpretacion: La separacion de equilibrio del IDM a 13,4 m/s es de unos 48 m
+               libres, muy por encima de los 20 m con los que arranca el
+               platon: la cola se abre de forma monotona durante la primera
+               parte del recorrido y el ultimo minuto ya oscila solo un 4,2 %,
+               lo que confirma la estabilidad del acoplamiento. En el anillo la
+               densidad (20 coches en 400 m, 20 m entre centros) impide que el
+               limite del carril sea el mando: la flota se autolimita a
+               7,60 m/s por el termino de interaccion y no se produce ningun
+               contacto. La distancia minima de 14,35 m en el anillo es mayor
+               que la del arranque porque los coches se distribuyen por la
+               ruta al cruzar los nodos.
+Alternativas:  Sin semaforos, prioridades de giro, adelantamientos ni coches
+               de emergencia: la FSM de interseccion (P3.4) es la que decidira
+               quien pasa y cuando. El lider se busca por ruta hasta 8 saltos y
+               no por particion espacial, lo que basta para 20 coches pero no
+               escala: el LOD de simulacion de P3.5 atacara ese coste. No hay
+               integracion de la flota en Block 01 todavia.
+Confianza:     OBSERVADO
+Estado:        P3.3 cerrada
+Siguiente:     P3.4 - intersecciones y semaforos.
+```
+
 ## 8. Errores conocidos del registro
 
 Ninguno todavía. Toda corrección se anota con fecha y motivo, sin borrar la entrada original.
