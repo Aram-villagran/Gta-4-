@@ -10,11 +10,14 @@ add_executable(liberty_tests
   test_drivetrain.cpp
   test_events.cpp
   test_jobs.cpp
+  test_lane_follower.cpp
   test_pedestrian.cpp
   test_physics.cpp
   test_player.cpp
+  test_road_network.cpp
   test_time.cpp
   test_tire.cpp
+  test_traffic.cpp
   test_vehicle.cpp
   test_vehicle_damage.cpp
   test_vehicle_interaction.cpp

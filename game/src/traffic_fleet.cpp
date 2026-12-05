@@ -1,0 +1,185 @@
+#include "liberty/game/traffic_fleet.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <utility>
+
+#include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
+
+namespace liberty::game {
+
+namespace {
+
+constexpr int kMaxRouteHops = 8;
+
+glm::vec2 direction_of(const Lane& lane) {
+  const glm::vec2 delta = lane.end - lane.start;
+  const float length = glm::length(delta);
+  if (length < 1.0e-5f) {
+    return glm::vec2(0.0f, 1.0f);
+  }
+  return delta / length;
+}
+
+glm::vec3 spawn_position(const VehicleConfig& config, const glm::vec2& point) {
+  return glm::vec3(point.x,
+                   config.wheel_radius + config.suspension_rest_length +
+                       config.half_extents.y,
+                   point.y);
+}
+
+}  // namespace
+
+TrafficFleet::TrafficFleet(physics::PhysicsWorld& world,
+                           const RoadNetwork& network,
+                           const VehicleConfig& vehicle_config,
+                           const std::vector<TrafficCarSpawn>& spawns,
+                           const TrafficFleetConfig& config)
+    : world_(&world), network_(&network), config_(config) {
+  cars_.reserve(spawns.size());
+  for (const TrafficCarSpawn& spawn : spawns) {
+    const Lane& lane = network.lane(spawn.lane);
+    Car car{
+        std::make_unique<VehicleController>(
+            world, vehicle_config,
+            spawn_position(vehicle_config,
+                           network.point_at(spawn.lane, spawn.progress)),
+            network.heading_at(spawn.lane)),
+        LaneFollower(network, spawn.lane, spawn.progress),
+        IdmModel(),
+        VehicleInput{},
+        std::numeric_limits<float>::infinity(),
+        0.0f,
+        0.0f,
+        spawn.lane,
+        0};
+    car.idm.set_desired_speed(lane.speed_limit);
+    if (spawn.initial_speed > 0.0f) {
+      const float heading = network.heading_at(spawn.lane);
+      world.set_linear_velocity(
+          car.vehicle->body(),
+          glm::vec3(std::sin(heading) * spawn.initial_speed, 0.0f,
+                    std::cos(heading) * spawn.initial_speed));
+    }
+    cars_.push_back(std::move(car));
+  }
+}
+
+void TrafficFleet::update(float dt) {
+  for (Car& car : cars_) {
+    compute_command(car, dt);
+  }
+  for (Car& car : cars_) {
+    car.vehicle->update(car.input, dt);
+  }
+  world_->step(dt);
+}
+
+std::size_t TrafficFleet::car_count() const { return cars_.size(); }
+
+glm::vec3 TrafficFleet::car_position(std::size_t index) const {
+  return cars_.at(index).vehicle->position();
+}
+
+float TrafficFleet::car_speed(std::size_t index) const {
+  return cars_.at(index).vehicle->speed();
+}
+
+LaneId TrafficFleet::car_lane(std::size_t index) const {
+  return cars_.at(index).follower.lane();
+}
+
+float TrafficFleet::car_progress(std::size_t index) const {
+  return cars_.at(index).follower.progress();
+}
+
+float TrafficFleet::gap_ahead(std::size_t index) const {
+  return cars_.at(index).gap;
+}
+
+float TrafficFleet::target_speed(std::size_t index) const {
+  return cars_.at(index).target_speed;
+}
+
+std::size_t TrafficFleet::lane_changes(std::size_t index) const {
+  return cars_.at(index).lane_changes;
+}
+
+const VehicleController& TrafficFleet::vehicle(std::size_t index) const {
+  return *cars_.at(index).vehicle;
+}
+
+float TrafficFleet::route_gap(const Car& from, const Car& to) const {
+  const LaneId from_lane = from.follower.lane();
+  const LaneId target_lane = to.follower.lane();
+
+  if (from_lane == target_lane) {
+    const float ahead = to.follower.progress() - from.follower.progress();
+    return ahead > 0.0f ? ahead : std::numeric_limits<float>::infinity();
+  }
+
+  // Distancia hasta el final del carril actual y longitud de cada carril
+  // intermedio, hasta encontrar el carril del líder.
+  float distance = std::max(
+      network_->lane(from_lane).length - from.follower.progress(), 0.0f);
+  LaneId id = from_lane;
+  for (int hop = 0; hop < kMaxRouteHops; ++hop) {
+    const Lane& lane = network_->lane(id);
+    if (lane.next.empty()) {
+      return std::numeric_limits<float>::infinity();
+    }
+    id = lane.next.front();
+    if (id == target_lane) {
+      return distance + std::max(to.follower.progress(), 0.0f);
+    }
+    distance += network_->lane(id).length;
+  }
+  return std::numeric_limits<float>::infinity();
+}
+
+void TrafficFleet::compute_command(Car& car, float dt) {
+  const glm::vec3 position = car.vehicle->position();
+  const glm::vec3 velocity = car.vehicle->velocity();
+  const LaneId lane_id = car.follower.lane();
+  const Lane& lane = network_->lane(lane_id);
+  car.idm.set_desired_speed(lane.speed_limit);
+
+  float best_gap = std::numeric_limits<float>::infinity();
+  float leader_speed = 0.0f;
+  for (const Car& other : cars_) {
+    if (&other == &car) {
+      continue;
+    }
+    const float gap = route_gap(car, other);
+    if (gap < best_gap) {
+      best_gap = gap;
+      const glm::vec2 direction = direction_of(network_->lane(other.follower.lane()));
+      leader_speed =
+          glm::dot(glm::vec2(other.vehicle->velocity().x,
+                             other.vehicle->velocity().z),
+                   direction);
+    }
+  }
+  car.gap = best_gap;
+  car.leader_speed = leader_speed;
+
+  const float free_gap = std::isfinite(best_gap) ? best_gap - config_.car_length
+                                                 : best_gap;
+  const float speed = car.vehicle->speed();
+  const float acceleration = car.idm.acceleration(speed, free_gap, leader_speed);
+  car.target_speed = std::clamp(speed + acceleration * config_.idm_horizon, 0.0f,
+                                lane.speed_limit);
+
+  car.follower.set_speed_limit_override(car.target_speed);
+  car.input = car.follower.update(position, velocity, car.vehicle->heading(), dt);
+
+  const LaneId current_lane = car.follower.lane();
+  if (current_lane != car.last_lane) {
+    ++car.lane_changes;
+    car.last_lane = current_lane;
+  }
+}
+
+}  // namespace liberty::game

@@ -14,8 +14,10 @@
 
 #include "block01_demo.hpp"
 #include "camera_stress.hpp"
+#include "lane_demo.hpp"
 #include "physics_demo.hpp"
 #include "scene_demo.hpp"
+#include "traffic_demo.hpp"
 #include "vehicle_demo.hpp"
 
 namespace {
@@ -224,6 +226,8 @@ int main(int argc, char** argv) {
   bool vehicle_damage_demo = false;
   bool block01_metrics = false;
   bool block01_demo = false;
+  bool lane_metrics = false;
+  bool traffic_metrics = false;
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--physics") == 0) {
       physics_demo = true;
@@ -239,6 +243,10 @@ int main(int argc, char** argv) {
       block01_demo = true;
     } else if (std::strcmp(argv[i], "--block01-metrics") == 0) {
       block01_metrics = true;
+    } else if (std::strcmp(argv[i], "--lane-metrics") == 0) {
+      lane_metrics = true;
+    } else if (std::strcmp(argv[i], "--traffic-metrics") == 0) {
+      traffic_metrics = true;
     } else if (std::strcmp(argv[i], "--headless") == 0) {
       headless_seconds = (i + 1 < argc) ? std::atoi(argv[++i]) : 10;
       if (headless_seconds <= 0) {
@@ -253,6 +261,12 @@ int main(int argc, char** argv) {
   }
   if (block01_metrics) {
     return run_block01_metrics();
+  }
+  if (lane_metrics) {
+    return run_lane_metrics();
+  }
+  if (traffic_metrics) {
+    return run_traffic_metrics();
   }
   if (block01_demo) {
     return run_block01_demo(window_seconds);
