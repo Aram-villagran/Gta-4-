@@ -42,7 +42,10 @@ TireForce TireModel::evaluate(const TireInput& input) const {
   TireForce force{};
 
   const float load = std::max(input.normal_load, 0.0f);
-  const float peak_force = config_.tire_friction * load;
+  const float friction_scale =
+      std::clamp(input.friction_scale, 0.0f, 1.0f);
+  const float peak_force =
+      config_.tire_friction * friction_scale * load;
   if (!(peak_force > 0.0f)) {
     return force;
   }

@@ -116,11 +116,46 @@ Formato: contexto → decisión → consecuencias → alternativas descartadas. 
 
 ---
 
+## ADR-0010 — Daño de vehículos: zonas acumuladas, no deformación
+
+**Contexto:** el daño visible del original es deformación de malla con pérdida de geometría. Reproducirlo exige malla deformable, materiales y un coste de física y render que no cambian el comportamiento medible del coche, que es lo que este proyecto estudia. P2 necesita, además, una señal de daño que alimente reglas, audio y HUD sin acoplar el vehículo a la presentación.
+
+**Decisión:**
+- El daño es un estado por zonas (frontal, trasera, izquierda, derecha y motor), cinco flotantes en [0, 1] acumulados por impacto.
+- El impacto se puntúa por la velocidad de cierre normal: sin daño por debajo de 2 m/s y 0,5 por zona y golpe a 22 m/s; los golpes se suman y saturan en 1.
+- El punto de contacto se traduce al marco local del chasis con la transformada que trae el aviso de contactos (el mundo está bloqueado durante el callback) y se asigna a la zona por su posición: morro central → motor, morro lateral → frontal, cola → trasera, costados → lateral.
+- Los efectos son lineales y monótonos: el motor pierde hasta el 75 % del par, el frontal hasta el 60 % del ángulo de dirección, cada lado desvía la dirección 0,10 rad × (daño_derecha − daño_izquierda), y la adherencia de cada rueda cae con su eje y su lado, con suelo del 30 %.
+- Sin reparación y sin deformación visual: la presentación puede leer `damage()` y decidir.
+
+**Consecuencias:**
+- El coste por paso es despreciable y determinista; el daño es serializable con cinco flotantes.
+- No hay abolladuras, cristales ni pérdida de piezas: KNOWN_LIMITATIONS lo declara.
+- Las constantes de efecto son objetivos de diseño hasta validarlos contra el original (EVIDENCE EV-E-004 pendiente), no hechos del original.
+
+---
+
+## ADR-0013 — Peatón de Block 01: regla de cede provisional, no IA de P4
+
+**Contexto:** el criterio de M1 exige un peatón que cruce la calle y evite el coche, pero la IA de peatones (percepción con cono visual, memoria, utilidad, HTN y animación) está planificada para P4 y depende de subsistemas que aún no existen. Posponer el peatón a P4 dejaría Block 01 sin el ciclo completo que M1 pide demostrar.
+
+**Decisión:**
+- Se implementa `PedestrianController` como módulo provisional: ruta fija en ping-pong a velocidad constante, cápsula vertical movida por velocidad y una única regla de cede.
+- La amenaza se define con tres condiciones simultáneas: distancia ≤ 26 m, velocidad de cierre ≥ 0,5 m/s y tiempo hasta el choque estimado sobre la distancia recta < 3 s, con línea de visión libre por raycast al vehículo.
+- Al ceder, el peatón retrocede en línea recta al extremo seguro más cercano de su ruta y espera; reanuda cuando la amenaza desaparece con 5 s de holgura (histéresis 3 s/5 s).
+- El módulo no comparte código con la IA futura: cuando P4 llegue, `PedestrianController` se sustituye por el controlador de percepción/utilidad y este queda como referencia de comportamiento en tests.
+
+
+**Consecuencias:**
+- Block 01 demuestra el ciclo coche → peatón → cruce sin adelantar la fase de IA.
+- La regla es honesta y medible: 100/100 semillas entre 15 y 70 km/h, distancia mínima 2,09 m.
+- El peatón no percibe, no recuerda, no planifica, no reacciona a impactos ni se anima: KNOWN_LIMITATIONS lo declara y TESTING §4.3 no lo confunde con el criterio de P4 ("peatón cruza avenida evitando tráfico en ≥ 95/100 semillas"), que se evaluará con la IA real.
+
+---
+
 ## Pendientes de decisión
 
 | ID | Tema | Fase |
 |---|---|---|
 | ADR-0008 | Formato de serialización y versionado | P6 |
 | ADR-0009 | Política de LOD de simulación (umbrales) | P3 |
-| ADR-0010 | Modelo de daño de vehículos (zonas vs. deformación) | P2 |
 | ADR-0011 | Backend de render definitivo (bgfx vs. Vulkan nativo) | P2 |

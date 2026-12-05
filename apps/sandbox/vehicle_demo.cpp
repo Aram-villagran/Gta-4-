@@ -64,6 +64,12 @@ float wrap_angle(float angle) {
   return angle;
 }
 
+/// Puente entre el aviso de contactos de la física y el vehículo.
+void on_vehicle_contact(void* context,
+                        const liberty::physics::ContactEvent& event) {
+  static_cast<liberty::game::VehicleController*>(context)->handle_contact(event);
+}
+
 }  // namespace
 
 int run_vehicle_demo() {
@@ -209,4 +215,57 @@ int run_vehicle_demo() {
       steer_radius > 0.0f &&
       std::abs(steer_radius - model_radius) <= 0.05f * model_radius;
   return (settled && accelerated && braked && steered) ? 0 : 2;
+}
+
+int run_vehicle_damage_demo() {
+  using liberty::game::DamageZone;
+  using liberty::game::VehicleDamage;
+
+  const liberty::game::VehicleConfig config;
+  Scenario scenario(config, spawn_point(config));
+  add_ground(scenario.world);
+  // Pared de frente, a 40 m: el coche llega con velocidad suficiente para que
+  // el impacto cuente (umbral 2 m/s).
+  scenario.world.add_static_box(glm::vec3(4.0f, 2.0f, 0.5f),
+                                glm::vec3(0.0f, 2.0f, 40.0f));
+  scenario.world.set_contact_callback(&on_vehicle_contact, &scenario.vehicle);
+  settle(scenario);
+
+  liberty::game::VehicleInput input{};
+  input.throttle = 1.0f;
+
+  float impact_kmh = -1.0f;
+  int impact_step = -1;
+  constexpr int kMaxSteps = 1200;
+  for (int step = 0; step < kMaxSteps; ++step) {
+    const float speed_before = scenario.vehicle.speed_kmh();
+    scenario.vehicle.update(input, kStep);
+    scenario.world.step(kStep);
+
+    if (impact_step < 0 && scenario.vehicle.damage().total() > 0.0f) {
+      impact_step = step;
+      impact_kmh = speed_before;
+    }
+    // Tras el golpe, dos segundos para que el coche se asiente.
+    if (impact_step >= 0 && step - impact_step > 120) {
+      break;
+    }
+  }
+
+  const VehicleDamage& damage = scenario.vehicle.damage();
+  std::printf(
+      "vehicle-damage: impact=%.1fkm/h total=%.3f engine=%.2f front=%.2f "
+      "rear=%.2f left=%.2f right=%.2f\n",
+      static_cast<double>(impact_kmh), static_cast<double>(damage.total()),
+      static_cast<double>(damage.zone(DamageZone::engine)),
+      static_cast<double>(damage.zone(DamageZone::front)),
+      static_cast<double>(damage.zone(DamageZone::rear)),
+      static_cast<double>(damage.zone(DamageZone::left)),
+      static_cast<double>(damage.zone(DamageZone::right)));
+  std::printf("vehicle-damage: torque_scale=%.2f steer_scale=%.2f pull=%.3f\n",
+              static_cast<double>(damage.torque_scale()),
+              static_cast<double>(damage.steer_scale()),
+              static_cast<double>(damage.steer_pull()));
+
+  return (impact_step >= 0 && damage.total() > 0.0f) ? 0 : 2;
 }

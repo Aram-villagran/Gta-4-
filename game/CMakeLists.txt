@@ -1,9 +1,14 @@
 add_library(liberty_game STATIC
+  src/block01.cpp
+  src/chase_camera.cpp
   src/drivetrain.cpp
   src/follow_camera.cpp
+  src/pedestrian.cpp
   src/player_controller.cpp
   src/tire_model.cpp
   src/vehicle_controller.cpp
+  src/vehicle_damage.cpp
+  src/vehicle_interaction.cpp
 )
 
 add_library(liberty::game ALIAS liberty_game)

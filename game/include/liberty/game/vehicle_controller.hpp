@@ -7,6 +7,7 @@
 #include "liberty/game/drivetrain.hpp"
 #include "liberty/game/tire_model.hpp"
 #include "liberty/game/vehicle_config.hpp"
+#include "liberty/game/vehicle_damage.hpp"
 #include "liberty/physics/physics_world.hpp"
 
 namespace liberty::game {
@@ -29,6 +30,15 @@ class VehicleController {
 
   void update(const VehicleInput& input, float dt);
 
+  /// Aplica un contacto nuevo. Si el vehículo participa, traduce el punto al
+  /// marco local, deduce la zona e incorpora el daño. Es seguro llamarlo desde
+  /// el callback de contactos de `PhysicsWorld`.
+  void handle_contact(const physics::ContactEvent& event);
+  /// Atajo para pruebas y herramientas: daño directo a una zona.
+  void apply_impact(DamageZone zone, float closing_speed);
+  [[nodiscard]] const VehicleDamage& damage() const;
+
+  [[nodiscard]] const VehicleConfig& config() const;
   [[nodiscard]] glm::vec3 position() const;
   [[nodiscard]] glm::vec3 velocity() const;
   [[nodiscard]] float speed() const;      // m/s, positivo hacia delante
@@ -64,6 +74,7 @@ class VehicleController {
   physics::BodyId body_;
   Drivetrain drivetrain_;
   TireModel tire_model_;
+  VehicleDamage damage_;
   std::array<Wheel, 4> wheels_{};
   float steer_angle_ = 0.0f;
 };

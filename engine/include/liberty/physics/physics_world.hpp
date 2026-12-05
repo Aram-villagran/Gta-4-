@@ -26,6 +26,31 @@ struct RayHit {
   glm::vec3 normal{0.0f};
 };
 
+/// Contacto nuevo entre dos cuerpos, tal como se entrega al llamante.
+///
+/// `normal` apunta del primer cuerpo hacia el segundo y `closing_speed` es la
+/// velocidad relativa de acercamiento en ese punto (>= 0). Los puntos de
+/// contacto se dan en coordenadas de mundo para cada cuerpo por separado:
+/// con cuerpos penetrantes no coinciden. Las transformadas de ambos cuerpos se
+/// incluyen porque durante el aviso el mundo está bloqueado: el observador no
+/// puede consultarlas.
+struct ContactEvent {
+  BodyId first;
+  BodyId second;
+  glm::vec3 point_on_first{0.0f};
+  glm::vec3 point_on_second{0.0f};
+  glm::vec3 normal{0.0f};
+  float closing_speed = 0.0f;
+  glm::vec3 position_first{0.0f};
+  glm::quat rotation_first{1.0f, 0.0f, 0.0f, 0.0f};
+  glm::vec3 position_second{0.0f};
+  glm::quat rotation_second{1.0f, 0.0f, 0.0f, 0.0f};
+};
+
+/// Se invoca durante `step`, dentro del bucle de contactos de Jolt. El
+/// llamante no debe llamar a ningún método de `PhysicsWorld` desde aquí.
+using ContactCallback = void (*)(void* context, const ContactEvent& event);
+
 /// Mundo físico de paso fijo sobre Jolt.
 ///
 /// - Un `step(dt)` equivale a un paso de simulación; el llamante controla la
@@ -58,6 +83,14 @@ class PhysicsWorld {
 
   void set_transform(BodyId body, const glm::vec3& position,
                      const glm::quat& rotation = kIdentity);
+  /// Saca o vuelve a meter un cuerpo en la simulación sin destruirlo. Un cuerpo
+  /// inactivo conserva su transformada y velocidad, pero no se simula ni
+  /// colisiona. Útil para ocultar al jugador mientras conduce.
+  void set_body_active(BodyId body, bool active);
+  /// Registra un observador de contactos nuevos. `callback` y `context` son
+  /// punteros crudos: deben seguir vivos mientras el mundo exista. Pasar
+  /// `nullptr` desactiva el aviso.
+  void set_contact_callback(ContactCallback callback, void* context);
   void set_linear_velocity(BodyId body, const glm::vec3& velocity);
   void set_continuous_collision(BodyId body, bool enabled);
   /// Fuerza aplicada en el centro de masas; Jolt la limpia tras cada step.

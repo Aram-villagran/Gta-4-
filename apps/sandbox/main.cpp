@@ -12,6 +12,7 @@
 #include "liberty/core/job_system.hpp"
 #include "liberty/core/profile.hpp"
 
+#include "block01_demo.hpp"
 #include "camera_stress.hpp"
 #include "physics_demo.hpp"
 #include "scene_demo.hpp"
@@ -220,6 +221,9 @@ int main(int argc, char** argv) {
   bool scene_demo = false;
   bool camera_stress = false;
   bool vehicle_demo = false;
+  bool vehicle_damage_demo = false;
+  bool block01_metrics = false;
+  bool block01_demo = false;
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--physics") == 0) {
       physics_demo = true;
@@ -229,6 +233,12 @@ int main(int argc, char** argv) {
       camera_stress = true;
     } else if (std::strcmp(argv[i], "--vehicle") == 0) {
       vehicle_demo = true;
+    } else if (std::strcmp(argv[i], "--vehicle-damage") == 0) {
+      vehicle_damage_demo = true;
+    } else if (std::strcmp(argv[i], "--block01") == 0) {
+      block01_demo = true;
+    } else if (std::strcmp(argv[i], "--block01-metrics") == 0) {
+      block01_metrics = true;
     } else if (std::strcmp(argv[i], "--headless") == 0) {
       headless_seconds = (i + 1 < argc) ? std::atoi(argv[++i]) : 10;
       if (headless_seconds <= 0) {
@@ -240,6 +250,15 @@ int main(int argc, char** argv) {
         window_seconds = 5;
       }
     }
+  }
+  if (block01_metrics) {
+    return run_block01_metrics();
+  }
+  if (block01_demo) {
+    return run_block01_demo(window_seconds);
+  }
+  if (vehicle_damage_demo) {
+    return run_vehicle_damage_demo();
   }
   if (vehicle_demo) {
     return run_vehicle_demo();

@@ -20,6 +20,12 @@ struct PlayerInput {
 /// vez por paso fijo.
 class PlayerController {
  public:
+  static constexpr float kCapsuleRadius = 0.35f;
+  static constexpr float kCapsuleHalfHeight = 0.55f;  // cilindro, sin tapas
+  /// Altura del centro de la cápsula sobre el suelo cuando está apoyada.
+  static constexpr float kCenterHeight =
+      kCapsuleHalfHeight + kCapsuleRadius;
+
   PlayerController(physics::PhysicsWorld& world, const glm::vec3& spawn);
   void update(const PlayerInput& input, float dt);
   [[nodiscard]] glm::vec3 position() const;

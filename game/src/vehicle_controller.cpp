@@ -8,6 +8,8 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 
+#include "liberty/core/profile.hpp"
+
 namespace liberty::game {
 
 namespace {
@@ -43,6 +45,27 @@ float clampf(float value, float low, float high) {
 
 glm::vec3 wheel_position(const glm::quat& rotation, const glm::vec3& local) {
   return rotation * local;
+}
+
+/// Zona de daño a partir de un punto en el marco local del chasis. El morro
+/// (z >= 1 m) se divide en motor si el impacto cae en la franja central; el
+/// resto de la mitad trasera es "trasero" y los laterales, izquierda/derecha.
+DamageZone damage_zone_for(const glm::vec3& local) {
+  if (local.z >= 1.0f) {
+    return std::abs(local.x) <= 0.45f ? DamageZone::engine
+                                      : DamageZone::front;
+  }
+  if (local.z <= -1.0f) {
+    return DamageZone::rear;
+  }
+  if (local.x >= 0.7f) {
+    return DamageZone::right;
+  }
+  if (local.x <= -0.7f) {
+    return DamageZone::left;
+  }
+  // Techo, bajos o zona central: el daño estructural se imputa al frontal.
+  return DamageZone::front;
 }
 
 }  // namespace
@@ -85,6 +108,7 @@ VehicleController::VehicleController(physics::PhysicsWorld& world,
 }
 
 void VehicleController::update(const VehicleInput& input, float dt) {
+  LIBERTY_ZONE_SCOPED("vehicle update");
   if (dt <= 0.0f) {
     return;
   }
@@ -128,10 +152,17 @@ void VehicleController::update(const VehicleInput& input, float dt) {
   }
 
   const float total_drive_torque =
-      drivetrain_.update(throttle, driven_wheel_speed, dt);
+      drivetrain_.update(throttle, driven_wheel_speed, dt) *
+      damage_.torque_scale();
 
+  // El daño frontal recorta el ángulo máximo; el lateral descentra la
+  // dirección hacia el lado dañado (pull), incluso con el volante centrado.
+  const float steer_limit =
+      config_.max_steer_angle * damage_.steer_scale();
   const float target_steer =
-      clampf(input.steer, -1.0f, 1.0f) * config_.max_steer_angle;
+      clampf(clampf(input.steer, -1.0f, 1.0f) * steer_limit +
+                 damage_.steer_pull(),
+             -steer_limit, steer_limit);
   const float steer_step = config_.steer_rate * dt;
   steer_angle_ +=
       clampf(target_steer - steer_angle_, -steer_step, steer_step);
@@ -168,7 +199,11 @@ void VehicleController::update(const VehicleInput& input, float dt) {
   const float wheel_radius = config_.wheel_radius;
   const float quarter_mass = std::max(config_.mass * 0.25f, 1.0f);
 
-  for (Wheel& wheel : wheels_) {
+  for (std::size_t wheel_index = 0; wheel_index < wheels_.size();
+       ++wheel_index) {
+    Wheel& wheel = wheels_[wheel_index];
+    const float grip_scale =
+        damage_.wheel_grip_scale(static_cast<int>(wheel_index));
     const glm::vec3 attach =
         center + wheel_position(rotation, wheel.local_position);
     const std::optional<physics::RayHit> hit =
@@ -247,7 +282,7 @@ void VehicleController::update(const VehicleInput& input, float dt) {
         std::atan2(-wheel.filtered_lateral_velocity, lateral_denominator);
 
     const TireForce tire = tire_model_.evaluate(
-        TireInput{slip_ratio, slip_angle, wheel.normal_load});
+        TireInput{slip_ratio, slip_angle, wheel.normal_load, grip_scale});
     wheel.lateral_force = tire.lateral;
     world_->add_force_at(body_, wheel_right * tire.lateral, force_point);
 
@@ -255,7 +290,7 @@ void VehicleController::update(const VehicleInput& input, float dt) {
     const float probe_force =
         tire_model_
             .evaluate(TireInput{slip_ratio + kSlipProbe, slip_angle,
-                                wheel.normal_load})
+                                wheel.normal_load, grip_scale})
             .longitudinal;
     const float slip_stiffness =
         (probe_force - tire.longitudinal) / kSlipProbe;
@@ -306,8 +341,8 @@ void VehicleController::update(const VehicleInput& input, float dt) {
       // coeficiente menor que el de adherencia. La fórmula mágica con un
       // deslizamiento de -1 daría casi cero, irreal para un neumático real.
       constexpr float kSlidingFriction = 0.85f;
-      const float sliding_force =
-          kSlidingFriction * config_.tire_friction * wheel.normal_load;
+      const float sliding_force = kSlidingFriction * grip_scale *
+                                  config_.tire_friction * wheel.normal_load;
       const float locked_force =
           std::abs(velocity_forward) > 0.1f
               ? -std::copysign(sliding_force, velocity_forward)
@@ -349,10 +384,11 @@ void VehicleController::update(const VehicleInput& input, float dt) {
           slip_denominator;
       wheel.angular_speed = omega_new;
       wheel.slip_ratio = new_slip;
-      longitudinal_force = tire_model_
-                               .evaluate(TireInput{new_slip, slip_angle,
-                                                   wheel.normal_load})
-                               .longitudinal;
+      longitudinal_force =
+          tire_model_
+              .evaluate(
+                  TireInput{new_slip, slip_angle, wheel.normal_load, grip_scale})
+              .longitudinal;
     }
     wheel.longitudinal_force = longitudinal_force;
     world_->add_force_at(body_, wheel_forward * longitudinal_force,
@@ -364,6 +400,36 @@ void VehicleController::update(const VehicleInput& input, float dt) {
     world_->set_linear_velocity(body_, glm::vec3(0.0f, velocity.y, 0.0f));
   }
 }
+
+void VehicleController::handle_contact(const physics::ContactEvent& event) {
+  // Se usan las transformadas que trae el evento: durante el aviso de contactos
+  // el mundo está bloqueado y no se puede consultar el cuerpo.
+  glm::vec3 point;
+  glm::vec3 center;
+  glm::quat rotation;
+  if (event.first.value == body_.value) {
+    point = event.point_on_first;
+    center = event.position_first;
+    rotation = event.rotation_first;
+  } else if (event.second.value == body_.value) {
+    point = event.point_on_second;
+    center = event.position_second;
+    rotation = event.rotation_second;
+  } else {
+    return;
+  }
+
+  const glm::vec3 local = glm::inverse(rotation) * (point - center);
+  damage_.add_impact(damage_zone_for(local), event.closing_speed);
+}
+
+void VehicleController::apply_impact(DamageZone zone, float closing_speed) {
+  damage_.add_impact(zone, closing_speed);
+}
+
+const VehicleDamage& VehicleController::damage() const { return damage_; }
+
+const VehicleConfig& VehicleController::config() const { return config_; }
 
 glm::vec3 VehicleController::position() const {
   return world_->position(body_);

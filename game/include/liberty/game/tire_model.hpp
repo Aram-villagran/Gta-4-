@@ -9,6 +9,7 @@ struct TireInput {
   float slip_ratio = 0.0f;
   float slip_angle = 0.0f;   // rad
   float normal_load = 0.0f;  // N
+  float friction_scale = 1.0f;  // multiplica mu (daño, superficie)
 };
 
 /// Fuerza que el neumatico transmite a la rueda, en el marco de la rueda.

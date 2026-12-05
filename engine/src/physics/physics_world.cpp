@@ -11,6 +11,7 @@
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h>
 #include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/ObjectLayer.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
@@ -128,6 +129,8 @@ JPH::Quat to_jolt(const glm::quat& value) {
   return JPH::Quat(value.x, value.y, value.z, value.w);
 }
 
+// Jolt se compila en precisión simple: RVec3 es un alias de Vec3, así que una
+// sola sobrecarga cubre ambos tipos.
 glm::vec3 from_jolt(const JPH::Vec3& value) {
   return glm::vec3(value.GetX(), value.GetY(), value.GetZ());
 }
@@ -135,6 +138,57 @@ glm::vec3 from_jolt(const JPH::Vec3& value) {
 glm::quat from_jolt(const JPH::Quat& value) {
   return glm::quat(value.GetW(), value.GetX(), value.GetY(), value.GetZ());
 }
+
+/// Traduce los contactos nuevos de Jolt al contrato propio. Solo lee estado
+/// del cuerpo: no llama a la interfaz del mundo, que está bloqueada durante
+/// `PhysicsSystem::Update`.
+class ContactReporter final : public JPH::ContactListener {
+ public:
+  liberty::physics::ContactCallback callback = nullptr;
+  void* context = nullptr;
+
+  void OnContactAdded(const JPH::Body& first, const JPH::Body& second,
+                      const JPH::ContactManifold& manifold,
+                      JPH::ContactSettings& /*settings*/) override {
+    if (callback == nullptr) {
+      return;
+    }
+
+    const JPH::RVec3 point_first = manifold.GetWorldSpaceContactPointOn1(0);
+    const JPH::RVec3 point_second = manifold.GetWorldSpaceContactPointOn2(0);
+    const JPH::Vec3 relative = velocity_at(first, point_first) -
+                               velocity_at(second, point_second);
+    // La normal del manifold apunta del cuerpo 1 al 2; si se acercan, la
+    // velocidad relativa de 1 respecto de 2 tiene componente positiva.
+    const float closing = relative.Dot(manifold.mWorldSpaceNormal);
+    if (closing <= 0.05f) {
+      return;
+    }
+
+    liberty::physics::ContactEvent event;
+    event.first =
+        liberty::physics::BodyId{first.GetID().GetIndexAndSequenceNumber()};
+    event.second =
+        liberty::physics::BodyId{second.GetID().GetIndexAndSequenceNumber()};
+    event.point_on_first = from_jolt(point_first);
+    event.point_on_second = from_jolt(point_second);
+    event.normal = from_jolt(manifold.mWorldSpaceNormal);
+    event.closing_speed = closing;
+    event.position_first = from_jolt(first.GetPosition());
+    event.rotation_first = from_jolt(first.GetRotation());
+    event.position_second = from_jolt(second.GetPosition());
+    event.rotation_second = from_jolt(second.GetRotation());
+    callback(context, event);
+  }
+
+ private:
+  static JPH::Vec3 velocity_at(const JPH::Body& body,
+                               const JPH::RVec3& point) {
+    const JPH::Vec3 arm(point - body.GetCenterOfMassPosition());
+    return body.GetLinearVelocity() +
+           body.GetAngularVelocity().Cross(arm);
+  }
+};
 
 }  // namespace
 
@@ -146,20 +200,26 @@ struct PhysicsWorld::Impl {
   BroadPhaseLayers broad_phase_layers;
   ObjectVsBroadPhaseFilter object_vs_broad_phase;
   ObjectPairFilter object_pairs;
+  ContactReporter contact_reporter;
   JPH::PhysicsSystem system;
   std::vector<JPH::BodyID> bodies;
+  std::vector<bool> active;  // Paralelo a `bodies`: presente en la simulación.
 
   Impl() {
     system.Init(4096, 0, 8192, 2048, broad_phase_layers,
                 object_vs_broad_phase, object_pairs);
     system.SetGravity(JPH::Vec3(0.0f, -9.81f, 0.0f));
+    system.SetContactListener(&contact_reporter);
   }
 
   ~Impl() {
     JPH::BodyInterface& interface = system.GetBodyInterface();
-    for (const JPH::BodyID& id : bodies) {
+    for (std::size_t i = 0; i < bodies.size(); ++i) {
+      const JPH::BodyID& id = bodies[i];
       if (!id.IsInvalid()) {
-        interface.RemoveBody(id);
+        if (active[i]) {
+          interface.RemoveBody(id);
+        }
         interface.DestroyBody(id);
       }
     }
@@ -195,6 +255,7 @@ struct PhysicsWorld::Impl {
     JPH::Body* body = interface.CreateBody(settings);
     interface.AddBody(body->GetID(), JPH::EActivation::Activate);
     bodies.push_back(body->GetID());
+    active.push_back(true);
     return body->GetID();
   }
 };
@@ -269,6 +330,34 @@ void PhysicsWorld::set_transform(BodyId body, const glm::vec3& position,
   impl_->system.GetBodyInterface().SetPositionAndRotation(
       JPH::BodyID(body.value), to_jolt_position(position), to_jolt(rotation),
       JPH::EActivation::Activate);
+}
+
+void PhysicsWorld::set_body_active(BodyId body, bool active) {
+  if (!body.valid()) {
+    return;
+  }
+  for (std::size_t i = 0; i < impl_->bodies.size(); ++i) {
+    if (impl_->bodies[i].GetIndexAndSequenceNumber() != body.value) {
+      continue;
+    }
+    if (impl_->active[i] == active) {
+      return;
+    }
+    JPH::BodyInterface& interface = impl_->system.GetBodyInterface();
+    if (active) {
+      interface.AddBody(impl_->bodies[i], JPH::EActivation::Activate);
+    } else {
+      interface.RemoveBody(impl_->bodies[i]);
+    }
+    impl_->active[i] = active;
+    return;
+  }
+}
+
+void PhysicsWorld::set_contact_callback(ContactCallback callback,
+                                        void* context) {
+  impl_->contact_reporter.callback = callback;
+  impl_->contact_reporter.context = context;
 }
 
 void PhysicsWorld::set_linear_velocity(BodyId body,

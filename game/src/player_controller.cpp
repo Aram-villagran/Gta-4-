@@ -10,8 +10,6 @@ namespace liberty::game {
 
 namespace {
 
-constexpr float kRadius = 0.35f;
-constexpr float kHalfHeight = 0.55f;
 constexpr float kMass = 80.0f;
 
 constexpr float kMoveSpeed = 5.5f;
@@ -26,7 +24,8 @@ constexpr float kGroundNormalY = 0.7f;
 PlayerController::PlayerController(physics::PhysicsWorld& world,
                                    const glm::vec3& spawn)
     : world_(&world),
-      body_(world.add_upright_capsule(kRadius, kHalfHeight, spawn, kMass)) {}
+      body_(world.add_upright_capsule(kCapsuleRadius, kCapsuleHalfHeight,
+                                      spawn, kMass)) {}
 
 void PlayerController::update(const PlayerInput& input, float dt) {
   (void)dt;  // La gravedad y la integración las gestiona Jolt en step().

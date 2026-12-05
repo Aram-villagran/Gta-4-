@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 
@@ -11,6 +12,23 @@
 namespace {
 
 constexpr float kStep = 1.0f / 60.0f;
+
+struct ContactProbe {
+  int count = 0;
+  float max_closing = 0.0f;
+  bool bodies_valid = true;
+  glm::vec3 normal{0.0f};
+};
+
+void record_contact(void* context,
+                    const liberty::physics::ContactEvent& event) {
+  auto* probe = static_cast<ContactProbe*>(context);
+  ++probe->count;
+  probe->max_closing = std::max(probe->max_closing, event.closing_speed);
+  probe->bodies_valid =
+      probe->bodies_valid && event.first.valid() && event.second.valid();
+  probe->normal = event.normal;
+}
 
 }  // namespace
 
@@ -32,9 +50,54 @@ TEST_CASE("fisica: una caja cae y descansa sobre el suelo", "[physics]") {
   REQUIRE(glm::length(world.linear_velocity(box)) < 0.2f);
 }
 
-// El rayo sale del origen hacia +Z y debe cortar la cara frontal de la pared.
-TEST_CASE("fisica: el raycast golpea la pared", "[physics]") {
+// Al aterrizar, el aviso de contactos debe informar una velocidad de cierre
+// acercándose a la velocidad real de caída, con los dos cuerpos identificados.
+TEST_CASE("fisica: el aviso de contactos informa el cierre", "[physics]") {
   liberty::physics::PhysicsWorld world;
+  world.add_static_box(glm::vec3(10.0f, 0.5f, 10.0f),
+                       glm::vec3(0.0f, -0.5f, 0.0f));
+  const liberty::physics::BodyId sphere = world.add_dynamic_sphere(
+      0.5f, glm::vec3(0.0f, 3.0f, 0.0f), 10.0f, glm::vec3(0.0f), false);
+
+  ContactProbe probe;
+  world.set_contact_callback(&record_contact, &probe);
+
+  for (int i = 0; i < 120; ++i) {
+    world.step(kStep);
+  }
+  REQUIRE(world.position(sphere).y < 0.6f);
+
+  REQUIRE(probe.count >= 1);
+  // Caída de 2,5 m: unos 7 m/s; el primer contacto puede ser algo menor.
+  REQUIRE(probe.max_closing > 4.0f);
+  REQUIRE(probe.max_closing < 9.0f);
+  REQUIRE(probe.bodies_valid);
+  REQUIRE(std::abs(probe.normal.y) > 0.9f);
+}
+
+// Un cuerpo inactivo no cae ni colisiona; al reactivarlo vuelve a la simulación.
+TEST_CASE("fisica: un cuerpo inactivo no se simula", "[physics]") {
+  liberty::physics::PhysicsWorld world;
+  world.add_static_box(glm::vec3(10.0f, 0.5f, 10.0f),
+                       glm::vec3(0.0f, -0.5f, 0.0f));
+  const liberty::physics::BodyId box = world.add_dynamic_box(
+      glm::vec3(0.5f, 0.5f, 0.5f), glm::vec3(0.0f, 3.0f, 0.0f), 10.0f);
+
+  world.set_body_active(box, false);
+  for (int i = 0; i < 60; ++i) {
+    world.step(kStep);
+  }
+  REQUIRE(std::abs(world.position(box).y - 3.0f) < 1.0e-4f);
+
+  world.set_body_active(box, true);
+  for (int i = 0; i < 120; ++i) {
+    world.step(kStep);
+  }
+  REQUIRE(world.position(box).y < 1.0f);
+}
+
+// El rayo sale del origen hacia +Z y debe cortar la cara frontal de la pared.
+TEST_CASE("fisica: el raycast golpea la pared", "[physics]") {  liberty::physics::PhysicsWorld world;
 
   world.add_static_box(glm::vec3(2.0f, 2.0f, 0.025f),
                        glm::vec3(0.0f, 2.0f, 5.0f));
