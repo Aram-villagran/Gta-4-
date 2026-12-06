@@ -13,7 +13,7 @@ const EXPLOSION_DAMAGE := 200.0
 ## Chatarra: cuerpo inerte carbonizado que humea antes de reciclarse.
 const SCRAP_LIFETIME := 20.0
 const SCRAP_RECYCLE_DISTANCE := 60.0
-const SCRAP_COLOR := Color(0.1, 0.1, 0.1, 1.0)
+const SCRAP_COLOR := Color(0.102, 0.102, 0.102, 1.0)
 
 var health := MAX_HEALTH
 var _burning := false

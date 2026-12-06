@@ -4,6 +4,7 @@ extends RefCounted
 
 const VehicleLights := preload("res://scripts/visual/vehicle_lights.gd")
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
+const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 
 
 static func attach(vehicle: RigidBody3D) -> void:
@@ -15,6 +16,38 @@ static func attach(vehicle: RigidBody3D) -> void:
 	vehicle.contact_monitor = true
 	vehicle.max_contacts_reported = 4
 	vehicle.body_entered.connect(_on_body_entered.bind(vehicle))
+
+
+## Humo de neumático para derrapes y freno de mano. En headless no se crea:
+## sin render no hay nada que ver y no se dejan partículas vivas al cerrar.
+static func attach_skid_smoke(vehicle: RigidBody3D) -> GPUParticles3D:
+	if DisplayServer.get_name() == "headless":
+		return null
+	var smoke := GPUParticles3D.new()
+	smoke.name = "SkidSmoke"
+	smoke.emitting = false
+	smoke.amount = 16
+	smoke.lifetime = 0.8
+	smoke.local_coords = false
+	var mat := ParticleProcessMaterial.new()
+	mat.direction = Vector3(0, 1, 0)
+	mat.spread = 30.0
+	mat.initial_velocity_min = 0.6
+	mat.initial_velocity_max = 1.8
+	mat.gravity = Vector3(0, 0.8, 0)
+	mat.scale_min = 0.5
+	mat.scale_max = 1.1
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.55, 0.55, 0.58, 0.55))
+	ramp.set_color(1, Color(0.7, 0.7, 0.72, 0.0))
+	var texture := GradientTexture1D.new()
+	texture.gradient = ramp
+	mat.color_ramp = texture
+	smoke.process_material = mat
+	ParticleFX.apply(smoke, 0.9)
+	smoke.position = Vector3(0, 0.35, 1.2)
+	vehicle.add_child(smoke)
+	return smoke
 
 
 static func _on_body_entered(other: Node, vehicle: RigidBody3D) -> void:

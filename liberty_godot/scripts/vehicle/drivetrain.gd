@@ -12,7 +12,7 @@ const FINAL_DRIVE := 3.70
 const DRIVE_EFFICIENCY := 0.85
 const UPSHIFT_RPM := 5900.0
 const DOWNSHIFT_RPM := 1800.0
-const SHIFT_TIME := 0.25
+const SHIFT_TIME := 0.20
 const WHEEL_RADIUS := 0.33
 
 const IDLE_TORQUE_FACTOR := 0.55
