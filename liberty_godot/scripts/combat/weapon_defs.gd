@@ -14,15 +14,19 @@ const GRAVITY := 7
 const DEFS: Array[Dictionary] = [
 	{  # Pistola
 		"name": "Pistola", "damage": 22.0, "range": 50.0, "fire_rate": 0.18,
-		"spread": 0.02, "ammo_max": 120, "ammo_current": 120, "reload_time": 1.5,
+		"spread": 0.061087, "ammo_max": 120, "ammo_current": 120, "reload_time": 1.5,
 		"muzzle_velocity": 120.0, "projectile_type": "bullet", "screen_shake": 0.15,
 		"recoil": 0.025, "pellets": 1, "drive_by": true,
+		"ads": true, "ads_fov": 55.0, "ads_time": 0.15,
+		"ads_spread": 0.010472, "ads_recoil": 0.8,
 	},
 	{  # Rifle de asalto
 		"name": "Rifle Asalto", "damage": 18.0, "range": 100.0, "fire_rate": 0.08,
-		"spread": 0.035, "ammo_max": 180, "ammo_current": 180, "reload_time": 2.2,
+		"spread": 0.095993, "ammo_max": 180, "ammo_current": 180, "reload_time": 2.2,
 		"muzzle_velocity": 220.0, "projectile_type": "bullet", "screen_shake": 0.25,
 		"recoil": 0.018, "pellets": 1, "drive_by": true,
+		"ads": true, "ads_fov": 50.0, "ads_time": 0.18,
+		"ads_spread": 0.006109, "ads_recoil": 1.1,
 	},
 	{  # Lanzacohetes
 		"name": "Lanzacohetes", "damage": 180.0, "range": 150.0, "fire_rate": 1.8,
@@ -32,9 +36,11 @@ const DEFS: Array[Dictionary] = [
 	},
 	{  # Escopeta recortada
 		"name": "Escopeta recortada", "damage": 13.0, "range": 28.0, "fire_rate": 0.85,
-		"spread": 0.11, "ammo_max": 40, "ammo_current": 40, "reload_time": 2.4,
+		"spread": 0.130900, "ammo_max": 40, "ammo_current": 40, "reload_time": 2.4,
 		"muzzle_velocity": 80.0, "projectile_type": "bullet", "screen_shake": 0.55,
 		"recoil": 0.07, "pellets": 8, "impulse": 60.0, "drive_by": true,
+		"ads": true, "ads_fov": 56.0, "ads_time": 0.20,
+		"ads_spread": 0.073305, "ads_recoil": 2.4,
 	},
 	{  # Francotirador
 		"name": "Francotirador", "damage": 95.0, "range": 300.0, "fire_rate": 1.3,

@@ -6,6 +6,7 @@ extends CanvasLayer
 const SEDAN_SCENE := preload("res://scenes/vehicle/sedan.tscn")
 const PATROL_SCENE := preload("res://scenes/police/police_patrol.tscn")
 const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
+const MouseLook := preload("res://scripts/player/mouse_look.gd")
 
 const LOW_GRAVITY := 2.5
 const NORMAL_GRAVITY := 9.8
@@ -90,8 +91,10 @@ func execute(raw: String) -> String:
 			return _toggle_mayhem()
 		"records", "record", "récords":
 			return RecordsManager.summary()
+		"sens", "sensibilidad":
+			return _set_sensitivity(parts)
 		"help", "ayuda":
-			return "Comandos: car · patrol · tow · ammo · pulse · k9 · weather · mayhem · records · stars +1 | -1 | 0-6 · gravity"
+			return "Comandos: car · patrol · tow · ammo · pulse · k9 · weather · mayhem · records · sens 0.0022 · stars +1 | -1 | 0-6 · gravity"
 		"clear", "limpiar":
 			_log.clear()
 			return ""
@@ -151,6 +154,13 @@ func _toggle_mayhem() -> String:
 	if player == null:
 		return "No hay jugador en la escena."
 	return mayhem.collect(player)
+
+
+## Sensibilidad del ratón (rad/px): `sens 0.0022`; sin valor, la muestra.
+func _set_sensitivity(parts: PackedStringArray) -> String:
+	if parts.size() >= 2:
+		MouseLook.set_sensitivity(parts[1].to_float())
+	return "Sensibilidad: %.4f rad/px" % MouseLook.pitch
 
 
 func _change_stars(parts: PackedStringArray) -> String:
@@ -250,7 +260,7 @@ func _build_ui() -> void:
 
 	_input = LineEdit.new()
 	_input.name = "Input"
-	_input.placeholder_text = "car · patrol · ammo · stars +1 · k9 · gravity · help"
+	_input.placeholder_text = "car · patrol · ammo · sens 0.0022 · stars +1 · k9 · gravity · help"
 	_input.text_submitted.connect(_on_submit)
 	box.add_child(_input)
 

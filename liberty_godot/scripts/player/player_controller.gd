@@ -12,9 +12,9 @@ const SWIM_SPEED := 3.5
 const SWIM_SINK_SPEED := -0.8
 const SWIM_IMPULSE := 3.0
 const ACCELERATION := 12.0
-const MOUSE_SENSITIVITY := 0.0022
 const COVER_HEIGHT := 0.38
 
+const MouseLook := preload("res://scripts/player/mouse_look.gd")
 const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 
 const MAX_HEALTH := 100.0
@@ -94,8 +94,10 @@ func _physics_process(delta: float) -> void:
 		direction.x += 1.0
 	direction = (transform.basis * direction).normalized()
 
+	# Apuntando (ADS) no se corre.
+	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not MouseLook.aiming
 	var speed := COVER_SPEED if _crouched else (
-		SPRINT_SPEED if Input.is_physical_key_pressed(KEY_SHIFT) else WALK_SPEED)
+		SPRINT_SPEED if sprint else WALK_SPEED)
 	if swimming_now:
 		speed = minf(speed, SWIM_SPEED)
 	var target := direction * speed
@@ -141,7 +143,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not active or _dead:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * MOUSE_SENSITIVITY)
+		rotate_y(-event.relative.x * MouseLook.sensitivity())
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_C or event.physical_keycode == KEY_CTRL:
 			toggle_cover()

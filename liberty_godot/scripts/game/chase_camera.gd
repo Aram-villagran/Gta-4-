@@ -1,21 +1,44 @@
 extends Node3D
 ## Cámara de persecución con cuatro vistas (V): 3ª cercana, 3ª lejana, cofre y
-## primera persona. En las dos primeras usa SpringArm3D con colisión; en las
-## otras coloca la cámara directamente sobre el vehículo.
+## primera persona. El ratón vertical mueve el pitch (sin invertir) y este
+## nodo es el único dueño del FOV: base 68, bonus de velocidad en coche y el
+## objetivo que pida el arma (ADS o zoom del francotirador).
+
+const MouseLook := preload("res://scripts/player/mouse_look.gd")
 
 const MODES: Array[Dictionary] = [
-	{"name": "3ª cercana", "length": 6.5, "height": 1.1, "pitch": -0.12, "direct": false, "z": 0.0},
-	{"name": "3ª lejana", "length": 11.0, "height": 2.5, "pitch": -0.2, "direct": false, "z": 0.0},
-	{"name": "Cámara sobre el cofre", "length": 0.05, "height": 0.95, "pitch": -0.03, "direct": true, "z": -1.7},
-	{"name": "1ª persona", "length": 0.05, "height": 1.18, "pitch": -0.03, "direct": true, "z": 0.15},
+	{"name": "3ª cercana", "length": 5.2, "height": 1.35, "direct": false, "z": 0.0},
+	{"name": "3ª lejana", "length": 11.0, "height": 2.5, "direct": false, "z": 0.0},
+	{"name": "Cámara sobre el cofre", "length": 0.05, "height": 0.95, "direct": true, "z": -1.7},
+	{"name": "1ª persona", "length": 0.05, "height": 1.18, "direct": true, "z": 0.15},
 ]
 
-const FOOT_LENGTH := 4.2
-const FOOT_HEIGHT := 1.45
+## Pivote a pie: hombro derecho del jugador.
+const SHOULDER := Vector3(0.55, 1.55, 0.0)
+const COVER_DROP := 0.4
+const FOOT_LENGTH := 2.8
+const ADS_LENGTH := 1.4
 const FOOT_SMOOTH := 10.0
 const DRIVING_SMOOTH := 4.0
-const COLLISION_MARGIN := 0.3
+const COLLISION_MARGIN := 0.25
 const POSITION_SMOOTH := 18.0
+## Altura amortiguada aparte: los baches no hacen temblar la vista.
+const HEIGHT_SMOOTH := 7.0
+## Pitch: ±70° en 3ª persona (a pie y en coche), ±45° en cofre y 1ª persona.
+const PITCH_LIMIT := 1.2217
+const DIRECT_PITCH_LIMIT := 0.7854
+const PITCH_SMOOTH := 22.0
+## Grados por segundo a los que el retroceso de las armas vuelve al centro.
+const RECOIL_RECOVERY := 6.0
+const FOV_BASE := 68.0
+const FOV_GAIN := 4.0
+const FOV_SMOOTH := 12.0
+const ARM_GAIN := 0.6
+const TOP_KMH := 120.0
+## La cámara acompaña una cuarta parte del balanceo, con tope de 2°.
+const ROLL_SHARE := 0.25
+const ROLL_LIMIT := 0.0349
+const GROUND_CLEARANCE := 0.25
 
 @onready var arm: SpringArm3D = $SpringArm3D
 @onready var camera: Camera3D = $SpringArm3D/Camera3D
@@ -25,11 +48,16 @@ var _driving := false
 var _yaw := 0.0
 var _mode := 0
 var _crouched := false
+var _pitch := 0.0
+var _pitch_target := 0.0
+var _recoil := 0.0
+var _weapon_system: Node = null
 
 
 func _ready() -> void:
 	add_to_group("camera")
 	arm.margin = COLLISION_MARGIN
+	arm.collision_mask = 1
 	arm.spring_length = FOOT_LENGTH
 
 
@@ -64,37 +92,132 @@ func mode_name() -> String:
 func _apply_mode() -> void:
 	if not _driving:
 		arm.spring_length = FOOT_LENGTH
-		rotation = Vector3(-0.12, _yaw, 0.0)
+	else:
+		arm.spring_length = float(MODES[_mode]["length"])
+	camera.fov = FOV_BASE
+	var limit := _pitch_limit()
+	_pitch_target = clampf(_pitch_target, -limit, limit)
+	_pitch = clampf(_pitch, -limit, limit)
+	rotation = Vector3(_pitch, _yaw, 0.0)
+
+
+## Ratón vertical → pitch. Mover arriba mira arriba; al apuntar va a la mitad.
+func look_vertical(pixels: float) -> void:
+	var limit := _pitch_limit()
+	_pitch_target = clampf(_pitch_target - pixels * MouseLook.sensitivity(),
+		-limit, limit)
+
+
+func add_recoil(degrees: float) -> void:
+	_recoil += deg_to_rad(degrees)
+
+
+func pitch_degrees() -> float:
+	return rad_to_deg(_pitch)
+
+
+func _pitch_limit() -> float:
+	if _driving and bool(MODES[_mode].get("direct", false)):
+		return DIRECT_PITCH_LIMIT
+	return PITCH_LIMIT
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _target == null or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
-	var mode: Dictionary = MODES[_mode]
-	arm.spring_length = mode["length"]
-	rotation = Vector3(mode["pitch"], _yaw, 0.0)
+	if GlobalSignals.ui_blocking or GlobalSignals.is_player_dead:
+		return
+	if event is InputEventMouseMotion:
+		look_vertical((event as InputEventMouseMotion).relative.y)
 
 
 func _physics_process(delta: float) -> void:
+	_recoil = move_toward(_recoil, 0.0, deg_to_rad(RECOIL_RECOVERY) * delta)
+	var limit := _pitch_limit()
+	_pitch = lerpf(_pitch, clampf(_pitch_target + _recoil, -limit, limit),
+		1.0 - exp(-PITCH_SMOOTH * delta))
 	if _target == null or not is_instance_valid(_target):
 		return
 	var rate := DRIVING_SMOOTH if _driving else FOOT_SMOOTH
-	var mode: Dictionary = MODES[_mode] if _driving else {}
-	var direct: bool = _driving and bool(mode.get("direct", false))
+	var direct := _driving and bool(MODES[_mode].get("direct", false))
 
 	if direct:
 		# Cofre y primera persona: posición fija respecto al coche, sin rebote.
 		_yaw = lerp_angle(_yaw, _target.global_rotation.y, 1.0 - exp(-rate * 2.0 * delta))
 		var basis := Basis(Vector3.UP, _yaw)
 		global_position = _target.global_position \
-			+ basis * Vector3(0.0, mode["height"], mode["z"])
-		rotation = Vector3(mode["pitch"], _yaw, 0.0)
+			+ basis * Vector3(0.0, MODES[_mode]["height"], MODES[_mode]["z"])
+		rotation = Vector3(_pitch, _yaw, 0.0)
+		_update_fov(delta)
 		return
 
 	var desired := _target.global_position + _height_offset()
-	global_position = global_position.lerp(desired, 1.0 - exp(-POSITION_SMOOTH * delta))
+	var next := global_position.lerp(desired, 1.0 - exp(-POSITION_SMOOTH * delta))
+	next.y = lerpf(global_position.y, desired.y, 1.0 - exp(-HEIGHT_SMOOTH * delta))
+	global_position = next
 	_yaw = lerp_angle(_yaw, _target.global_rotation.y, 1.0 - exp(-rate * delta))
-	var pitch: float = mode["pitch"] if _driving else -0.12
-	rotation = Vector3(pitch, _yaw, 0.0)
+	var tilt := 0.0
+	if _driving:
+		arm.spring_length = float(MODES[_mode]["length"]) + ARM_GAIN * _speed_ratio()
+		var body := _target.global_transform.basis
+		tilt = clampf(atan2(body.x.y, body.y.y) * ROLL_SHARE, -ROLL_LIMIT, ROLL_LIMIT)
+	else:
+		arm.spring_length = ADS_LENGTH if MouseLook.aiming else FOOT_LENGTH
+	rotation = Vector3(_pitch, _yaw, tilt)
+	_lift_above_ground()
+	_update_fov(delta)
+
+
+## Al mirar arriba el brazo baja la cámara: nunca por debajo del suelo + 0.25 m.
+func _lift_above_ground() -> void:
+	var floor_y := _target.global_position.y
+	if _target is CollisionObject3D:
+		var query := PhysicsRayQueryParameters3D.create(
+			_target.global_position + Vector3.UP * 1.5,
+			_target.global_position + Vector3.DOWN * 3.0, 1,
+			[_target.get_rid()])
+		var hit: Dictionary = _target.get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			floor_y = hit["position"].y
+	var lowest := floor_y + GROUND_CLEARANCE
+	var camera_y := global_position.y - sin(_pitch) * arm.spring_length
+	if camera_y < lowest:
+		global_position.y += lowest - camera_y
+
+
+## FOV: base 68 + velocidad en coche, y el arma puede pedir ADS o zoom.
+func _update_fov(delta: float) -> void:
+	var base := FOV_BASE + (FOV_GAIN * _speed_ratio() if _driving else 0.0)
+	var target := base
+	var rate := FOV_SMOOTH
+	var weapons := _weapons()
+	if weapons != null:
+		var requested: float = weapons.fov_target(base)
+		if requested > 0.0:
+			target = requested
+			rate = weapons.fov_rate()
+	camera.fov = lerpf(camera.fov, target, 1.0 - exp(-rate * delta))
+
+
+func _weapons() -> Node:
+	if _weapon_system != null and is_instance_valid(_weapon_system):
+		return _weapon_system
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null:
+		_weapon_system = player.get_node_or_null("WeaponSystem")
+	return _weapon_system
+
+
+## 0 a 120 km/h en proporción 0..1 para el brazo y el FOV.
+func _speed_ratio() -> float:
+	var body := _target as PhysicsBody3D
+	if body == null:
+		return 0.0
+	return clampf(body.linear_velocity.length() * 3.6 / TOP_KMH, 0.0, 1.0)
 
 
 func _height_offset() -> Vector3:
 	if _driving:
 		return Vector3.UP * float(MODES[_mode]["height"])
-	return Vector3.UP * (1.05 if _crouched else FOOT_HEIGHT)
+	var shoulder := SHOULDER - Vector3(0.0, COVER_DROP if _crouched else 0.0, 0.0)
+	return _target.global_transform.basis * shoulder
