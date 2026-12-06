@@ -8,6 +8,9 @@ const WALK_SPEED := 5.5
 const SPRINT_SPEED := 9.0
 const COVER_SPEED := 2.2
 const JUMP_VELOCITY := 5.0
+const SWIM_SPEED := 3.5
+const SWIM_SINK_SPEED := -0.8
+const SWIM_IMPULSE := 3.0
 const ACCELERATION := 12.0
 const MOUSE_SENSITIVITY := 0.0022
 const COVER_HEIGHT := 0.38
@@ -25,6 +28,7 @@ const VISUAL_TURN_RATE := 11.0
 const VISUAL_MIN_SPEED := 0.4
 
 var active := true
+var swimming := false
 var health := MAX_HEALTH
 var armor := 0.0
 var shield = null
@@ -75,7 +79,8 @@ func _setup_melee_combat() -> void:
 func _physics_process(delta: float) -> void:
 	if not active or _dead or GlobalSignals.ui_blocking:
 		return
-	if not is_on_floor():
+	var swimming_now := swimming and not GlobalSignals.is_player_dead
+	if not is_on_floor() and not swimming_now:
 		velocity.y -= _gravity * delta
 
 	var direction := Vector3.ZERO
@@ -91,13 +96,24 @@ func _physics_process(delta: float) -> void:
 
 	var speed := COVER_SPEED if _crouched else (
 		SPRINT_SPEED if Input.is_physical_key_pressed(KEY_SHIFT) else WALK_SPEED)
+	if swimming_now:
+		speed = minf(speed, SWIM_SPEED)
 	var target := direction * speed
 	var blend := 1.0 - exp(-ACCELERATION * delta)
 	velocity.x = lerpf(velocity.x, target.x, blend)
 	velocity.z = lerpf(velocity.z, target.z, blend)
+	if swimming_now and Vector2(velocity.x, velocity.z).length() > SWIM_SPEED:
+		var flat := Vector2(velocity.x, velocity.z).normalized() * SWIM_SPEED
+		velocity.x = flat.x
+		velocity.z = flat.y
 
+	# Nadando no hay salto: flotación con Espacio para impulsarse hacia arriba.
+	if swimming_now:
+		velocity.y = lerpf(velocity.y, SWIM_SINK_SPEED, 0.08)
+		if Input.is_physical_key_pressed(KEY_SPACE):
+			velocity.y = minf(velocity.y + SWIM_IMPULSE, SWIM_IMPULSE)
 	# Con los puños fuera, Espacio esquiva en lugar de saltar.
-	if is_on_floor() and Input.is_physical_key_pressed(KEY_SPACE) \
+	elif is_on_floor() and Input.is_physical_key_pressed(KEY_SPACE) \
 			and not GlobalSignals.melee_mode:
 		velocity.y = JUMP_VELOCITY
 
@@ -143,6 +159,10 @@ func toggle_cover() -> void:
 
 func is_in_cover() -> bool:
 	return _crouched
+
+
+func is_swimming() -> bool:
+	return swimming
 
 
 func set_shield(node) -> void:

@@ -22,6 +22,7 @@ WantedManager="*res://scripts/police/wanted_manager.gd"
 SfxManager="*res://scripts/audio/sfx_manager.gd"
 BulletTime="*res://scripts/game/bullet_time.gd"
 DayNight="*res://scripts/world/day_night_cycle.gd"
+RecordsManager="*res://scripts/core/records_manager.gd"
 
 [display]
 

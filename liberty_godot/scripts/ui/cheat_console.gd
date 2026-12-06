@@ -84,8 +84,14 @@ func execute(raw: String) -> String:
 			return _unlock_pulse()
 		"k9", "canes", "perros":
 			return _toggle_k9()
+		"weather", "clima", "tormenta":
+			return _toggle_weather()
+		"mayhem", "frenesi", "frenesí":
+			return _toggle_mayhem()
+		"records", "record", "récords":
+			return RecordsManager.summary()
 		"help", "ayuda":
-			return "Comandos: car · patrol · tow · ammo · pulse · k9 · stars +1 | -1 | 0-6 · gravity"
+			return "Comandos: car · patrol · tow · ammo · pulse · k9 · weather · mayhem · records · stars +1 | -1 | 0-6 · gravity"
 		"clear", "limpiar":
 			_log.clear()
 			return ""
@@ -117,6 +123,34 @@ func _refill_ammo() -> String:
 		return "El jugador no tiene sistema de armas."
 	weapons.refill_ammo()
 	return "Munición al máximo."
+
+
+func _system(module_name: String) -> Node:
+	return get_parent().get_node_or_null("Slice7World/" + module_name)
+
+
+func _toggle_weather() -> String:
+	var weather = _system("WeatherSystem")
+	if weather == null:
+		return "El clima dinámico no está activo."
+	if weather.is_storming():
+		weather.set_storm(false)
+		return "La tormenta amaina."
+	weather.force_storm()
+	return "¡Tormenta! Lluvia, asfalto brillante y menos agarre."
+
+
+func _toggle_mayhem() -> String:
+	var mayhem = _system("MayhemMode")
+	if mayhem == null:
+		return "El modo frenesí no está activo."
+	if mayhem.is_active():
+		mayhem.end_mayhem()
+		return "Frenesí terminado."
+	var player = get_tree().get_first_node_in_group("player")
+	if player == null:
+		return "No hay jugador en la escena."
+	return mayhem.collect(player)
 
 
 func _change_stars(parts: PackedStringArray) -> String:

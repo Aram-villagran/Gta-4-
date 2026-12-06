@@ -72,22 +72,36 @@ liberty_godot/
 │   │   ├── nightclub.gd              # Barra, pista, VIP, NPCs
 │   │   └── club_music.gd             # Ritmo procedural (sin assets)
 │   ├── player/player_controller.gd   # WASD, ratón, salud, chaleco, muerte
+│   ├── player/parkour.gd             # Trepar muros, deslizarse y subir escaleras
+│   ├── shops/gun_store.gd            # Armería clandestina con seis puestos
+│   ├── modes/mayhem_mode.gd          # Frenesí: lanzacohetes y munición infinita
+│   ├── core/records_manager.gd       # Autoload: récords persistentes en JSON
 │   ├── game/
 │   │   ├── game_manager.gd           # Control peatón/vehículo/club/taller
 │   │   ├── bullet_time.gd            # Autoload: tiempo bala con carga
 │   │   └── chase_camera.gd           # SpringArm3D + Camera3D
 │   ├── ui/
 │   │   ├── hud.gd                    # HUD completo (incluye barra de tiempo bala)
-│   │   └── cheat_console.gd          # Consola F1: vehículos, munición, estrellas, gravedad, K-9
+│   │   └── cheat_console.gd          # Consola F1: vehículos, munición, clima, frenesí, récords
 │   └── world/
 │       ├── district_builder.gd       # Asfalto, aceras, edificios, rampas
 │       ├── district_props.gd         # Mobiliario físico
 │       ├── pay_n_spray.gd            # Taller: reparación y repintado por $150
+│       ├── harbor_water.gd           # Puerto: flotación 4 s, hundimiento y natación
+│       ├── elevated_train.gd         # Tren elevado cada 45 s con tejados transitables
+│       ├── tunnel_reverb.gd          # Túnel ámbar con eco en el bus Master
+│       ├── safehouse.gd              # Piso franco: garaje, salud, 6 h y estrellas
+│       ├── street_economy.gd         # Perritos calientes y cajeros destructibles
+│       ├── street_race.gd            # Carrera nocturna de neón a 2 vueltas
+│       ├── weather_system.gd         # Tormentas, lluvia y asfalto resbaladizo
+│       ├── interact_hub.gd           # Selección del comercio más cercano con E
+│       ├── slice7_bootstrap.gd       # Monta todos los módulos de la Rebanada 7
 │       └── world_spawner.gd          # 10 coches y 24 peatones
 └── tools/
     ├── vehicle_bench.gd              # Banco de pruebas del vehículo
-    ├── slice2_smoke.gd               # Prueba funcional de las Rebanadas 2 a 6
-    └── slice6_checks.gd              # Comprobaciones de la Rebanada 6
+    ├── slice2_smoke.gd               # Prueba funcional de las Rebanadas 2 a 7
+    ├── slice6_checks.gd              # Comprobaciones de la Rebanada 6
+    └── slice7_checks.gd              # Comprobaciones de la Rebanada 7
 ```
 
 ## Controles
@@ -100,7 +114,7 @@ liberty_godot/
 | Esquive lateral (solo con los puños activos) | Espacio |
 | Tiempo bala | Q o botón central del ratón |
 | Consola de trucos | F1 o ~ |
-| Subir / Bajar del vehículo o entrar en el club | E |
+| Subir / bajar del vehículo, entrar en el club o usar un comercio | E |
 | Apuntar | Clic derecho |
 | Disparar | Clic izquierdo |
 | Combo de puñetazos (solo con los puños activos) | Clic izquierdo |
@@ -123,7 +137,7 @@ O abre `liberty_godot/project.godot` en el editor de Godot y pulsa **F5**.
 "/c/Users/aramv/Downloads/Godot_v4.7.1-stable_win64_console.exe" --headless --path liberty_godot --quit-after 300
 ```
 
-### Prueba funcional (Rebanadas 2 a 6)
+### Prueba funcional (Rebanadas 2 a 7)
 ```bash
 "/c/Users/aramv/Downloads/Godot_v4.7.1-stable_win64_console.exe" --headless --path liberty_godot -s res://tools/slice2_smoke.gd
 ```
@@ -134,7 +148,10 @@ bala, la consola de trucos y la muerte del jugador con ragdoll, letrero ELIMINAD
 bloqueo de armas y reaparición en el hospital. La Rebanada 6 añade la escalada de 3 a 6
 estrellas (puestos de control, K-9, helicóptero y blindado), las ambulancias y los camiones
 de bomberos, los arquetipos de peatón, los testigos del 911, el combate a puños y la
-reacción del dueño al robo.
+reacción del dueño al robo. La Rebanada 7 añade el puerto con agua física, el tren
+elevado, el túnel con reverb, la armería, el piso franco, los carritos y cajeros, la
+carrera nocturna, las tormentas, el parkour, el modo frenesí y los récords persistidos
+en `user://liberty_records.json` (comando `records` en F1).
 
 ### Banco de pruebas del vehículo (headless, 60 Hz fijo)
 ```bash
@@ -230,7 +247,30 @@ reversa: velocidad=-27.6km/h tras_4s=22.43m yaw=0.00rad
   y barra de carga en el HUD; `Shift` al acelerar da nitro con llamas azules; `F1`
   abre una consola para invocar coches y patrullas, rellenar munición, mover estrellas,
   alternar gravedad baja y activar o desactivar las unidades K-9 con `k9` (o la casilla
-  «Unidades K-9 activas»).
+  «Unidades K-9 activas»). La Rebanada 7 suma `weather` (tormenta), `mayhem` (frenesí)
+  y `records` (récords de la sesión).
+- **Puerto y agua**: dársena al este de la avenida x=100. Los coches que caen al agua
+  flotan 4 s y luego se hunden; el jugador nada hasta las escaleras del muelle, que lo
+  devuelven a tierra.
+- **Tren elevado**: dos estaciones y un tren cada 45 s sobre la vía z=-25, a 12,2 m de
+  altura; los tejados de los vagones se pueden pisar y usar como transporte.
+- **Túnel**: paso subterráneo ámbar bajo la avenida x=0 con `AudioEffectReverb` en el bus
+  Master, de modo que motor y disparos suenan con eco al cruzar.
+- **Comercios y servicios**: la armería clandestina vende munición, chaleco, granadas,
+  Molotovs, escopeta recortada y francotirador desde su mostrador `E`; el piso franco
+  guarda el vehículo en el garaje, cura al 100 %, adelanta 6 h el ciclo y borra las
+  estrellas; los carritos dan un perrito por $10 (+25 % salud) y los cajeros ATM
+  revientan con disparos o explosiones y sueltan billetes a cambio de 2 estrellas.
+- **Carrera nocturna**: en la salida de (0, 25) se apuesta $100 contra tres deportivos
+  de neón; dos vueltas de 300 m y el ganador cobra $200.
+- **Clima y parkour**: tormentas periódicas o forzadas con `weather`: lluvia, asfalto
+  brillante, 25 % menos de agarre y peatones que se cubren. El parkour permite trepar
+  fachadas, deslizarse sobre el cofre de un coche en movimiento y subir por las
+  escaleras de incendio hasta las azoteas.
+- **Frenesí y récords**: el icono flotante de la avenida z=75 arranca 90 s de
+  lanzacohetes y munición infinita ($150 y 3 puntos por coche destruido). Los récords
+  (tiempo con 5-6 estrellas, coches destruidos, salto más largo y dinero máximo) se
+  guardan en `user://liberty_records.json` y se consultan con `records`.
 
 ## Notas de implementación
 - **Física**: 60 ticks/s fijos (`physics_ticks_per_second=60` en project.godot).

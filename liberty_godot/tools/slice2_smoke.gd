@@ -7,6 +7,7 @@ const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const Slice4Checks := preload("res://tools/slice4_checks.gd")
 const Slice5Checks := preload("res://tools/slice5_checks.gd")
 const Slice5Extra := preload("res://tools/slice5_extra.gd"); const Slice6Checks := preload("res://tools/slice6_checks.gd")
+const Slice7Checks := preload("res://tools/slice7_checks.gd")
 
 var _district: Node = null
 var _signals: Node = null
@@ -25,7 +26,6 @@ var _garage: Node3D = null
 var _garage_car = null
 var _garage_health = null
 var _slices: Array = []
-
 
 func _initialize() -> void:
 	var packed: PackedScene = load("res://scenes/world/district_01.tscn")
@@ -70,7 +70,7 @@ func _process(delta: float) -> bool:
 			_next_stage()
 		12:
 			_stage_audio_and_console()
-			for script in [Slice4Checks, Slice5Checks, Slice5Extra, Slice6Checks]:
+			for script in [Slice4Checks, Slice5Checks, Slice5Extra, Slice6Checks, Slice7Checks]:
 				var node: Variant = Node.new()
 				node.set_script(script)
 				root.add_child(node)
@@ -82,9 +82,9 @@ func _process(delta: float) -> bool:
 			for slice in [_slices[0], _slices[1]]: slice.advance(delta)
 			if _slices[0].finished() and _slices[1].finished(): _next_stage()
 		14:
-			_slices[2].advance(delta)
-			if _slices[2].finished(): _slices[3].advance(delta)
-			if _slices[2].finished() and _slices[3].finished(): _finish(); return true
+			for i in range(2, _slices.size()):
+				if not _slices[i].finished() and _slices[i - 1].finished(): _slices[i].advance(delta)
+			if _slices[_slices.size() - 1].finished(): _finish(); return true
 	return false
 
 

@@ -41,17 +41,10 @@ func _ready() -> void:
 	_setup_systems()
 
 
-## Módulos de la Rebanada 6: escalada policial, emergencias y testigos.
+## Módulos de las Rebanadas 6 y 7: policía, emergencias, testigos y expansión.
 func _setup_systems() -> void:
-	var specs := [
-		["PoliceEscalation", "res://scripts/police/police_escalation.gd"],
-		["EmergencyServices", "res://scripts/emergency/dispatcher.gd"],
-		["WitnessSystem", "res://scripts/pedestrian/witness_system.gd"],
-	]
-	for spec in specs:
-		var system := Node3D.new()
-		system.name = spec[0]; system.set_script(load(spec[1]))
-		add_child(system)
+	for spec in [["PoliceEscalation", "res://scripts/police/police_escalation.gd"], ["EmergencyServices", "res://scripts/emergency/dispatcher.gd"], ["WitnessSystem", "res://scripts/pedestrian/witness_system.gd"], ["Slice7World", "res://scripts/world/slice7_bootstrap.gd"]]:
+		var system := Node3D.new(); system.name = spec[0]; system.set_script(load(spec[1])); add_child(system)
 
 
 func _physics_process(delta: float) -> void:
@@ -63,31 +56,39 @@ func _physics_process(delta: float) -> void:
 	if _in_club:
 		return
 	var garage_prompt := _garage_prompt()
+	var hub_prompt := _interact_prompt()
 	if _vehicle != null:
-		if _notice_timer > 0.0:
-			hud.set_prompt(_notice)
-		else:
-			hud.set_prompt(garage_prompt if garage_prompt != "" else PROMPT_EXIT)
-		_near = null
-		_near_club = false
+		hud.set_prompt(_notice if _notice_timer > 0.0 else (garage_prompt if garage_prompt != "" else (hub_prompt if hub_prompt != "" else PROMPT_EXIT)))
+		_near = null; _near_club = false
 		return
 
 	_near = _nearest_vehicle()
 	_near_club = _is_near_club()
 
-	if _near != null:
-		hud.set_prompt(PROMPT_ENTER)
-	elif _near_club:
-		hud.set_prompt(PROMPT_CLUB)
-	elif garage_prompt != "":
-		hud.set_prompt(garage_prompt)
-	else:
-		hud.set_prompt("")
+	if _near != null: hud.set_prompt(PROMPT_ENTER)
+	elif _near_club: hud.set_prompt(PROMPT_CLUB)
+	elif garage_prompt != "": hud.set_prompt(garage_prompt)
+	elif hub_prompt != "": hud.set_prompt(hub_prompt)
+	else: hud.set_prompt("")
+
+
+## Texto del comercio o punto de interés más cercano (Rebanada 7).
+func _interact_prompt() -> String:
+	var hub = get_node_or_null("Slice7World/InteractHub")
+	return hub.prompt_for(player) if hub != null else ""
+
+
+func _interact() -> void:
+	var hub = get_node_or_null("Slice7World/InteractHub")
+	if hub == null:
+		return
+	var text: String = hub.interact(player)
+	if text != "":
+		_notify(text)
 
 
 func _garage_prompt() -> String:
-	if pay_n_spray == null or not pay_n_spray.has_method("get_prompt"):
-		return ""
+	if pay_n_spray == null or not pay_n_spray.has_method("get_prompt"): return ""
 	return pay_n_spray.get_prompt()
 
 
@@ -128,6 +129,8 @@ func _toggle_action() -> void:
 		_enter_vehicle(_near)
 	elif _near_club:
 		_enter_club()
+	elif _interact_prompt() != "":
+		_interact()
 
 
 func _nearest_vehicle():
@@ -144,8 +147,7 @@ func _nearest_vehicle():
 
 
 func _is_near_club() -> bool:
-	if club_entrance == null:
-		return false
+	if club_entrance == null: return false
 	return player.global_position.distance_to(club_entrance.global_position) < CLUB_RANGE
 
 
@@ -158,10 +160,8 @@ func _enter_vehicle(vehicle) -> void:
 		_notify(reaction.message())
 	_vehicle = vehicle
 	var was_traffic: bool = vehicle.is_in_group("traffic")
-	if vehicle.get("controlled") != null:
-		vehicle.controlled = true
-	vehicle.engine_force = 0.0
-	vehicle.brake = 0.0
+	if vehicle.get("controlled") != null: vehicle.controlled = true
+	vehicle.engine_force = 0.0; vehicle.brake = 0.0
 	vehicle.add_to_group("player_vehicle")
 	var extras = vehicle.get_node_or_null("VehicleExtras")
 	if extras != null:
@@ -186,8 +186,7 @@ func _exit_vehicle() -> void:
 	if vehicle == null:
 		return
 	vehicle.remove_from_group("player_vehicle")
-	if vehicle.get("controlled") != null:
-		vehicle.controlled = false
+	if vehicle.get("controlled") != null: vehicle.controlled = false
 	vehicle.engine_force = 0.0
 	var extras = vehicle.get_node_or_null("VehicleExtras")
 	if extras != null and extras.has_method("clear_driver"):
