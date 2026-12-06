@@ -4,10 +4,7 @@ extends SceneTree
 ## Uso: godot --headless --path liberty_godot -s res://tools/slice2_smoke.gd
 
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
-const Slice4Checks := preload("res://tools/slice4_checks.gd")
-const Slice5Checks := preload("res://tools/slice5_checks.gd")
-const Slice5Extra := preload("res://tools/slice5_extra.gd"); const Slice6Checks := preload("res://tools/slice6_checks.gd")
-const Slice7Checks := preload("res://tools/slice7_checks.gd")
+const SliceRegistry := preload("res://tools/slice_registry.gd")
 
 var _district: Node = null
 var _signals: Node = null
@@ -70,7 +67,7 @@ func _process(delta: float) -> bool:
 			_next_stage()
 		12:
 			_stage_audio_and_console()
-			for script in [Slice4Checks, Slice5Checks, Slice5Extra, Slice6Checks, Slice7Checks]:
+			for script in SliceRegistry.LIST:
 				var node: Variant = Node.new()
 				node.set_script(script)
 				root.add_child(node)

@@ -147,7 +147,7 @@ func _check_nearby_threats() -> void:
 	var result = space_state.intersect_ray(query)
 	if result and result.collider.is_in_group("vehicles"):
 		var vehicle = result.collider
-		if vehicle.speed_kmh() > 30.0 and dist < 12.0:
+		if vehicle.linear_velocity.length() * 3.6 > 30.0 and dist < 12.0:
 			_start_flee()
 
 

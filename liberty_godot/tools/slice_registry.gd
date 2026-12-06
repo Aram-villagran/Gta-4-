@@ -1,0 +1,10 @@
+extends RefCounted
+## Rebanadas de la prueba funcional en orden de ejecución.
+## Las rebanadas nuevas se registran solo aquí.
+const LIST := [
+	preload("res://tools/slice4_checks.gd"),
+	preload("res://tools/slice5_checks.gd"),
+	preload("res://tools/slice5_extra.gd"),
+	preload("res://tools/slice6_checks.gd"),
+	preload("res://tools/slice7_checks.gd"),
+]
