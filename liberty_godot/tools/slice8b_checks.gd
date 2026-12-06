@@ -70,7 +70,7 @@ func advance(delta: float) -> void:
 
 ## Zona de pruebas aislada: suelo propio lejos del distrito.
 func _setup_ground() -> void:
-	print("[46] Choque de barril: leve sin aviso y fuerte con aviso")
+	print("[47] Choque de barril: leve sin aviso y fuerte con aviso")
 	_floor = StaticBody3D.new()
 	_floor.name = "Slice8bFloor"
 	_floor.collision_layer = 1
@@ -169,7 +169,7 @@ func _check_pedestrian() -> void:
 
 
 func _setup_chain() -> void:
-	print("[47] Cadena de 3 barriles con 0,20 s entre eslabones")
+	print("[48] Cadena de 3 barriles con 0,20 s entre eslabones")
 	_chain.clear()
 	_times.clear()
 	_sites.clear()
@@ -215,7 +215,7 @@ func _check_chain() -> void:
 
 
 func _setup_crowd() -> void:
-	print("[48] Tope de 6 explosiones activas a la vez")
+	print("[49] Tope de 6 explosiones activas a la vez")
 	_crowd.clear()
 	for ix in range(3):
 		for iz in range(3):

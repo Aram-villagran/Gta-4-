@@ -3,11 +3,21 @@ extends Node
 ## francotirador y colisión de la cámara con las paredes.
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
 const MouseLook := preload("res://scripts/player/mouse_look.gd")
+const PursuitPath := preload("res://scripts/police/pursuit_path.gd")
+const PATROL_SCENE := "res://scenes/police/police_patrol.tscn"
+## Calles y medida esperada de la ruta de prueba (L de 150 × 75 m).
+const STREETS_X: Array[float] = [-100.0, -50.0, 0.0, 50.0, 100.0]
+const STREETS_Z: Array[float] = [-75.0, -25.0, 25.0, 75.0]
+const ROUTE_FROM := Vector3(-100.0, 0.5, -50.0)
+const ROUTE_TO := Vector3(50.0, 0.5, 25.0)
+const ROUTE_LENGTH := 225.0
 
 var _tree: SceneTree = null; var _check: Callable = Callable()
 var _signals: Node = null
 var _player = null; var _rig = null; var _ws = null
 var _wall: StaticBody3D = null
+var _patrol = null
+var _route := PackedVector3Array()
 var _steps: Array = []; var _step := 0; var _wait := 0.0
 
 
@@ -21,7 +31,8 @@ func bind(tree: SceneTree, _district: Node, check_cb: Callable) -> void:
 	_steps = [
 		[_pitch_up, 0.8], [_pitch_down, 0.8], [_pitch_check, 0.7],
 		[_rifle_ads, 0.7], [_sniper_zoom, 0.1], [_wall_setup, 0.7],
-		[_wall_clear, 0.7], [_look_up_wall, 0.1], [_cleanup, 0.0],
+		[_wall_clear, 0.7], [_look_up_wall, 0.1], [_pursuit, 0.1],
+		[_cleanup, 0.0],
 	]
 
 
@@ -173,7 +184,47 @@ func _floor_under_player() -> float:
 	return hit["position"].y if not hit.is_empty() else _player.global_position.y
 
 
+## El callejero lleva la ruta por las intersecciones y la patrulla lejana se
+## guía por ella en lugar de embestir la manzana que tiene delante.
+func _pursuit() -> void:
+	print("[46] Persecución policial por el callejero")
+	_route = PursuitPath.route(ROUTE_FROM, ROUTE_TO)
+	var length := 0.0
+	var on_street := not _route.is_empty()
+	for i in _route.size():
+		var previous: Vector3 = ROUTE_FROM if i == 0 else _route[i - 1]
+		length += previous.distance_to(_route[i])
+		on_street = on_street and _on_street(_route[i])
+	_check.call(on_street and _route.size() >= 2,
+		"la ruta va de esquina en esquina por el asfalto (%d puntos)" % _route.size())
+	_check.call(absf(length - ROUTE_LENGTH) < 1.0,
+		"la ruta mide lo mismo que una L por las calles (%.1f m)" % length)
+	_patrol = load(PATROL_SCENE).instantiate()
+	_tree.root.add_child(_patrol)
+	_patrol.global_position = ROUTE_FROM
+	_patrol._player_ref = _player
+	_player.global_position = ROUTE_TO + Vector3(0.0, 0.5, 0.0)
+	_patrol._update_ai(0.0, 0.016)
+	var aim: Vector3 = _patrol._aim_point
+	_check.call(_on_street(aim) and aim.distance_to(_player.global_position) > 1.0,
+		"la patrulla lejana apunta a una esquina, no en línea recta (%s)" % aim)
+
+
+## ¿El punto cae sobre una línea de calle?
+func _on_street(point: Vector3) -> bool:
+	for x in STREETS_X:
+		if absf(point.x - x) < 0.01:
+			return true
+	for z in STREETS_Z:
+		if absf(point.z - z) < 0.01:
+			return true
+	return false
+
+
 func _cleanup() -> void:
+	if _patrol != null and is_instance_valid(_patrol):
+		_patrol.free()
+	_patrol = null
 	if _wall != null and is_instance_valid(_wall):
 		_wall.free()
 	_wall = null
