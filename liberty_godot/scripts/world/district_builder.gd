@@ -70,6 +70,7 @@ func _build_materials() -> void:
 		neon.emission = color
 		neon.emission_energy_multiplier = 3.5
 		_neons.append(neon)
+		DayNight.register_emissive(neon, 3.5)
 
 
 func _material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
@@ -127,6 +128,7 @@ func _add_neon_band(base: Vector3, size: Vector3, index: int) -> void:
 		light.omni_range = 11.0
 		light.shadow_enabled = false
 		add_child(light)
+		DayNight.register_light(light, 1.8)
 		_light_budget -= 1
 
 
@@ -191,6 +193,7 @@ func _build_club_facade() -> void:
 	neon.emission_enabled = true
 	neon.emission = Color(1.0, 0.35, 0.75)
 	neon.emission_energy_multiplier = 3.0
+	DayNight.register_emissive(neon, 3.0)
 	_add_box(self, "ClubBand", Vector3(11.0, 0.5, 0.12),
 		wall_pos + Vector3(0.0, 1.6, 0.58), neon)
 

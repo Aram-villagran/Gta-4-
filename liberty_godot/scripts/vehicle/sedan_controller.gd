@@ -128,25 +128,23 @@ func _drive(forward_speed: float, delta: float) -> void:
 	if _handbrake:
 		brake_force = MAX_BRAKE_FORCE
 	## forward_speed = velocidad en dirección -Z (hacia adelante).
-	## Negativo = avanza, Positivo = retrocede.
-	elif _braking and forward_speed < -0.6:
+	## Positivo = avanza, negativo = retrocede.
+	elif _braking and forward_speed > 0.6:
 		brake_force = MAX_BRAKE_FORCE
 	elif _braking:
 		reversing = forward_speed > -REVERSE_SPEED_LIMIT
 		if reversing:
-			var rev_speed_limit: float = REVERSE_SPEED_LIMIT
-			if forward_speed < rev_speed_limit:
-				engine_force = -REVERSE_FORCE
-			else:
-				engine_force = 0.0
+			# Jolt aplica engine_force positivo hacia +Z; la reversa es positiva.
+			engine_force = REVERSE_FORCE
 		else:
 			brake_force = PARK_BRAKE
 	elif _throttle > 0.0:
-		engine_force = _engine_force()
+		# Jolt empuja +Z con fuerza positiva: se niega para avanzar hacia -Z.
+		engine_force = -_engine_force()
 		if Input.is_physical_key_pressed(KEY_SHIFT) and _nitro > 0.0:
 			_nitro_active = true
 			_nitro = maxf(_nitro - NITRO_DRAIN * delta, 0.0)
-			engine_force += NITRO_FORCE * (0.4 + 0.6 * _nitro)
+			engine_force -= NITRO_FORCE * (0.4 + 0.6 * _nitro)
 	elif absf(forward_speed) < 1.0:
 		brake_force = PARK_BRAKE
 

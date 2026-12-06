@@ -36,6 +36,8 @@ func _ready() -> void:
 	_sign_material.emission_energy_multiplier = 3.2
 	_build_structure()
 	_build_sign()
+	DayNight.register_emissive(_sign_material, 3.2)
+	DayNight.register_light(_sign_light, 3.2)
 
 
 func _physics_process(delta: float) -> void:
@@ -44,7 +46,7 @@ func _physics_process(delta: float) -> void:
 
 	var vehicle = _find_vehicle()
 	_vehicle = vehicle
-	if vehicle == null or not _needs_service(vehicle):
+	if vehicle == null:
 		_serving = false
 		_timer = SERVICE_TIME
 		_update_status("")
@@ -90,6 +92,9 @@ func _find_vehicle():
 		if absf(local.x) > ZONE_HALF_X or absf(local.z) > ZONE_HALF_Z:
 			continue
 		if local.y < -1.0 or local.y > ZONE_MAX_Y:
+			continue
+		# Los coches sanos que cruzan el garaje no bloquean el servicio.
+		if not _needs_service(node):
 			continue
 		return node
 	return null

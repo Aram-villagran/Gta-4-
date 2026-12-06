@@ -1,0 +1,177 @@
+extends Node
+## Ciclo solar de 8 minutos reales (480 s): 4,5 min de día/atardecer y
+## 3,5 min de noche/amanecer, empezando de día. Interpola el sol, la luna,
+## el cielo procedural, la niebla y la luz ambiental. Expone `night_factor`
+## para que faros, farolas y neones se enciendan al anochecer.
+
+signal phase_changed(night: bool)
+
+const DAY_LENGTH := 480.0
+const DUSK_START := 210.0
+const NIGHT_START := 270.0
+const DAWN_START := 420.0
+const DAWN_END := 470.0
+
+const DAY_SUN_COLOR := Color(1.0, 0.95, 0.84)
+const DUSK_SUN_COLOR := Color(1.0, 0.56, 0.3)
+const MOON_COLOR := Color(0.62, 0.72, 1.0)
+
+const DAY_TOP := Color(0.22, 0.48, 0.88)
+const DAY_HORIZON := Color(0.68, 0.82, 0.94)
+const DAY_GROUND_BOTTOM := Color(0.12, 0.13, 0.14)
+const DAY_GROUND_HORIZON := Color(0.55, 0.6, 0.66)
+const NIGHT_TOP := Color(0.015, 0.02, 0.06)
+const NIGHT_HORIZON := Color(0.1, 0.11, 0.18)
+const NIGHT_GROUND_BOTTOM := Color(0.01, 0.01, 0.02)
+const NIGHT_GROUND_HORIZON := Color(0.08, 0.08, 0.12)
+const SUNSET_HORIZON := Color(0.96, 0.5, 0.26)
+
+const DAY_AMBIENT := Color(0.55, 0.62, 0.75)
+const NIGHT_AMBIENT := Color(0.34, 0.4, 0.56)
+const DAY_FOG := Color(0.62, 0.7, 0.82)
+const NIGHT_FOG := Color(0.36, 0.4, 0.52)
+
+var day_length := DAY_LENGTH
+var time_of_day := 0.0
+var night_factor := 0.0
+var night := false
+
+var _sun: DirectionalLight3D = null
+var _moon: DirectionalLight3D = null
+var _environment: Environment = null
+var _sky: ProceduralSkyMaterial = null
+var _lights: Array[Dictionary] = []
+var _emissives: Array[Dictionary] = []
+var _registered_ids: Dictionary = {}
+
+
+func _ready() -> void:
+	_update_cycle()
+
+
+func _process(delta: float) -> void:
+	time_of_day = fmod(time_of_day + delta, day_length)
+	_update_cycle()
+
+
+## Fija la hora del ciclo (segundos desde el arranque, 0 = día pleno).
+func set_time(seconds: float) -> void:
+	time_of_day = fmod(seconds, day_length)
+	if time_of_day < 0.0:
+		time_of_day += day_length
+	_update_cycle()
+
+
+func is_night() -> bool:
+	return night
+
+
+## Registra una luz que debe encenderse de noche con su energía base.
+func register_light(light: Light3D, base_energy: float) -> void:
+	_lights.append({"node": weakref(light), "base": base_energy})
+	_apply_night_sources()
+
+
+## Registra un material emisivo (farola, neón, cartel) que se atenúa de día.
+func register_emissive(material: StandardMaterial3D, base_energy: float) -> void:
+	_emissives.append({"material": weakref(material), "base": base_energy})
+	_apply_night_sources()
+
+
+func _update_cycle() -> void:
+	_bind_scene()
+	var sun := _sun_factor(time_of_day)
+	night_factor = 1.0 - sun
+	var night_now := night_factor >= 0.5
+	if night_now != night:
+		night = night_now
+		phase_changed.emit(night)
+	_apply_sky(sun)
+	_apply_sun_and_moon(sun)
+	_apply_night_sources()
+
+
+## Fracción de luz solar: 1 de día, 0 de noche, con crepúsculos suaves.
+func _sun_factor(t: float) -> float:
+	if t < DUSK_START:
+		return 1.0
+	if t < NIGHT_START:
+		return 1.0 - smoothstep(DUSK_START, NIGHT_START, t)
+	if t < DAWN_START:
+		return 0.0
+	if t < DAWN_END:
+		return smoothstep(DAWN_START, DAWN_END, t)
+	return 1.0
+
+
+func _bind_scene() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	if _sun == null or not is_instance_valid(_sun):
+		_sun = tree.get_first_node_in_group("sun") as DirectionalLight3D
+	if _moon == null or not is_instance_valid(_moon):
+		_moon = tree.get_first_node_in_group("moon") as DirectionalLight3D
+	if _environment == null:
+		var world_env := tree.get_first_node_in_group("world_environment") as WorldEnvironment
+		if world_env != null:
+			_environment = world_env.environment
+	if _environment != null and _sky == null and _environment.sky != null:
+		var material := _environment.sky.sky_material
+		if material is ProceduralSkyMaterial:
+			_sky = material
+	# Luces marcadas en la escena con el grupo "night_lights".
+	for node in tree.get_nodes_in_group("night_lights"):
+		if node is Light3D and not _registered_ids.has(node.get_instance_id()):
+			_registered_ids[node.get_instance_id()] = true
+			_lights.append({"node": weakref(node), "base": node.light_energy})
+
+
+func _apply_sky(sun: float) -> void:
+	var night_amount := 1.0 - sun
+	var sunset := 4.0 * sun * night_amount
+	if _sky != null:
+		_sky.sky_top_color = DAY_TOP.lerp(NIGHT_TOP, night_amount)
+		_sky.sky_horizon_color = DAY_HORIZON.lerp(NIGHT_HORIZON, night_amount) \
+			.lerp(SUNSET_HORIZON, sunset * 0.75)
+		_sky.ground_bottom_color = DAY_GROUND_BOTTOM.lerp(NIGHT_GROUND_BOTTOM, night_amount)
+		_sky.ground_horizon_color = DAY_GROUND_HORIZON.lerp(NIGHT_GROUND_HORIZON, night_amount)
+		_sky.sky_energy_multiplier = lerpf(1.0, 0.7, night_amount)
+		_sky.ground_energy_multiplier = lerpf(0.9, 0.5, night_amount)
+	if _environment == null:
+		return
+	_environment.ambient_light_color = DAY_AMBIENT.lerp(NIGHT_AMBIENT, night_amount)
+	_environment.ambient_light_energy = lerpf(0.45, 1.05, night_amount)
+	_environment.fog_light_color = DAY_FOG.lerp(NIGHT_FOG, night_amount)
+	_environment.fog_light_energy = lerpf(0.35, 0.7, night_amount)
+	_environment.fog_density = lerpf(0.0025, 0.0055, night_amount)
+	_environment.volumetric_fog_density = lerpf(0.006, 0.015, night_amount)
+
+
+func _apply_sun_and_moon(sun: float) -> void:
+	if _sun != null and is_instance_valid(_sun):
+		var elevation := lerpf(14.0, 58.0, sun)
+		_sun.rotation = Vector3(-deg_to_rad(elevation), 0.7, 0.0)
+		_sun.light_color = DUSK_SUN_COLOR.lerp(DAY_SUN_COLOR, smoothstep(0.35, 0.9, sun))
+		_sun.light_energy = 1.35 * sun
+		_sun.shadow_enabled = sun > 0.05
+	if _moon != null and is_instance_valid(_moon):
+		var night_amount := 1.0 - sun
+		_moon.light_color = MOON_COLOR
+		_moon.light_energy = 0.9 * night_amount
+		_moon.shadow_enabled = night_amount > 0.05
+		_moon.light_angular_distance = 1.2
+
+
+func _apply_night_sources() -> void:
+	for entry in _lights:
+		var light: Light3D = entry["node"].get_ref()
+		if light == null:
+			continue
+		light.visible = night_factor > 0.02
+		light.light_energy = entry["base"] * night_factor
+	for entry in _emissives:
+		var material: StandardMaterial3D = entry["material"].get_ref()
+		if material == null:
+			continue
+		material.emission_energy_multiplier = entry["base"] * lerpf(0.22, 1.0, night_factor)

@@ -11,6 +11,8 @@ extends CanvasLayer
 @onready var _weapon: Label = $Weapon
 @onready var _bullet_fill: ColorRect = $BulletTime/Fill
 @onready var _bullet_label: Label = $BulletTime/Label
+@onready var _crosshair: Control = $Crosshair
+@onready var _minimap: Control = $Minimap
 
 var _vehicle = null
 var _player = null
@@ -18,6 +20,7 @@ var _weapon_system = null
 
 
 func _ready() -> void:
+	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	set_vehicle(null)
 	set_prompt("")
 	_connect_signals()
@@ -36,10 +39,13 @@ func set_vehicle(vehicle) -> void:
 	_vehicle = vehicle
 	_speed.visible = vehicle != null
 	_gear.visible = vehicle != null
+	_minimap.set_vehicle(vehicle)
 
 
 func set_player(player) -> void:
 	_player = player
+	if _minimap != null:
+		_minimap.set_player(player)
 	if player != null:
 		var ws = player.get_node_or_null("WeaponSystem")
 		if ws:
@@ -83,6 +89,7 @@ func _on_ammo_changed(_index: int, ammo: int, _ammo_max: int) -> void:
 
 func _process(_delta: float) -> void:
 	_update_bullet_time()
+	_crosshair.visible = not GlobalSignals.ui_blocking
 	if _player != null and is_instance_valid(_player):
 		_health.text = "Salud: %d · Chaleco: %d" % [roundi(_player.health), roundi(_player.armor)]
 

@@ -12,6 +12,10 @@ const OFFSETS: Array[Vector3] = [
 	Vector3(15.0, 0.0, 15.0), Vector3(-15.0, 0.0, 15.0),
 	Vector3(0.0, 0.0, -15.5),
 ]
+const MAX_LAMP_LIGHTS := 10
+
+static var _lamp_material: StandardMaterial3D = null
+static var _lamp_lights := 0
 
 
 static func build(parent: Node3D, concrete: StandardMaterial3D) -> void:
@@ -30,7 +34,8 @@ static func _add_prop(parent: Node3D, kind: int, position3: Vector3, tag: String
 		concrete: StandardMaterial3D) -> void:
 	match kind:
 		0:
-			_cylinder_prop(parent, position3, 0.16, 5.0, 140.0, concrete, tag)
+			var lamp := _cylinder_prop(parent, position3, 0.16, 5.0, 140.0, concrete, tag)
+			_add_lamp_head(lamp)
 		1:
 			var red := _material(Color(0.55, 0.12, 0.10), 0.6, 0.2)
 			_cylinder_prop(parent, position3, 0.22, 0.75, 45.0, red, tag)
@@ -50,8 +55,42 @@ static func _material(color: Color, roughness: float, metallic: float) -> Standa
 	return material
 
 
+## Cabeza luminosa de farola: bombilla emisiva y, en las primeras, una luz real
+## que el ciclo solar apaga de día y enciende de noche.
+static func _add_lamp_head(body: RigidBody3D) -> void:
+	if _lamp_material == null:
+		_lamp_material = _material(Color(0.95, 0.86, 0.58), 0.4, 0.0)
+		_lamp_material.emission_enabled = true
+		_lamp_material.emission = Color(1.0, 0.82, 0.45)
+		_lamp_material.emission_energy_multiplier = 4.0
+		DayNight.register_emissive(_lamp_material, 4.0)
+
+	var bulb := MeshInstance3D.new()
+	bulb.name = "LampBulb"
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.24
+	sphere.height = 0.42
+	sphere.radial_segments = 10
+	sphere.rings = 5
+	sphere.material = _lamp_material
+	bulb.mesh = sphere
+	bulb.position = Vector3(0.0, 2.62, 0.0)
+	body.add_child(bulb)
+
+	if _lamp_lights < MAX_LAMP_LIGHTS:
+		_lamp_lights += 1
+		var light := OmniLight3D.new()
+		light.name = "LampLight"
+		light.light_color = Color(1.0, 0.82, 0.5)
+		light.omni_range = 18.0
+		light.shadow_enabled = false
+		light.position = Vector3(0.0, 2.55, 0.0)
+		body.add_child(light)
+		DayNight.register_light(light, 2.4)
+
+
 static func _cylinder_prop(parent: Node3D, position3: Vector3, radius: float,
-		height: float, mass: float, material: StandardMaterial3D, tag: String) -> void:
+		height: float, mass: float, material: StandardMaterial3D, tag: String) -> RigidBody3D:
 	var body := RigidBody3D.new()
 	body.name = "PropCylinder_" + tag
 	body.mass = mass
@@ -75,6 +114,7 @@ static func _cylinder_prop(parent: Node3D, position3: Vector3, radius: float,
 	body.linear_damp = 0.2
 	body.angular_damp = 0.5
 	parent.add_child(body)
+	return body
 
 
 static func _box_prop(parent: Node3D, position3: Vector3, size: Vector3, mass: float,

@@ -21,16 +21,13 @@ GlobalMoney="*res://scripts/global_money.gd"
 WantedManager="*res://scripts/police/wanted_manager.gd"
 SfxManager="*res://scripts/audio/sfx_manager.gd"
 BulletTime="*res://scripts/game/bullet_time.gd"
+DayNight="*res://scripts/world/day_night_cycle.gd"
 
 [display]
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
-
-[physics]
-
-common/physics_ticks_per_second=60
 
 [rendering]
 

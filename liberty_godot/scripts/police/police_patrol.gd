@@ -119,11 +119,12 @@ func _drive(forward_speed: float, delta: float) -> void:
 		brake_force = MAX_BRAKE_FORCE
 	elif _braking:
 		if forward_speed > -REVERSE_SPEED_LIMIT:
-			engine_force = -REVERSE_FORCE
+			engine_force = REVERSE_FORCE
 		else:
 			brake_force = PARK_BRAKE
 	elif _throttle > 0.0:
-		engine_force = clampf(MAX_ENGINE_FORCE * ENGINE_FORCE_FACTOR * _throttle,
+		# Jolt empuja +Z con fuerza positiva; se niega para avanzar hacia -Z.
+		engine_force = -clampf(MAX_ENGINE_FORCE * ENGINE_FORCE_FACTOR * _throttle,
 			0.0, MAX_ENGINE_FORCE)
 	elif absf(forward_speed) < 1.0:
 		brake_force = PARK_BRAKE

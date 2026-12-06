@@ -13,6 +13,9 @@ const MOUSE_SENSITIVITY := 0.0022
 const MAX_HEALTH := 100.0
 const MAX_ARMOR := 100.0
 const RESPAWN_DELAY := 4.0
+## Velocidad con la que la malla se alinea con el rumbo de marcha (1/s).
+const VISUAL_TURN_RATE := 11.0
+const VISUAL_MIN_SPEED := 0.4
 
 var active := true
 var health := MAX_HEALTH
@@ -21,11 +24,14 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 
 var _dead := false
 var _weapon_system: Node = null
 var _spawn_position := Vector3.ZERO
+var _visual: Node3D = null
+var _visual_yaw := 0.0
 
 
 func _ready() -> void:
 	add_to_group("player")
 	_spawn_position = global_position
+	_visual = get_node_or_null("Visual") as Node3D
 	_setup_weapon_system()
 
 
@@ -63,6 +69,23 @@ func _physics_process(delta: float) -> void:
 		velocity.y = JUMP_VELOCITY
 
 	move_and_slide()
+	_update_visual(delta)
+
+
+## La malla mira siempre hacia -Z (de espaldas a la cámara) y se gira con
+## suavidad hacia la dirección real de marcha. Al apuntar (clic derecho)
+## vuelve al frente, que es hacia donde mira la cámara.
+func _update_visual(delta: float) -> void:
+	if _visual == null:
+		return
+	var target := 0.0
+	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
+	if horizontal.length() > VISUAL_MIN_SPEED \
+			and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		var local_velocity: Vector3 = global_transform.basis.inverse() * horizontal
+		target = atan2(-local_velocity.x, -local_velocity.z)
+	_visual_yaw = lerp_angle(_visual_yaw, target, 1.0 - exp(-VISUAL_TURN_RATE * delta))
+	_visual.rotation.y = _visual_yaw
 
 
 func _unhandled_input(event: InputEvent) -> void:

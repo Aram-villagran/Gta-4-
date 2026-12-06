@@ -151,13 +151,23 @@ func _try_fire() -> void:
 	SfxManager.play_gunshot(_current_weapon, _player_ref.global_position)
 
 
+## Punto exacto del mundo bajo el centro de la pantalla (la mira del HUD).
+func _center_ray(camera) -> Dictionary:
+	var center: Vector2 = camera.get_viewport().get_visible_rect().size * 0.5
+	return {
+		"origin": camera.project_ray_origin(center),
+		"direction": camera.project_ray_normal(center),
+	}
+
+
 func _fire_bullet(data: Dictionary) -> void:
 	var camera = _get_camera()
 	if not camera:
 		return
 
-	var from: Vector3 = camera.global_position
-	var direction: Vector3 = -camera.global_transform.basis.z
+	var ray := _center_ray(camera)
+	var from: Vector3 = ray["origin"]
+	var direction: Vector3 = ray["direction"]
 
 	# Aplicar spread
 	var spread: float = data["spread"]
@@ -196,8 +206,13 @@ func _fire_rocket(data: Dictionary) -> void:
 	var rocket := rocket_scene.instantiate()
 	# Hay que entrar en el árbol antes de tocar transformaciones globales.
 	get_tree().root.add_child(rocket)
-	rocket.global_position = camera.global_position + (-camera.global_transform.basis.z * 1.5)
-	rocket.global_rotation = camera.global_rotation
+	var ray := _center_ray(camera)
+	var direction: Vector3 = ray["direction"]
+	rocket.global_position = ray["origin"] + direction * 1.5
+	if absf(direction.dot(Vector3.UP)) < 0.99:
+		rocket.look_at(rocket.global_position + direction, Vector3.UP)
+	else:
+		rocket.global_rotation = camera.global_rotation
 	rocket.initialize(data["damage"], data["explosion_radius"], data["muzzle_velocity"], _player_ref)
 
 

@@ -4,6 +4,7 @@ extends SceneTree
 ## Uso: godot --headless --path liberty_godot -s res://tools/slice2_smoke.gd
 
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
+const Slice4Checks := preload("res://tools/slice4_checks.gd")
 
 var _district: Node = null
 var _signals: Node = null
@@ -21,6 +22,7 @@ var _money_before := 0
 var _garage: Node3D = null
 var _garage_car = null
 var _garage_health = null
+var _slice4 = null
 
 
 func _initialize() -> void:
@@ -84,8 +86,17 @@ func _process(delta: float) -> bool:
 			_next_stage()
 		12:
 			_stage_audio_and_console()
-			_finish()
-			return true
+			_slice4 = Node.new()
+			_slice4.name = "Slice4Checks"
+			_slice4.set_script(Slice4Checks)
+			root.add_child(_slice4)
+			_slice4.bind(self, _district, Callable(self, "_check"))
+			_next_stage()
+		13:
+			_slice4.advance(delta)
+			if _slice4.finished():
+				_finish()
+				return true
 	return false
 
 
@@ -102,11 +113,9 @@ func _next_stage() -> void:
 
 func _check(condition: bool, label: String) -> void:
 	_checks += 1
-	if condition:
-		print("  OK   ", label)
-	else:
+	if not condition:
 		_fails.append(label)
-		print("  FALLO ", label)
+	print("  OK   " + label if condition else "  FALLO " + label)
 
 
 func _stage_initial_world() -> void:
@@ -117,10 +126,8 @@ func _stage_initial_world() -> void:
 	_check(traffic.size() >= 8, "tráfico instanciado (%d)" % traffic.size())
 	_check(peds.size() >= 20, "peatones instanciados (%d)" % peds.size())
 	_check(player != null, "jugador presente y en el grupo player")
-	if not traffic.is_empty():
-		_vehicle = traffic[0]
-	if not peds.is_empty():
-		_ped = peds[0]
+	_vehicle = traffic[0] if not traffic.is_empty() else null
+	_ped = peds[0] if not peds.is_empty() else null
 
 
 func _stage_shots_and_panic() -> void:
@@ -147,8 +154,7 @@ func _stage_damage_vehicle() -> void:
 
 func _stage_burning() -> void:
 	print("[4] El vehículo arde y prepara la explosión")
-	if _vehicle == null or not is_instance_valid(_vehicle):
-		return
+	if _vehicle == null or not is_instance_valid(_vehicle): return
 	var health = _vehicle.get_node_or_null("VehicleHealth")
 	if health == null:
 		_check(false, "el vehículo conserva su VehicleHealth")
@@ -212,8 +218,7 @@ func _stage_garage_setup() -> void:
 	print("[10] Taller Pay 'n' Spray")
 	_garage = _district.get_node_or_null("PayNSpray")
 	_check(_garage != null, "el taller existe en la escena")
-	if _garage == null:
-		return
+	if _garage == null: return
 	_money.add(400)
 	_wanted.set_stars(3)
 	var scene: PackedScene = load("res://scenes/vehicle/sedan.tscn")
@@ -280,6 +285,9 @@ func _stage_audio_and_console() -> void:
 
 
 func _finish() -> void:
+	if _slice4 != null and is_instance_valid(_slice4):
+		_slice4.free()
+		_slice4 = null
 	print("")
 	if _fails.is_empty():
 		print("RESULTADO: %d comprobaciones, todas correctas." % _checks)

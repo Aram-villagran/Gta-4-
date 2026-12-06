@@ -7,6 +7,8 @@ const HEADLIGHT_COLOR := Color(1.0, 0.95, 0.8)
 const BRAKE_COLOR := Color(1.0, 0.1, 0.08)
 
 var _tail_materials: Array[StandardMaterial3D] = []
+var _head_materials: Array[StandardMaterial3D] = []
+var _head_spots: Array[SpotLight3D] = []
 var _reverse_lights: Array[MeshInstance3D] = []
 var _bar_red: OmniLight3D = null
 var _bar_blue: OmniLight3D = null
@@ -21,6 +23,11 @@ func _ready() -> void:
 	_build_taillights()
 	if is_police:
 		_build_lightbar()
+	if DayNight != null:
+		DayNight.phase_changed.connect(_on_phase_changed)
+		_apply_night(DayNight.is_night())
+	else:
+		_apply_night(true)
 
 
 func _build_headlights() -> void:
@@ -29,6 +36,7 @@ func _build_headlights() -> void:
 	material.emission_enabled = true
 	material.emission = HEADLIGHT_COLOR
 	material.emission_energy_multiplier = 2.2
+	_head_materials.append(material)
 	for side in [-1.0, 1.0]:
 		var pos := Vector3(0.62 * side, 0.02, -2.02)
 		_box(pos, Vector3(0.24, 0.1, 0.05), material)
@@ -40,6 +48,7 @@ func _build_headlights() -> void:
 		light.shadow_enabled = false
 		light.position = Vector3(0.62 * side, 0.06, -2.05)
 		add_child(light)
+		_head_spots.append(light)
 
 
 func _build_taillights() -> void:
@@ -78,6 +87,18 @@ func _build_lightbar() -> void:
 	_bar_blue.shadow_enabled = false
 	_bar_blue.position = Vector3(0.3, 0.8, 0.2)
 	add_child(_bar_blue)
+
+
+func _on_phase_changed(dark: bool) -> void:
+	_apply_night(dark)
+
+
+## Los faros blancos solo lucen de noche; de día quedan apagados.
+func _apply_night(dark: bool) -> void:
+	for light in _head_spots:
+		light.visible = dark
+	for material in _head_materials:
+		material.emission_energy_multiplier = 2.2 if dark else 0.3
 
 
 func _process(delta: float) -> void:

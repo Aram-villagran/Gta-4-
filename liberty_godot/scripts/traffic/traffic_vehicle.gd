@@ -195,14 +195,16 @@ func _drive_normal(forward_speed: float, delta: float) -> void:
 	elif _braking:
 		reversing = forward_speed > -REVERSE_SPEED_LIMIT
 		if reversing:
-			engine_force = -REVERSE_FORCE
+			engine_force = REVERSE_FORCE
 		else:
 			brake_force = PARK_BRAKE
 	else:
 		var speed_error := TARGET_SPEED - forward_speed
 		_throttle = clampf(speed_error * 0.08, 0.0, 1.0)
 		if _throttle > 0.0:
-			engine_force = VehicleMotion.engine_force(drivetrain, WHEEL_RADIUS, ENGINE_FORCE_FACTOR, MAX_ENGINE_FORCE)
+			# Jolt empuja +Z con fuerza positiva; se niega para avanzar hacia -Z.
+			engine_force = -VehicleMotion.engine_force(drivetrain, WHEEL_RADIUS,
+				ENGINE_FORCE_FACTOR, MAX_ENGINE_FORCE)
 		elif absf(forward_speed) < 1.0:
 			brake_force = PARK_BRAKE
 
@@ -220,7 +222,8 @@ func _drive_panic(forward_speed: float, delta: float) -> void:
 	var panic_speed := TARGET_SPEED * PANIC_SPEED_MULT
 	var speed_error := panic_speed - forward_speed
 	_throttle = clampf(speed_error * 0.12, 0.7, 1.0)
-	engine_force = VehicleMotion.engine_force(drivetrain, WHEEL_RADIUS, ENGINE_FORCE_FACTOR, MAX_ENGINE_FORCE)
+	engine_force = -VehicleMotion.engine_force(drivetrain, WHEEL_RADIUS,
+		ENGINE_FORCE_FACTOR, MAX_ENGINE_FORCE)
 
 	# Dirección errática
 	var jitter := sin(_state_timer * 15.0) * 0.4
@@ -243,7 +246,7 @@ func _stop_at_intersection(delta: float) -> void:
 func _reverse_maneuver(forward_speed: float, delta: float) -> void:
 	# Maniobra simple de retroceso para salir de atascos
 	reversing = true
-	engine_force = -REVERSE_FORCE
+	engine_force = REVERSE_FORCE
 	if _state_timer > 2.0:
 		_state = "drive"
 		_state_timer = 0.0
@@ -251,8 +254,6 @@ func _reverse_maneuver(forward_speed: float, delta: float) -> void:
 
 func _near_intersection() -> bool:
 	# Detectar si estamos cerca del centro de una intersección
-	var x := absf(global_position.x)
-	var z := absf(global_position.z)
 	var street_x_positions = [-100.0, -50.0, 0.0, 50.0, 100.0]
 	var street_z_positions = [-75.0, -25.0, 25.0, 75.0]
 	for sx in street_x_positions:
@@ -275,8 +276,6 @@ func _apply_steering(delta: float) -> void:
 	var fade := VehicleMotion.steer_fade(speed, STEER_FADE_SPEED, STEER_FADE_MIN)
 	_steer = move_toward(_steer, _steer_input * MAX_STEER * fade, STEER_RATE * delta)
 	VehicleMotion.apply_ackermann(_front_left, _front_right, _steer, WHEELBASE, TRACK_WIDTH)
-
-
 
 
 func trigger_panic() -> void:
