@@ -5,14 +5,13 @@ extends Node3D
 
 const RoadblockScript := preload("res://scripts/police/roadblock.gd")
 const DogScript := preload("res://scripts/police/police_dog.gd")
-# Estos dos módulos los crea otro agente en paralelo: se cargan en ejecución.
+const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const HELICOPTER_PATH := "res://scripts/police/police_helicopter.gd"
 const ARMORED_PATH := "res://scripts/police/armored_truck.gd"
 
 const ROADBLOCK_STARS := 3
 const MAX_ROADBLOCKS := 2
 const ROADBLOCK_INTERVAL := 10.0
-const ROADBLOCK_DISTANCE := 70.0
 const MAX_DOGS := 2
 const DOG_INTERVAL := 6.0
 const DOG_MIN_DISTANCE := 8.0
@@ -102,7 +101,7 @@ func spawn_roadblock_ahead() -> Node:
 	if player == null:
 		return null
 	var forward := _player_forward(player)
-	var center: Vector3 = player.global_position + forward * ROADBLOCK_DISTANCE
+	var center: Vector3 = RoadGraph.blockade_point(player.global_position, forward)
 	var ground = _find_ground_across(center, _side_of(forward))
 	if ground == null:
 		return null

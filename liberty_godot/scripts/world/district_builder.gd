@@ -5,12 +5,16 @@ extends Node3D
 ## ejecución.
 
 const DistrictProps := preload("res://scripts/world/district_props.gd")
+const CityGrid := preload("res://scripts/world/city_grid.gd")
 
 const BLOCK_SIZE := 36.0
 const STREET_WIDTH := 14.0
-const PITCH := 50.0
-const COLS := 4
-const ROWS := 3
+## La cuadrícula vive en city_grid.gd; aquí solo se toman sus valores.
+const PITCH := CityGrid.PITCH
+const COLS := CityGrid.COLS
+const ROWS := CityGrid.ROWS
+const STREET_X0 := CityGrid.STREET_X0
+const STREET_Z0 := CityGrid.STREET_Z0
 const SIDEWALK_HEIGHT := 0.18
 const ASPHALT_SIZE := 600.0
 const SEED := 20261205
@@ -37,15 +41,15 @@ func _ready() -> void:
 
 
 func _street_x(index: int) -> float:
-	return -100.0 + float(index) * PITCH
+	return STREET_X0 + float(index) * PITCH
 
 
 func _street_z(index: int) -> float:
-	return -75.0 + float(index) * PITCH
+	return STREET_Z0 + float(index) * PITCH
 
 
 func _block_center(col: int, row: int) -> Vector3:
-	return Vector3(-75.0 + float(col) * PITCH, 0.0, -50.0 + float(row) * PITCH)
+	return CityGrid.block_center(col, row)
 
 
 func _build_materials() -> void:

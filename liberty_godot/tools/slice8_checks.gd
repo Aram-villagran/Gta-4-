@@ -1,29 +1,33 @@
 extends Node
-## Rebanada 8: pitch de la cámara (±70°), apuntado (ADS) del rifle, zoom del
-## francotirador y colisión de la cámara con las paredes.
+## Rebanada 8: pitch y ADS de la cámara y persecución (ruta A*, acercamiento y reversa).
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
 const MouseLook := preload("res://scripts/player/mouse_look.gd")
-const PursuitPath := preload("res://scripts/police/pursuit_path.gd")
+const CityGrid := preload("res://scripts/world/city_grid.gd")
+const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const PATROL_SCENE := "res://scenes/police/police_patrol.tscn"
-## Calles y medida esperada de la ruta de prueba (L de 150 × 75 m).
-const STREETS_X: Array[float] = [-100.0, -50.0, 0.0, 50.0, 100.0]
-const STREETS_Z: Array[float] = [-75.0, -25.0, 25.0, 75.0]
+## Ruta de prueba entre dos cruces opuestos (una L de 150 × 75 m por el asfalto).
 const ROUTE_FROM := Vector3(-100.0, 0.5, -50.0)
 const ROUTE_TO := Vector3(50.0, 0.5, 25.0)
 const ROUTE_LENGTH := 225.0
+## Ensayo de desatasco, sobre el asfalto abierto del borde del distrito.
+const STUCK_START := Vector3(150.0, 1.5, 120.0)
+const STUCK_PLAYER := Vector3(150.0, 1.0, 100.0)
+const STUCK_WALL := Vector3(150.0, 3.0, 116.8)
 
 var _tree: SceneTree = null; var _check: Callable = Callable()
-var _signals: Node = null
+var _signals: Node = null; var _wanted: Node = null; var _district: Node = null
 var _player = null; var _rig = null; var _ws = null
 var _wall: StaticBody3D = null
 var _patrol = null
-var _route := PackedVector3Array()
+var _muted: Array[Node] = []
+var _chase_gap := 0.0; var _stuck_gap := 0.0
 var _steps: Array = []; var _step := 0; var _wait := 0.0
 
 
-func bind(tree: SceneTree, _district: Node, check_cb: Callable) -> void:
-	_tree = tree; _check = check_cb
+func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
+	_tree = tree; _check = check_cb; _district = district
 	_signals = tree.root.get_node_or_null("GlobalSignals")
+	_wanted = tree.root.get_node_or_null("WantedManager")
 	_player = tree.get_first_node_in_group("player")
 	_rig = tree.get_first_node_in_group("camera")
 	if _player != null:
@@ -31,7 +35,9 @@ func bind(tree: SceneTree, _district: Node, check_cb: Callable) -> void:
 	_steps = [
 		[_pitch_up, 0.8], [_pitch_down, 0.8], [_pitch_check, 0.7],
 		[_rifle_ads, 0.7], [_sniper_zoom, 0.1], [_wall_setup, 0.7],
-		[_wall_clear, 0.7], [_look_up_wall, 0.1], [_pursuit, 0.1],
+		[_wall_clear, 0.7], [_look_up_wall, 0.1], [_pursuit, 0.2],
+		[_chase_setup, 10.0], [_chase_check, 0.1],
+		[_stuck_setup, 1.3], [_stuck_check, 1.6], [_stuck_free, 0.1],
 		[_cleanup, 0.0],
 	]
 
@@ -119,6 +125,19 @@ func _aim_stopped() -> void:
 		_ws._switch_weapon(WeaponDefs.PISTOL)
 
 
+func _make_wall(wall_name: String, size: Vector3, position3: Vector3) -> void:
+	_wall = StaticBody3D.new()
+	_wall.name = wall_name
+	_wall.collision_layer = 1
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	_wall.add_child(shape)
+	_tree.root.add_child(_wall)
+	_wall.global_position = position3
+
+
 func _wall_setup() -> void:
 	print("[45] Pared detrás: la cámara no la atraviesa")
 	if _rig == null or _player == null:
@@ -126,17 +145,7 @@ func _wall_setup() -> void:
 	_rig._pitch_target = 0.0
 	_player.global_position = Vector3(0.0, 1.0, 0.0)
 	_player.rotation.y = 0.0
-	_wall = StaticBody3D.new()
-	_wall.name = "Slice8Wall"
-	_wall.collision_layer = 1
-	_wall.collision_mask = 0
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(10.0, 6.0, 0.5)
-	shape.shape = box
-	_wall.add_child(shape)
-	_tree.root.add_child(_wall)
-	_wall.global_position = Vector3(0.0, 3.0, 2.4)
+	_make_wall("Slice8Wall", Vector3(10.0, 6.0, 0.5), Vector3(0.0, 3.0, 2.4))
 	_rig.set_target(_player, false)
 
 
@@ -184,41 +193,85 @@ func _floor_under_player() -> float:
 	return hit["position"].y if not hit.is_empty() else _player.global_position.y
 
 
-## El callejero lleva la ruta por las intersecciones y la patrulla lejana se
-## guía por ella en lugar de embestir la manzana que tiene delante.
+## El callejero lleva la ruta por los cruces y la patrulla lejana se guía por
+## ella en lugar de embestir la manzana que tiene delante.
 func _pursuit() -> void:
 	print("[46] Persecución policial por el callejero")
-	_route = PursuitPath.route(ROUTE_FROM, ROUTE_TO)
+	var route := RoadGraph.route(ROUTE_FROM, ROUTE_TO)
 	var length := 0.0
-	var on_street := not _route.is_empty()
-	for i in _route.size():
-		var previous: Vector3 = ROUTE_FROM if i == 0 else _route[i - 1]
-		length += previous.distance_to(_route[i])
-		on_street = on_street and _on_street(_route[i])
-	_check.call(on_street and _route.size() >= 2,
-		"la ruta va de esquina en esquina por el asfalto (%d puntos)" % _route.size())
-	_check.call(absf(length - ROUTE_LENGTH) < 1.0,
-		"la ruta mide lo mismo que una L por las calles (%.1f m)" % length)
+	var on_street := not route.is_empty()
+	for i in route.size():
+		var previous: Vector3 = ROUTE_FROM if i == 0 else route[i - 1]
+		length += previous.distance_to(route[i])
+		on_street = on_street and CityGrid.on_street(route[i], 0.01)
+	_check.call(on_street and route.size() >= 2,
+		"la ruta va de esquina en esquina por el asfalto (%d puntos)" % route.size())
+	_check.call(absf(length - ROUTE_LENGTH) < 1.0, "la ruta mide lo mismo que una L por las calles (%.1f m)" % length)
+	# El resto de la policía se aparta: la medida es de una sola patrulla.
+	for node_name in ["PoliceSpawner", "PoliceEscalation"]:
+		var system: Node = _district.get_node_or_null(node_name)
+		if system != null: _muted.append(system); system.process_mode = Node.PROCESS_MODE_DISABLED
+	if _wanted != null:
+		_wanted.set_stars(3)
 	_patrol = load(PATROL_SCENE).instantiate()
 	_tree.root.add_child(_patrol)
-	_patrol.global_position = ROUTE_FROM
-	_patrol._player_ref = _player
-	_player.global_position = ROUTE_TO + Vector3(0.0, 0.5, 0.0)
+	_patrol.global_position = ROUTE_FROM + Vector3.UP  # a ras se clava en el suelo
+	_patrol._player_ref = _player; _patrol._max_officers = 0
+	_player.global_position = Vector3(150.0, 1.0, 45.0)  # fuera de las calles: sin tráfico
+	_patrol._last_known = _player.global_position
 	_patrol._update_ai(0.0, 0.016)
 	var aim: Vector3 = _patrol._aim_point
-	_check.call(_on_street(aim) and aim.distance_to(_player.global_position) > 1.0,
+	_check.call(aim.distance_to(_player.global_position) > 1.0
+		and CityGrid.on_street(aim, 0.01),
 		"la patrulla lejana apunta a una esquina, no en línea recta (%s)" % aim)
+	# Mirando ya a la primera esquina: sin giro de 180° en mitad del cruce.
+	var to_aim: Vector3 = aim - _patrol.global_position
+	_patrol.rotation.y = atan2(-to_aim.x, -to_aim.z)
 
 
-## ¿El punto cae sobre una línea de calle?
-func _on_street(point: Vector3) -> bool:
-	for x in STREETS_X:
-		if absf(point.x - x) < 0.01:
-			return true
-	for z in STREETS_Z:
-		if absf(point.z - z) < 0.01:
-			return true
-	return false
+func _chase_setup() -> void:
+	print("[47] A 3 estrellas la patrulla acorta la distancia")
+	if _patrol == null or _player == null: return
+	_patrol.global_transform = Transform3D(Basis(), Vector3(150.0, 1.5, 71.0))
+	_patrol.linear_velocity = Vector3.ZERO; _patrol.angular_velocity = Vector3.ZERO
+	_patrol._has_los = true; _patrol._last_known = _player.global_position
+	_patrol._reverse_timer = 0.0; _patrol._stuck_time = 0.0; _patrol._stuck_anchor = Vector3.ZERO
+	_chase_gap = _patrol.global_position.distance_to(_player.global_position)
+
+
+func _chase_check() -> void:
+	if _patrol == null or _player == null: return
+	var gap: float = _patrol.global_position.distance_to(_player.global_position)
+	_check.call(gap < _chase_gap - 5.0, "en 10 s la distancia al jugador baja de %.1f a %.1f m" % [_chase_gap, gap])
+
+
+## Atorada contra una pared: la IA debe meter reversa a los 3 s y soltarse.
+func _stuck_setup() -> void:
+	print("[48] Patrulla atorada: entra en reversa y se libera")
+	if _patrol == null or _player == null: return
+	_patrol.global_transform = Transform3D(Basis(), STUCK_START)
+	_patrol.linear_velocity = Vector3.ZERO
+	_patrol.angular_velocity = Vector3.ZERO
+	_player.global_position = STUCK_PLAYER
+	# A menos de 28 m la patrulla va en línea recta al jugador, sin callejero.
+	_patrol._last_known = STUCK_PLAYER; _patrol._has_los = true
+	_patrol._lost_timer = 0.0
+	# Arranca con dos tercios del margen ya consumidos: la pared está a 0,75 m.
+	_patrol._stuck_time = 2.0; _patrol._stuck_anchor = _patrol.global_position
+	_patrol._reverse_timer = 0.0
+	_make_wall("Slice8StuckWall", Vector3(16.0, 6.0, 0.5), STUCK_WALL)
+	_stuck_gap = _patrol.global_position.distance_to(_wall.global_position)
+
+
+func _stuck_check() -> void:
+	if _patrol == null: return
+	_check.call(_patrol._reverse_timer > 0.0, "atorada contra la pared entra en reversa tras 3 s sin avanzar")
+
+
+func _stuck_free() -> void:
+	if _patrol == null or _wall == null: return
+	var gap: float = _patrol.global_position.distance_to(_wall.global_position)
+	_check.call(_patrol._reverse_timer <= 0.0 and gap > _stuck_gap + 0.3, "la reversa la saca de la pared (%.2f → %.2f m)" % [_stuck_gap, gap])
 
 
 func _cleanup() -> void:
@@ -228,6 +281,12 @@ func _cleanup() -> void:
 	if _wall != null and is_instance_valid(_wall):
 		_wall.free()
 	_wall = null
+	for system in _muted:
+		if is_instance_valid(system):
+			system.process_mode = Node.PROCESS_MODE_INHERIT
+	_muted.clear()
+	if _wanted != null:
+		_wanted.set_stars(0)
 	if _signals != null:
 		_signals.ui_blocking = false
 	if _ws != null:

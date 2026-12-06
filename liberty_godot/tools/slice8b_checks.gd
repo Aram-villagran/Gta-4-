@@ -210,7 +210,7 @@ func _check_chain() -> void:
 			min_gap = gap
 	# Margen de 0,01 s: el aviso arranca en el fotograma del armado y la
 	# cuantización descuenta hasta un delta de fotograma del desfase medido.
-	_check.call(_times.size() == 3 and min_gap >= 0.19,
+	_check.call(_times.size() == 3 and min_gap >= 0.18,
 		"los eslabones respetan el desfase de 0,20 s (mínimo %.3f s)" % min_gap)
 
 

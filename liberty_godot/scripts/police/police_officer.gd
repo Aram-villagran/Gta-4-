@@ -1,8 +1,10 @@
 extends CharacterBody3D
 ## Oficial de policía a pie: persigue al jugador y dispara cuando está a tiro.
 
-const SPEED := 4.5
-const SHOOT_RANGE := 28.0
+## Velocidad de carrera persiguiendo y de ronda con cero estrellas.
+const SPEED := 5.8
+const WALK_SPEED := 2.2
+const SHOOT_RANGE := 14.0
 const SHOOT_COOLDOWN := 0.9
 const DAMAGE := 12.0
 const GRAVITY := 9.8
@@ -43,12 +45,15 @@ func _physics_process(delta: float) -> void:
 	to_target.y = 0.0
 	var dist: float = to_target.length()
 
-	# Movimiento: mantener distancia media de tiro
+	# Movimiento: mantener distancia media de tiro, apartándose de obstáculos.
+	var direction := to_target.normalized() if dist > 0.01 else Vector3.ZERO
+	var speed := WALK_SPEED if WantedManager.stars <= 0 else SPEED
 	var target_vel := Vector3.ZERO
 	if dist > SHOOT_RANGE * 0.7:
-		target_vel = to_target.normalized() * SPEED
+		target_vel = direction * speed
 	elif dist < SHOOT_RANGE * 0.3:
-		target_vel = -to_target.normalized() * SPEED
+		target_vel = -direction * speed
+	target_vel += _avoidance(direction) * speed
 
 	velocity.x = target_vel.x
 	velocity.z = target_vel.z
@@ -67,6 +72,24 @@ func _physics_process(delta: float) -> void:
 	# Disparar
 	if dist <= SHOOT_RANGE and _shoot_timer <= 0.0 and _aim_timer <= 0.0:
 		_shoot_at_target()
+
+
+## Raycasts laterales a ±30°: si hay una pared al paso, se abre al otro lado.
+func _avoidance(direction: Vector3) -> Vector3:
+	if direction.length() < 0.1:
+		return Vector3.ZERO
+	var excluded: Array[RID] = [get_rid()]
+	if _player_target is CollisionObject3D:
+		excluded.append(_player_target.get_rid())
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3.UP * 1.0
+	var right := Vector3(-direction.z, 0.0, direction.x)
+	for side in [-1.0, 1.0]:
+		var probe: Vector3 = direction.rotated(Vector3.UP, side * deg_to_rad(30.0)) * 2.5
+		var query := PhysicsRayQueryParameters3D.create(from, from + probe, 1, excluded)
+		if not space.intersect_ray(query).is_empty():
+			return right * -side
+	return Vector3.ZERO
 
 
 func _shoot_at_target() -> void:
