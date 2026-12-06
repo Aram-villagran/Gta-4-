@@ -61,9 +61,11 @@ func advance(delta: float) -> void:
 		3:
 			if _time >= 0.2:
 				_ignite_explosive()
+				_time = 0.0
 				_next()
 		4:
-			if _time >= 0.5:
+			# Aviso de 0,30 s más 0,20 s de cadena antes de medir el resultado.
+			if _time >= 0.9:
 				_stage_explosion_result()
 				_next()
 		5:

@@ -114,7 +114,7 @@ func spray_once() -> int:
 		else:
 			body.velocity = push
 		pushed += 1
-		if body == _target and is_instance_valid(body):
+		if not _target_is_vector and body == _target and is_instance_valid(body):
 			_extinguish_target(body)
 	return pushed
 
