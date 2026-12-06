@@ -12,6 +12,8 @@ var _index := 0
 var _engine: AudioStreamPlayer3D = null
 var _screech: AudioStreamPlayer3D = null
 var _siren: AudioStreamPlayer3D = null
+var _brake: AudioStreamPlayer3D = null
+var _ui: AudioStreamPlayer = null
 
 
 func _ready() -> void:
@@ -21,6 +23,9 @@ func _ready() -> void:
 		"rocket": Synth.gunshot("rocket"),
 		"explosion": Synth.explosion(),
 		"money": Synth.money(),
+		"shift": Synth.thump(),
+		"hit": Synth.hitmarker(),
+		"hiss": Synth.hiss(),
 	}
 	# Sin tarjeta de sonido (headless) no se crean reproductores: los buffers
 	# quedarían vivos en el ObjectDB al cerrar y las pruebas no oyen nada igual.
@@ -32,6 +37,10 @@ func _ready() -> void:
 	_siren = _make_loop_player(Synth.siren_loop(), -8.0)
 	_siren.max_distance = 160.0
 	_siren.unit_size = 18.0
+	_brake = _make_loop_player(Synth.brake_loop(), -60.0)
+	_ui = AudioStreamPlayer.new()
+	_ui.volume_db = -4.0
+	add_child(_ui)
 
 
 func _process(_delta: float) -> void:
@@ -50,7 +59,7 @@ func _process(_delta: float) -> void:
 ## Suelta los reproductores y sus streams al cerrar para no dejar
 ## AudioStreamWAV/playback vivos en el ObjectDB.
 func _exit_tree() -> void:
-	for player in [_engine, _screech, _siren]:
+	for player in [_engine, _screech, _siren, _brake, _ui]:
 		if player != null:
 			player.stop()
 			player.stream = null
@@ -104,8 +113,26 @@ func play_explosion(position3: Vector3) -> void:
 	_play("explosion", position3, 2.0)
 
 
+## Siseo corto del explosivo que arma su aviso antes de detonar.
+func play_hiss(position3: Vector3) -> void:
+	_play("hiss", position3, -6.0, randf_range(0.9, 1.1))
+
+
 func play_money(position3: Vector3) -> void:
 	_play("money", position3, -3.0, randf_range(0.95, 1.08))
+
+
+## Clic corto del marcador de impacto; suena en la cabeza, no en el mundo.
+func play_hitmarker() -> void:
+	if _ui == null:
+		return
+	_ui.stream = _streams["hit"]
+	_ui.play()
+
+
+## Golpe mecánico al acoplar la marcha siguiente.
+func play_gear_shift(position3: Vector3) -> void:
+	_play("shift", position3, -6.0, randf_range(0.92, 1.05))
 
 
 ## Motor del vehículo del jugador. `active` apaga el bucle al bajar del coche.
@@ -136,3 +163,18 @@ func update_screech(position3: Vector3, intensity: float) -> void:
 	_screech.volume_db = lerpf(-30.0, -8.0, clampf(intensity, 0.0, 1.0))
 	if not _screech.playing:
 		_screech.play()
+
+
+## Frenada fuerte (>40 km/h) con intensidad 0..1.
+func update_brake(position3: Vector3, intensity: float) -> void:
+	if _brake == null:
+		return
+	if intensity <= 0.01:
+		if _brake.playing:
+			_brake.stop()
+		return
+	_brake.global_position = position3
+	_brake.pitch_scale = 0.9 + intensity * 0.35
+	_brake.volume_db = lerpf(-26.0, -7.0, clampf(intensity, 0.0, 1.0))
+	if not _brake.playing:
+		_brake.play()

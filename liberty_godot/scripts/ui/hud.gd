@@ -14,14 +14,31 @@ extends CanvasLayer
 @onready var _crosshair: Control = $Crosshair
 @onready var _minimap: Control = $Minimap
 
+## Radio mínimo de la mira y bonus en píxeles al moverse y por disparo.
+const CROSSHAIR_MIN := 3.0
+const MOVE_SPREAD_PX := 12.0
+const SHOT_SPREAD_PX := 6.0
+const SHOT_KICK_DECAY := 60.0
+const HITMARKER_TIME := 0.12
+
 var _vehicle = null
 var _player = null
 var _weapon_system = null
 var _eliminated: Control = null
+var _ticks: Array[ColorRect] = []
+var _halos: Array[ColorRect] = []
+var _marks: Array[ColorRect] = []
+var _radius := 4.0
+var _shot_kick := 0.0
+var _last_ammo := -1
+var _hitmarker: Control = null
+var _hit_timer := 0.0
 
 
 func _ready() -> void:
 	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_build_crosshair()
+	_build_hitmarker()
 	_build_eliminated()
 	set_vehicle(null)
 	set_prompt("")
@@ -56,6 +73,8 @@ func set_player(player) -> void:
 				ws.weapon_changed.connect(_on_weapon_changed)
 			if ws.has_signal("ammo_changed"):
 				ws.ammo_changed.connect(_on_ammo_changed)
+			if ws.has_signal("hit_confirmed"):
+				ws.hit_confirmed.connect(_on_hit_confirmed)
 
 
 func set_prompt(text: String) -> void:
@@ -119,17 +138,97 @@ func _update_wanted(level: int) -> void:
 
 func _on_weapon_changed(_index: int, weapon_name: String, ammo: int, _ammo_max: int) -> void:
 	_weapon.text = "%s · %d" % [weapon_name, ammo]
+	_last_ammo = ammo
 
 
+## Recargar o rellenar munición no abre la mira: solo lo hace un disparo.
 func _on_ammo_changed(_index: int, ammo: int, _ammo_max: int) -> void:
 	if _weapon_system:
 		_weapon.text = "%s · %d" % [_weapon_system.get_weapon_name(), ammo]
+	if _last_ammo >= 0 and ammo < _last_ammo:
+		_shot_kick = minf(_shot_kick + SHOT_SPREAD_PX, 18.0)
+	_last_ammo = ammo
 
 
-func _process(_delta: float) -> void:
+## Cuatro marcas alrededor de la mira; rojas si el disparo dio en la cabeza.
+func _build_crosshair() -> void:
+	for i in 4:
+		var vertical := i < 2
+		var halo := ColorRect.new()
+		halo.color = Color(0, 0, 0, 0.85)
+		halo.size = Vector2(2, 8) if vertical else Vector2(8, 2)
+		halo.size += Vector2(2, 2)
+		halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_crosshair.add_child(halo)
+		_halos.append(halo)
+		var tick := ColorRect.new()
+		tick.color = Color(1, 1, 1, 0.95)
+		tick.size = Vector2(2, 8) if vertical else Vector2(8, 2)
+		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_crosshair.add_child(tick)
+		_ticks.append(tick)
+
+
+func _build_hitmarker() -> void:
+	_hitmarker = Control.new()
+	_hitmarker.name = "Hitmarker"
+	_hitmarker.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_hitmarker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hitmarker.visible = false
+	add_child(_hitmarker)
+	for corner in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
+		var mark := ColorRect.new()
+		mark.size = Vector2(10.0, 2.0)
+		mark.pivot_offset = Vector2(5.0, 1.0)
+		mark.position = corner * 9.0 - mark.size * 0.5
+		mark.rotation = corner.angle()
+		mark.color = Color(1, 1, 1, 1)
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_hitmarker.add_child(mark)
+		_marks.append(mark)
+
+
+func _on_hit_confirmed(headshot: bool) -> void:
+	var color := Color(1.0, 0.22, 0.18, 1.0) if headshot else Color(1, 1, 1, 1)
+	for mark in _marks:
+		mark.color = color
+	_hitmarker.visible = true
+	_hit_timer = HITMARKER_TIME
+	SfxManager.play_hitmarker()
+
+
+## Mira honesta: radio = tan(dispersión) / tan(FOV/2) × (alto / 2).
+func _update_crosshair(delta: float) -> void:
+	_shot_kick = maxf(_shot_kick - SHOT_KICK_DECAY * delta, 0.0)
+	var camera := get_viewport().get_camera_3d()
+	var target := CROSSHAIR_MIN
+	if camera != null and _weapon_system != null and is_instance_valid(_weapon_system):
+		# Desde el coche el drive-by sale al centro exacto: sin dispersión.
+		var spread: float = 0.0 if _vehicle != null \
+			else _weapon_system.effective_spread()
+		var half_height := get_viewport().get_visible_rect().size.y * 0.5
+		target = tan(spread) / tan(deg_to_rad(camera.fov) * 0.5) * half_height
+		if _vehicle == null and _player != null and is_instance_valid(_player) \
+				and Vector2(_player.velocity.x, _player.velocity.z).length() > 0.5:
+			target += MOVE_SPREAD_PX
+	target = maxf(target + _shot_kick, CROSSHAIR_MIN)
+	_radius = lerpf(_radius, target, 1.0 - exp(-18.0 * delta))
+	var center: Vector2 = _crosshair.size * 0.5
+	var dirs := [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
+	for i in 4:
+		var offset: Vector2 = dirs[i] * _radius - _ticks[i].size * 0.5
+		_ticks[i].position = center + offset
+		_halos[i].position = center + offset - Vector2(1, 1)
+
+
+func _process(delta: float) -> void:
 	_update_bullet_time()
+	_update_crosshair(delta)
 	_crosshair.visible = not GlobalSignals.ui_blocking \
 		and not GlobalSignals.is_player_dead
+	if _hitmarker != null:
+		_hit_timer = maxf(_hit_timer - delta, 0.0)
+		_hitmarker.visible = _hit_timer > 0.0 and not GlobalSignals.is_player_dead
 	if _eliminated != null:
 		_eliminated.visible = GlobalSignals.is_player_dead
 	if _player != null and is_instance_valid(_player):

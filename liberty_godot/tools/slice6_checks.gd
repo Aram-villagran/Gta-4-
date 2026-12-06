@@ -152,6 +152,7 @@ func _emergency_stage() -> void:
 		"el vehículo arde antes de que lleguen los bomberos")
 	var truck = _unit_for("fire_trucks", _burn_car)
 	if truck == null and _dispatcher != null:
+		_dispatcher.clear_all()  # otro incendio pudo ocupar la flota
 		truck = _dispatcher.dispatch_fire_truck(_burn_car)
 	_check.call(truck != null, "el camión de bomberos acude al incendio")
 	if truck == null:

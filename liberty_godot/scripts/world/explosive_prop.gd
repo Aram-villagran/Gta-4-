@@ -1,30 +1,56 @@
 extends RigidBody3D
-## Barril explosivo rojo o surtidor de gasolina destruible. Detona al recibir
-## suficientes disparos o un choque fuerte y propaga una onda expansiva que
-## puede encadenar otros explosivos cercanos.
+## Barril explosivo rojo o surtidor de gasolina destruible. Un choque fuerte o
+## suficientes disparos arman un aviso de 0,30 s y después detona con onda
+## expansiva, fuego en el suelo y cadena hacia los explosivos cercanos.
 
 const Explosion := preload("res://scripts/combat/explosion.gd")
+const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 
-const IMPACT_SPEED := 9.0
+## Choques: hasta 15 km/h solo empuje; 15-35 km/h resta media salud por golpe
+## [PROPUESTO]; por encima de 35 km/h arma la explosión.
+const LIGHT_KMH := 15.0
+const HARD_KMH := 35.0
+const WARN_TIME := 0.30
+const CHAIN_RADIUS := 6.5
+const CHAIN_STAGGER := 0.20
+const MAX_ACTIVE := 6
+## Detona un explosivo cercano al estallar otro.
+const CORE_RADIUS := 2.0
+const VEHICLE_PUSH := 8.0
+const FIRE_RADIUS := 2.0
+
+## Explosiones en aviso o estallando ahora mismo, y las que esperan turno.
+static var _active := 0
+static var _queue: Array = []
 
 var kind := "barrel"
 var health := 30.0
+var max_health := 30.0
 
+var _radius := 8.0
+var _damage := 160.0
+var _edge_damage := 35.0
 var _destroyed := false
-var _explosion_radius := 6.5
-var _explosion_damage := 140.0
+var _armed := false
+var _claimed := false
+var _from_player := false
+var _warn_delay := WARN_TIME
+var _warn_deadline := 0
+
+
+## Explosiones activas ahora mismo (tope MAX_ACTIVE para proteger los FPS).
+static func active_count() -> int:
+	return _active
 
 
 func configure(new_kind: String) -> void:
 	kind = new_kind
-	if kind == "pump":
-		health = 55.0
-		_explosion_radius = 7.5
-		_explosion_damage = 170.0
-	else:
-		health = 30.0
-		_explosion_radius = 6.5
-		_explosion_damage = 140.0
+	var pump := kind == "pump"
+	max_health = 55.0 if pump else 30.0
+	health = max_health
+	_radius = 9.0 if pump else 8.0
+	_damage = 190.0 if pump else 160.0
+	_edge_damage = 65.0 if pump else 35.0
 
 
 func _ready() -> void:
@@ -40,47 +66,157 @@ func _ready() -> void:
 		_build_barrel()
 
 
+func _exit_tree() -> void:
+	if _claimed:
+		_active -= 1
+		_claimed = false
+	_queue.erase(self)
+
+
 func is_destroyed() -> bool:
 	return _destroyed
 
 
+func is_armed() -> bool:
+	return _armed
+
+
+## Aviso de 0,30 s antes de estallar; si ya hay 6 activas, espera en cola.
+func arm(delay: float = WARN_TIME) -> void:
+	if _destroyed or _armed:
+		return
+	_armed = true
+	_warn_delay = delay
+	if _active < MAX_ACTIVE and _queue.is_empty():
+		_claim()
+	else:
+		_queue.append(self)
+
+
+func _claim() -> void:
+	_claimed = true
+	_active += 1
+	# Fecha absoluta del reloj monotónico: un tirón de fotograma alarga el
+	# aviso un poco, nunca lo acorta ni comprime el desfase de la cadena.
+	_warn_deadline = Time.get_ticks_usec() + int(_warn_delay * 1000000.0)
+	if DisplayServer.get_name() != "headless":
+		_spawn_warning()
+	SfxManager.play_hiss(global_position)
+
+
+func _process(_delta: float) -> void:
+	if not _armed or _destroyed:
+		return
+	if not _claimed:
+		if not _queue.is_empty() and _queue[0] == self and _active < MAX_ACTIVE:
+			_queue.pop_front()
+			_claim()
+		return
+	if Time.get_ticks_usec() >= _warn_deadline:
+		_explode()
+
+
 ## Interfaz común con vehículos y peatones: los disparos llegan por DamageUtil.
 func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO,
-		_from_player: bool = false) -> void:
+		from_player: bool = false) -> void:
 	if _destroyed:
 		return
+	_from_player = _from_player or from_player
 	health -= amount
 	if impulse.length() > 0.05:
 		apply_central_impulse(impulse * mass * 0.08)
 	if health <= 0.0:
-		_destroyed = true
-		call_deferred("_detonate")
+		arm()
 
 
-## Detona de inmediato (pruebas y encadenamientos directos).
+## Detona de inmediato (uso directo en pruebas y encadenamientos forzados).
 func detonate() -> void:
 	if _destroyed:
 		return
-	_destroyed = true
-	_detonate()
+	_explode()
 
 
-func _detonate() -> void:
-	if not is_inside_tree():
+func _explode() -> void:
+	if _destroyed:
 		return
-	Explosion.detonate(self, global_position, _explosion_radius,
-		_explosion_damage, self)
+	_destroyed = true
+	if _claimed:
+		_active -= 1
+		_claimed = false
+	_queue.erase(self)
+	if is_inside_tree():
+		_chain()
+		Explosion.detonate(self, global_position, _radius, _damage, self, {
+			"edge_damage": _edge_damage,
+			"core_radius": CORE_RADIUS,
+			"vehicle_push": VEHICLE_PUSH,
+			"body_push": true,
+			"fire_radius": FIRE_RADIUS,
+			"from_player": _from_player,
+		})
 	queue_free()
 
 
+## Los explosivos a 6,5 m o menos arman su aviso con 0,20 s de desfase.
+func _chain() -> void:
+	for other in get_tree().get_nodes_in_group("explosives"):
+		if other == self or not is_instance_valid(other):
+			continue
+		if other.global_position.distance_to(global_position) <= CHAIN_RADIUS:
+			other.arm(CHAIN_STAGGER)
+
+
 func _on_body_entered(body) -> void:
-	if _destroyed or body == null:
+	if _destroyed or _armed or body == null:
 		return
-	var speed := linear_velocity.length()
+	# Solo los vehículos cuentan como choque; a pie o de roce solo hay empuje físico.
+	if not body.is_in_group("vehicles"):
+		return
+	var kmh := _relative_speed(body) * 3.6
+	if kmh < LIGHT_KMH:
+		return
+	if kmh <= HARD_KMH:
+		take_damage(max_health * 0.5)
+	else:
+		arm()
+
+
+func _relative_speed(body) -> float:
+	var other := Vector3.ZERO
 	if body is RigidBody3D:
-		speed = maxf(speed, (body as RigidBody3D).linear_velocity.length())
-	if speed >= IMPACT_SPEED:
-		take_damage(health)
+		other = (body as RigidBody3D).linear_velocity
+	elif body is CharacterBody3D:
+		other = (body as CharacterBody3D).velocity
+	return (other - linear_velocity).length()
+
+
+## Chispas y humo oscuro durante el aviso; en headless no se crean.
+func _spawn_warning() -> void:
+	var particles := GPUParticles3D.new()
+	particles.name = "Warning"
+	particles.one_shot = true
+	particles.lifetime = WARN_TIME
+	particles.explosiveness = 0.4
+	particles.amount = 14
+	var mat := ParticleProcessMaterial.new()
+	mat.direction = Vector3.UP
+	mat.spread = 60.0
+	mat.initial_velocity_min = 1.5
+	mat.initial_velocity_max = 3.5
+	mat.gravity = Vector3(0, 2.0, 0)
+	mat.scale_min = 0.08
+	mat.scale_max = 0.22
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.75, 0.2, 1.0))
+	ramp.set_color(0.4, Color(0.9, 0.3, 0.05, 0.9))
+	ramp.set_color(1, Color(0.12, 0.12, 0.12, 0.0))
+	var texture := GradientTexture1D.new()
+	texture.gradient = ramp
+	mat.color_ramp = texture
+	particles.process_material = mat
+	ParticleFX.apply(particles, 0.16)
+	add_child(particles)
+	particles.emitting = true
 
 
 func _build_barrel() -> void:

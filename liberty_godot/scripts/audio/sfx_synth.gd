@@ -123,6 +123,72 @@ static func siren_loop() -> AudioStreamWAV:
 	return _wav(samples, true)
 
 
+## Golpe mecánico del acople: ruido seco y un cuerpo grave muy corto.
+static func thump() -> AudioStreamWAV:
+	var count := int(RATE * 0.12)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var previous := 0.0
+	var phase := 0.0
+	for i in count:
+		var t := float(i) / RATE
+		var raw := randf_range(-1.0, 1.0)
+		var filtered := raw - previous * 0.6
+		previous = raw
+		phase += TAU * 150.0 / RATE
+		var env := exp(-t * 34.0)
+		samples[i] = (filtered * 0.55 + sin(phase) * 0.8) * env
+	return _wav(samples)
+
+
+## Frenada fuerte: roce grave con un silbido de pastillas, 0,3 s en bucle.
+static func brake_loop() -> AudioStreamWAV:
+	var count := int(RATE * 0.3)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var previous := 0.0
+	for i in count:
+		var t := float(i) / RATE
+		var raw := randf_range(-1.0, 1.0)
+		var filtered := raw - previous * 0.92
+		previous = raw
+		var squeal := sin(TAU * 1250.0 * t) * 0.18
+		var rumble := sin(TAU * 70.0 * t) * 0.25
+		samples[i] = (filtered * 0.3 + squeal + rumble) * 0.6
+	return _wav(samples, true)
+
+
+## Marcador de impacto: clic seco de dos armónicos muy agudos y cortos.
+static func hitmarker() -> AudioStreamWAV:
+	var count := int(RATE * 0.07)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	for i in count:
+		var t := float(i) / RATE
+		var env := exp(-t * 55.0)
+		samples[i] = (sin(TAU * 1800.0 * t) * 0.55
+			+ sin(TAU * 2600.0 * t) * 0.3) * env
+	return _wav(samples)
+
+
+## Siseo del barril a punto de estallar: ruido agudo filtrado, 0,30 s.
+static func hiss() -> AudioStreamWAV:
+	var count := int(RATE * 0.30)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var previous := 0.0
+	for i in count:
+		var t := float(i) / RATE
+		var raw := randf_range(-1.0, 1.0)
+		var filtered := raw - previous * 0.92
+		previous = raw
+		var env := minf(t * 20.0, 1.0) * exp(-t * 5.0)
+		# Fundido de salida en los últimos 40 ms para evitar el clic final.
+		var fade := clampf((0.30 - t) / 0.04, 0.0, 1.0)
+		samples[i] = filtered * env * fade * 0.4
+	return _wav(samples)
+
+
 ## Moneda: dos notas ascendentes cortas.
 static func money() -> AudioStreamWAV:
 	var count := int(RATE * 0.3)

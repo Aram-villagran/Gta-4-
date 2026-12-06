@@ -11,19 +11,16 @@ const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 const DriveControls := preload("res://scripts/vehicle/drive_controls.gd")
 const VehicleExtras := preload("res://scripts/vehicle/vehicle_extras.gd")
 const VehicleRadio := preload("res://scripts/vehicle/vehicle_radio.gd")
+const CarHandling := preload("res://scripts/vehicle/car_handling.gd")
 
 const WHEEL_RADIUS := 0.33
 const WHEELBASE := 2.60
 const TRACK_WIDTH := 1.55
-const MAX_STEER := 0.60
-const STEER_RATE := 2.80
-const STEER_FADE_SPEED := 55.0
-const STEER_FADE_MIN := 0.35
 ## Godot reparte engine_force por rueda tractora; el factor ajusta la escala
 ## respecto a la fuerza física (par de rueda dividido por el radio).
 const ENGINE_FORCE_FACTOR := 0.65
 const MAX_ENGINE_FORCE := 9000.0
-const MAX_BRAKE_FORCE := 5600.0
+const MAX_BRAKE_FORCE := 300.0
 const BRAKE_FRONT_SHARE := 0.62
 const REVERSE_FORCE := 3000.0
 const REVERSE_SPEED_LIMIT := 8.0
@@ -48,9 +45,14 @@ var _nitro_active := false
 var _skid_timer := 0.0
 var _nitro_flames: GPUParticles3D = null
 var _nitro_light: OmniLight3D = null
+var _skid_smoke: GPUParticles3D = null
 var _extras: Node = null
 var _radio: Node = null
 var _radio_active := false
+var _last_upshifts := 0
+var _kick_timer := 0.0
+## [activo, agarre trasero izquierdo, agarre trasero derecho].
+var _grip_state: Array = [false, 1.8, 1.8]
 
 @onready var _front_left: VehicleWheel3D = $WheelFrontLeft
 @onready var _front_right: VehicleWheel3D = $WheelFrontRight
@@ -71,12 +73,19 @@ func _ready() -> void:
 	_radio.name = "VehicleRadio"
 	add_child(_radio)
 	_build_nitro_effect()
+	_skid_smoke = VehicleFX.attach_skid_smoke(self)
+	_grip_state[1] = _rear_left.wheel_friction_slip
+	_grip_state[2] = _rear_right.wheel_friction_slip
 
 
 func _physics_process(delta: float) -> void:
 	var forward_speed := linear_velocity.dot(-global_transform.basis.z)
 	_read_inputs()
 	drivetrain.update(_throttle, forward_speed, delta)
+	if controlled and drivetrain.upshifts > _last_upshifts:
+		_kick_timer = CarHandling.KICK_TIME
+		SfxManager.play_gear_shift(global_position)
+	_last_upshifts = drivetrain.upshifts
 	if _radio != null and controlled != _radio_active:
 		_radio_active = controlled
 		_radio.set_driving(controlled)
@@ -86,7 +95,8 @@ func _physics_process(delta: float) -> void:
 		reversing = false
 		_nitro_active = false
 		_apply_brakes(PARK_BRAKE)
-		_steer = move_toward(_steer, 0.0, STEER_RATE * delta)
+		CarHandling.handbrake_grip(_rear_left, _rear_right, _grip_state, false)
+		_steer = CarHandling.steer(_steer, 0.0, 0.0, delta)
 		_apply_ackermann(_steer)
 		_update_effects(forward_speed, delta)
 		return
@@ -157,9 +167,16 @@ func _drive(forward_speed: float, delta: float) -> void:
 	elif absf(forward_speed) < 1.0:
 		brake_force = PARK_BRAKE
 
-	_apply_brakes(brake_force)
-	var fade := clampf(1.0 - absf(forward_speed) / STEER_FADE_SPEED, STEER_FADE_MIN, 1.0)
-	_steer = move_toward(_steer, _steer_input * MAX_STEER * fade, STEER_RATE * delta)
+	CarHandling.handbrake_grip(_rear_left, _rear_right, _grip_state, _handbrake)
+	if _handbrake:
+		CarHandling.apply_handbrake(_front_left, _front_right, _rear_left,
+			_rear_right, MAX_BRAKE_FORCE)
+	else:
+		_apply_brakes(brake_force)
+	_kick_timer = maxf(_kick_timer - delta, 0.0)
+	if _kick_timer > 0.0 and _throttle > 0.0 and engine_force < 0.0:
+		engine_force -= CarHandling.KICK_FORCE * (_kick_timer / CarHandling.KICK_TIME)
+	_steer = CarHandling.steer(_steer, _steer_input, absf(forward_speed) * 3.6, delta)
 	# Una llanta reventada tira del volante hacia su lado.
 	var bias: float = _extras.steer_bias() if _extras != null else 0.0
 	_apply_ackermann(_steer + bias * 0.7)
@@ -221,6 +238,13 @@ func _update_effects(forward_speed: float, delta: float) -> void:
 	if _handbrake and absf(forward_speed) > 4.0:
 		screech = maxf(screech, 0.55)
 	SfxManager.update_screech(global_position, screech)
+	var brake_kmh := absf(forward_speed) * 3.6
+	var brake_intensity := 0.0
+	if controlled and (_braking or _handbrake) and brake_kmh > 40.0:
+		brake_intensity = clampf((brake_kmh - 40.0) / 60.0, 0.15, 1.0)
+	SfxManager.update_brake(global_position, brake_intensity)
+	if _skid_smoke:
+		_skid_smoke.emitting = controlled and screech > 0.25
 
 	if controlled and screech > 0.25:
 		_skid_timer -= delta

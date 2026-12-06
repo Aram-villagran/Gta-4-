@@ -79,11 +79,11 @@ position = Vector3(-0.8, -0.3, -1.4)
 use_as_steering = true
 wheel_radius = 0.34
 wheel_rest_length = 0.3
-suspension_travel = 0.25
-suspension_stiffness = 30.0
+suspension_travel = 0.22
+suspension_stiffness = 44.0
 suspension_max_force = 20000.0
-damping_compression = 0.24
-damping_relaxation = 0.32
+damping_compression = 3.98
+damping_relaxation = 6.63
 wheel_friction_slip = 1.15
 
 [node name="Tire" type="MeshInstance3D" parent="WheelFrontLeft"]
@@ -96,11 +96,11 @@ position = Vector3(0.8, -0.3, -1.4)
 use_as_steering = true
 wheel_radius = 0.34
 wheel_rest_length = 0.3
-suspension_travel = 0.25
-suspension_stiffness = 30.0
+suspension_travel = 0.22
+suspension_stiffness = 44.0
 suspension_max_force = 20000.0
-damping_compression = 0.24
-damping_relaxation = 0.32
+damping_compression = 3.98
+damping_relaxation = 6.63
 wheel_friction_slip = 1.15
 
 [node name="Tire" type="MeshInstance3D" parent="WheelFrontRight"]
@@ -113,11 +113,11 @@ position = Vector3(-0.8, -0.3, 1.4)
 use_as_traction = true
 wheel_radius = 0.34
 wheel_rest_length = 0.3
-suspension_travel = 0.25
-suspension_stiffness = 30.0
+suspension_travel = 0.22
+suspension_stiffness = 38.0
 suspension_max_force = 20000.0
-damping_compression = 0.24
-damping_relaxation = 0.32
+damping_compression = 3.70
+damping_relaxation = 6.16
 wheel_friction_slip = 1.0
 
 [node name="Tire" type="MeshInstance3D" parent="WheelRearLeft"]
@@ -130,11 +130,11 @@ position = Vector3(0.8, -0.3, 1.4)
 use_as_traction = true
 wheel_radius = 0.34
 wheel_rest_length = 0.3
-suspension_travel = 0.25
-suspension_stiffness = 30.0
+suspension_travel = 0.22
+suspension_stiffness = 38.0
 suspension_max_force = 20000.0
-damping_compression = 0.24
-damping_relaxation = 0.32
+damping_compression = 3.70
+damping_relaxation = 6.16
 wheel_friction_slip = 1.0
 
 [node name="Tire" type="MeshInstance3D" parent="WheelRearRight"]

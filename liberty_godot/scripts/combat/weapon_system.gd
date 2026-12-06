@@ -4,6 +4,7 @@ extends Node
 ## Player (CharacterBody3D) y maneja input de disparo, recarga y zoom.
 
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
+const WeaponADS := preload("res://scripts/combat/weapon_ads.gd")
 const WeaponEffects := preload("res://scripts/combat/weapon_effects.gd")
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
@@ -15,8 +16,6 @@ const KEY_SLOTS := {
 	KEY_7: WeaponDefs.MOLOTOV, KEY_8: WeaponDefs.GRAVITY,
 }
 const HEADSHOT_MULT := 2.4
-const ZOOM_MIN := 1.5
-const ZOOM_MAX := 14.0
 
 var _weapons: Array[Dictionary] = []
 var _current_weapon := WeaponDefs.PISTOL
@@ -24,10 +23,8 @@ var _fire_timer := 0.0
 var _reloading := false
 var _reload_timer := 0.0
 var _aiming := false
-var _was_aiming := false
 var _gravity_unlocked := false
-var _zoom := 1.0
-var _base_fov := 0.0
+var _ads = WeaponADS.new()
 var _player_ref = null
 var _camera_ref = null
 var _muzzle_flash: GPUParticles3D = null
@@ -61,7 +58,7 @@ func _process(delta: float) -> void:
 			_weapons[_current_weapon]["ammo_current"] = _weapons[_current_weapon]["ammo_max"]
 			_emit_ammo()
 	_handle_input()
-	_update_zoom(delta)
+	_ads.update(delta, _weapons[_current_weapon], _aiming, _player_vehicle() != null)
 
 func _handle_input() -> void:
 	if GlobalSignals.ui_blocking or GlobalSignals.is_player_dead: return
@@ -69,9 +66,6 @@ func _handle_input() -> void:
 		if Input.is_key_pressed(key):
 			_switch_weapon(KEY_SLOTS[key])
 	_aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-	if _aiming and not _was_aiming and _weapons[_current_weapon].has("zoom"):
-		_zoom = 2.0
-	_was_aiming = _aiming
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 			and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) \
 			and _fire_timer <= 0.0 and not _reloading:
@@ -93,22 +87,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _aiming or not _weapons[_current_weapon].has("zoom"):
 		return
 	if button.button_index == MOUSE_BUTTON_WHEEL_UP:
-		_zoom = clampf(_zoom + 0.8, ZOOM_MIN, ZOOM_MAX)
+		_ads.adjust_zoom(0.8)
 	elif button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-		_zoom = clampf(_zoom - 0.8, ZOOM_MIN, ZOOM_MAX)
+		_ads.adjust_zoom(-0.8)
 	get_viewport().set_input_as_handled()
 
-func _update_zoom(delta: float) -> void:
-	var camera = _get_camera()
-	if camera == null:
-		return
-	if _base_fov <= 0.0:
-		_base_fov = camera.fov
-	var wants: bool = _aiming and _weapons[_current_weapon].has("zoom")
-	if not wants:
-		_zoom = 1.0
-	var target: float = _base_fov / (_zoom if wants else 1.0)
-	camera.fov = lerpf(camera.fov, target, 1.0 - exp(-14.0 * delta))
+
+## FOV que pide a la cámara; 0 significa que no manda (en coche).
+func fov_target(base_fov: float) -> float:
+	return 0.0 if _player_vehicle() != null else _ads.fov_target(base_fov)
+
+func fov_rate() -> float: return _ads.fov_rate()
+
+func effective_spread() -> float:
+	return _ads.effective_spread(_weapons[_current_weapon])
 
 func _switch_weapon(index: int) -> void:
 	if index < 0 or index >= _weapons.size() or index == _current_weapon or _reloading:
@@ -156,7 +148,7 @@ func _try_fire() -> void:
 			_throw_projectile(data)
 		"gravity":
 			_fire_gravity(data)
-	_apply_recoil(data["recoil"])
+	_apply_recoil(data)
 	# Al conducir el aviso sale del coche, no de donde subió el jugador.
 	var shot_pos: Vector3 = _player_ref.global_position if vehicle == null else vehicle.global_position
 	GlobalSignals.emit_shot(shot_pos, _current_weapon)
@@ -189,7 +181,7 @@ func _fire_bullet(data: Dictionary) -> void:
 	var ray := _center_ray(camera)
 	var from: Vector3 = ray["origin"]
 	var direction: Vector3 = ray["direction"]
-	var spread: float = data["spread"]
+	var spread: float = 0.0 if _player_vehicle() != null else _ads.effective_spread(data)
 	var pellets: int = int(data.get("pellets", 1))
 	var space_state = _player_ref.get_world_3d().direct_space_state
 	for i in pellets:
@@ -211,13 +203,18 @@ func _hit_target(collider, hit_pos: Vector3, normal: Vector3,
 	# La cápsula del peatón llega a +0,9 m; la cabeza ocupa la franja superior.
 	var head_target: bool = collider.is_in_group("pedestrians") \
 		or collider.is_in_group("police_officers")
-	if head_target and hit_pos.y > collider.global_position.y + 0.72:
+	var headshot: bool = head_target \
+		and hit_pos.y > collider.global_position.y + 0.72
+	if headshot:
 		damage *= HEADSHOT_MULT
 	var impulse: Vector3 = direction * float(data.get("impulse", 12.0))
 	if collider is RigidBody3D:
 		(collider as RigidBody3D).apply_impulse(impulse,
 			hit_pos - collider.global_position)
 	if DamageUtil.apply(collider, damage, impulse, true):
+		var killed: bool = collider.has_method("get_state") \
+			and collider.call("get_state") == "dead"
+		hit_confirmed.emit(headshot or killed)
 		if collider.is_in_group("vehicles"):
 			GlobalSignals.emit_vehicle_damaged(collider, damage)
 			_hit_tire(collider, hit_pos)
@@ -269,12 +266,9 @@ func _fire_gravity(data: Dictionary) -> void:
 func _spawn_muzzle_flash() -> void:
 	_muzzle_flash = MuzzleFlash.update(_muzzle_flash, _get_camera())
 
-func _apply_recoil(amount: float) -> void:
-	var camera = _get_camera()
-	if camera:
-		var shake := randf_range(-amount, amount)
-		camera.rotate_x(shake * 0.5)
-		camera.rotate_y(shake * 0.3)
+func _apply_recoil(data: Dictionary) -> void:
+	_ads.apply_recoil(data, get_tree().get_first_node_in_group("camera"),
+		_get_camera())
 
 func _start_reload() -> void:
 	var data := _weapons[_current_weapon]
@@ -298,3 +292,5 @@ func get_weapon_name() -> String: return _weapons[_current_weapon]["name"]
 signal weapon_changed(weapon_index: int, name: String, ammo: int, ammo_max: int)
 signal ammo_changed(weapon_index: int, ammo: int, ammo_max: int)
 signal reloading(weapon_index: int, time: float)
+## Un disparo confirmado contra algo dañable; rojo si fue a la cabeza.
+signal hit_confirmed(headshot: bool)
