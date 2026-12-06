@@ -5,6 +5,9 @@ extends VehicleBody3D
 ## recorte por velocidad y control de tracción sobre las ruedas traseras.
 
 const Drivetrain := preload("res://scripts/vehicle/drivetrain.gd")
+const VehicleFX := preload("res://scripts/visual/vehicle_fx.gd")
+const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
+const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 
 const WHEEL_RADIUS := 0.33
 const WHEELBASE := 2.60
@@ -23,6 +26,10 @@ const REVERSE_FORCE := 3000.0
 const REVERSE_SPEED_LIMIT := 8.0
 const PARK_BRAKE := 900.0
 
+const NITRO_FORCE := 5200.0
+const NITRO_DRAIN := 0.35
+const NITRO_RECHARGE := 0.12
+
 var controlled := false
 var drivetrain = Drivetrain.new()
 var reversing := false
@@ -33,6 +40,11 @@ var _braking := false
 var _handbrake := false
 var _steer_input := 0.0
 var _override := false
+var _nitro := 1.0
+var _nitro_active := false
+var _skid_timer := 0.0
+var _nitro_flames: GPUParticles3D = null
+var _nitro_light: OmniLight3D = null
 
 @onready var _front_left: VehicleWheel3D = $WheelFrontLeft
 @onready var _front_right: VehicleWheel3D = $WheelFrontRight
@@ -46,6 +58,11 @@ var _override := false
 ]
 
 
+func _ready() -> void:
+	VehicleFX.attach(self)
+	_build_nitro_effect()
+
+
 func _physics_process(delta: float) -> void:
 	var forward_speed := linear_velocity.dot(-global_transform.basis.z)
 	_read_inputs()
@@ -54,13 +71,16 @@ func _physics_process(delta: float) -> void:
 	if not controlled:
 		engine_force = 0.0
 		reversing = false
+		_nitro_active = false
 		_apply_brakes(PARK_BRAKE)
 		_steer = move_toward(_steer, 0.0, STEER_RATE * delta)
 		_apply_ackermann(_steer)
+		_update_effects(forward_speed, delta)
 		return
 
 	_drive(forward_speed, delta)
 	_spin_tires(forward_speed, delta)
+	_update_effects(forward_speed, delta)
 
 
 func speed_kmh() -> float:
@@ -83,6 +103,12 @@ func clear_input_override() -> void:
 func _read_inputs() -> void:
 	if _override:
 		return
+	if GlobalSignals.ui_blocking:
+		_throttle = 0.0
+		_braking = true
+		_handbrake = false
+		_steer_input = 0.0
+		return
 	_throttle = 1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0
 	_braking = Input.is_physical_key_pressed(KEY_S)
 	_handbrake = Input.is_physical_key_pressed(KEY_SPACE)
@@ -96,6 +122,7 @@ func _read_inputs() -> void:
 func _drive(forward_speed: float, delta: float) -> void:
 	engine_force = 0.0
 	reversing = false
+	_nitro_active = false
 	var brake_force := 0.0
 
 	if _handbrake:
@@ -116,6 +143,10 @@ func _drive(forward_speed: float, delta: float) -> void:
 			brake_force = PARK_BRAKE
 	elif _throttle > 0.0:
 		engine_force = _engine_force()
+		if Input.is_physical_key_pressed(KEY_SHIFT) and _nitro > 0.0:
+			_nitro_active = true
+			_nitro = maxf(_nitro - NITRO_DRAIN * delta, 0.0)
+			engine_force += NITRO_FORCE * (0.4 + 0.6 * _nitro)
 	elif absf(forward_speed) < 1.0:
 		brake_force = PARK_BRAKE
 
@@ -161,3 +192,65 @@ func _spin_tires(forward_speed: float, delta: float) -> void:
 	var spin := forward_speed / WHEEL_RADIUS * delta
 	for tire in _tires:
 		tire.rotate_object_local(Vector3.UP, spin)
+
+
+## Audio del motor, chirrido, marcas de derrape y flamas azules de nitro.
+func _update_effects(forward_speed: float, delta: float) -> void:
+	if not _nitro_active:
+		_nitro = minf(_nitro + NITRO_RECHARGE * delta, 1.0)
+	if _nitro_flames:
+		_nitro_flames.emitting = _nitro_active
+	if _nitro_light:
+		_nitro_light.visible = _nitro_active
+
+	SfxManager.update_engine(global_position, drivetrain.rpm, controlled)
+
+	var lateral := linear_velocity.dot(global_transform.basis.x)
+	var screech := 0.0
+	if absf(forward_speed) > 4.0:
+		screech = clampf((absf(lateral) - 2.5) / 6.0, 0.0, 1.0)
+	if _handbrake and absf(forward_speed) > 4.0:
+		screech = maxf(screech, 0.55)
+	SfxManager.update_screech(global_position, screech)
+
+	if controlled and screech > 0.25:
+		_skid_timer -= delta
+		if _skid_timer <= 0.0:
+			_skid_timer = 0.05
+			ImpactFX.skid_mark(get_tree(), global_position, global_rotation.y)
+
+
+func _build_nitro_effect() -> void:
+	_nitro_flames = GPUParticles3D.new()
+	_nitro_flames.name = "NitroFlames"
+	_nitro_flames.emitting = false
+	_nitro_flames.amount = 24
+	_nitro_flames.lifetime = 0.35
+	_nitro_flames.local_coords = false
+	var mat := ParticleProcessMaterial.new()
+	mat.direction = Vector3(0, 0, 1)
+	mat.spread = 12.0
+	mat.initial_velocity_min = 4.0
+	mat.initial_velocity_max = 7.0
+	mat.gravity = Vector3(0, 1.5, 0)
+	mat.scale_min = 0.25
+	mat.scale_max = 0.45
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.45, 0.72, 1.0, 0.9))
+	ramp.set_color(1, Color(0.1, 0.2, 1.0, 0.0))
+	var texture := GradientTexture1D.new()
+	texture.gradient = ramp
+	mat.color_ramp = texture
+	_nitro_flames.process_material = mat
+	ParticleFX.apply(_nitro_flames, 0.28)
+	_nitro_flames.position = Vector3(0, 0.1, 2.15)
+	add_child(_nitro_flames)
+
+	_nitro_light = OmniLight3D.new()
+	_nitro_light.light_color = Color(0.3, 0.55, 1.0)
+	_nitro_light.light_energy = 2.5
+	_nitro_light.omni_range = 5.0
+	_nitro_light.shadow_enabled = false
+	_nitro_light.position = Vector3(0, 0.2, 2.4)
+	_nitro_light.visible = false
+	add_child(_nitro_light)

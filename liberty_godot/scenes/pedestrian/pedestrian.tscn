@@ -1,16 +1,7 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/pedestrian/pedestrian_ai.gd" id="1_pedestrian"]
-
-[sub_resource type="StandardMaterial3D" id="Material_body"]
-albedo_color = Color(0.55, 0.32, 0.28, 1)
-roughness = 0.85
-metallic = 0.05
-
-[sub_resource type="CapsuleMesh" id="Mesh_capsule"]
-material = SubResource("Material_body")
-radius = 0.35
-height = 1.8
+[ext_resource type="Script" path="res://scripts/visual/character_visual.gd" id="2_visual"]
 
 [sub_resource type="CapsuleShape3D" id="Shape_capsule"]
 radius = 0.35
@@ -24,8 +15,8 @@ script = ExtResource("1_pedestrian")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("Shape_capsule")
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
-position = Vector3(0, 1.0, 0)
-mesh = SubResource("Mesh_capsule")
+[node name="Visual" type="Node3D" parent="."]
+script = ExtResource("2_visual")
+role = "civil"
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="."]

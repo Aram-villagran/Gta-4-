@@ -14,6 +14,7 @@ const CLUB_BUILD_Y := -200.0
 @onready var camera_rig = $CameraRig
 @onready var hud = $HUD
 @onready var club_entrance: Node3D = $ClubEntrance
+@onready var pay_n_spray: Node3D = get_node_or_null("PayNSpray")
 
 var _vehicle = null
 var _near = null
@@ -36,8 +37,9 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	if _in_club:
 		return
+	var garage_prompt := _garage_prompt()
 	if _vehicle != null:
-		hud.set_prompt(PROMPT_EXIT)
+		hud.set_prompt(garage_prompt if garage_prompt != "" else PROMPT_EXIT)
 		_near = null
 		_near_club = false
 		return
@@ -49,8 +51,16 @@ func _physics_process(_delta: float) -> void:
 		hud.set_prompt(PROMPT_ENTER)
 	elif _near_club:
 		hud.set_prompt(PROMPT_CLUB)
+	elif garage_prompt != "":
+		hud.set_prompt(garage_prompt)
 	else:
 		hud.set_prompt("")
+
+
+func _garage_prompt() -> String:
+	if pay_n_spray == null or not pay_n_spray.has_method("get_prompt"):
+		return ""
+	return pay_n_spray.get_prompt()
 
 
 func _unhandled_input(event: InputEvent) -> void:

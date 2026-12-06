@@ -6,8 +6,11 @@ const WEAPON_PISTOL := 0
 const WEAPON_RIFLE := 1
 const WEAPON_ROCKET := 2
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
+const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
+const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 
-const WEAPON_DATA: Array[Dictionary] = [
+## Plantillas inmutables; la copia mutable de trabajo vive en `_weapons`.
+const WEAPON_DEFS: Array[Dictionary] = [
 	{  # Pistola
 		"name": "Pistola",
 		"damage": 22.0,
@@ -53,6 +56,7 @@ const WEAPON_DATA: Array[Dictionary] = [
 	}
 ]
 
+var _weapons: Array[Dictionary] = []
 var _current_weapon := WEAPON_PISTOL
 var _fire_timer := 0.0
 var _reloading := false
@@ -65,6 +69,7 @@ var _muzzle_flash: GPUParticles3D = null
 
 func _ready() -> void:
 	_player_ref = get_parent()
+	_weapons = WEAPON_DEFS.duplicate(true)
 
 
 func _get_camera():
@@ -84,8 +89,8 @@ func _process(delta: float) -> void:
 		_reload_timer -= delta
 		if _reload_timer <= 0.0:
 			_reloading = false
-			WEAPON_DATA[_current_weapon]["ammo_current"] = WEAPON_DATA[_current_weapon]["ammo_max"]
-			emit_signal("ammo_changed", _current_weapon, WEAPON_DATA[_current_weapon]["ammo_current"], WEAPON_DATA[_current_weapon]["ammo_max"])
+			_weapons[_current_weapon]["ammo_current"] = _weapons[_current_weapon]["ammo_max"]
+			emit_signal("ammo_changed", _current_weapon, _weapons[_current_weapon]["ammo_current"], _weapons[_current_weapon]["ammo_max"])
 
 	_handle_input()
 
@@ -102,8 +107,10 @@ func _handle_input() -> void:
 	# Apuntar (clic derecho)
 	_aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 
-	# Disparar (clic izquierdo)
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _fire_timer <= 0.0 and not _reloading:
+	# Disparar (clic izquierdo), solo con el ratón capturado (no en menús/trucos)
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+			and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) \
+			and _fire_timer <= 0.0 and not _reloading:
 		_try_fire()
 
 	# Recargar (R)
@@ -116,11 +123,11 @@ func _switch_weapon(index: int) -> void:
 		return
 	_current_weapon = index
 	_reloading = false
-	emit_signal("weapon_changed", _current_weapon, WEAPON_DATA[_current_weapon]["name"], WEAPON_DATA[_current_weapon]["ammo_current"], WEAPON_DATA[_current_weapon]["ammo_max"])
+	emit_signal("weapon_changed", _current_weapon, _weapons[_current_weapon]["name"], _weapons[_current_weapon]["ammo_current"], _weapons[_current_weapon]["ammo_max"])
 
 
 func _try_fire() -> void:
-	var data := WEAPON_DATA[_current_weapon]
+	var data := _weapons[_current_weapon]
 	if data["ammo_current"] <= 0:
 		_start_reload()
 		return
@@ -141,6 +148,7 @@ func _try_fire() -> void:
 	# Screen shake y retroceso
 	_apply_recoil(data["recoil"])
 	GlobalSignals.emit_shot(_player_ref.global_position, _current_weapon)
+	SfxManager.play_gunshot(_current_weapon, _player_ref.global_position)
 
 
 func _fire_bullet(data: Dictionary) -> void:
@@ -186,10 +194,11 @@ func _fire_rocket(data: Dictionary) -> void:
 
 	var rocket_scene := preload("res://scenes/combat/rocket_projectile.tscn")
 	var rocket := rocket_scene.instantiate()
+	# Hay que entrar en el árbol antes de tocar transformaciones globales.
+	get_tree().root.add_child(rocket)
 	rocket.global_position = camera.global_position + (-camera.global_transform.basis.z * 1.5)
 	rocket.global_rotation = camera.global_rotation
 	rocket.initialize(data["damage"], data["explosion_radius"], data["muzzle_velocity"], _player_ref)
-	get_tree().root.add_child(rocket)
 
 
 func _spawn_muzzle_flash() -> void:
@@ -210,6 +219,7 @@ func _spawn_muzzle_flash() -> void:
 		ramp.set_color(1, Color(1.0, 0.3, 0.1, 0.0))
 		mat.color_ramp = _ramp_texture(ramp)
 		_muzzle_flash.process_material = mat
+		ParticleFX.apply(_muzzle_flash, 0.16)
 		if _get_camera():
 			_get_camera().add_child(_muzzle_flash)
 			_muzzle_flash.position = Vector3(0.0, -0.05, -0.6)
@@ -218,33 +228,7 @@ func _spawn_muzzle_flash() -> void:
 
 
 func _spawn_impact_effect(position3: Vector3, normal: Vector3) -> void:
-	var particles := GPUParticles3D.new()
-	particles.name = "ImpactSparks"
-	particles.one_shot = true
-	particles.lifetime = 0.3
-	particles.explosiveness = 0.8
-	particles.amount = 12
-	var mat := ParticleProcessMaterial.new()
-	mat.direction = normal
-	mat.spread = 30.0
-	mat.initial_velocity_min = 2.0
-	mat.initial_velocity_max = 4.0
-	mat.gravity = Vector3(0, -9.8, 0)
-	mat.scale_min = 0.1
-	mat.scale_max = 0.2
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.9, 0.3, 1.0))
-	ramp.set_color(1, Color(0.5, 0.3, 0.1, 0.0))
-	mat.color_ramp = _ramp_texture(ramp)
-	particles.process_material = mat
-	particles.global_position = position3
-	get_tree().root.add_child(particles)
-	var timer := Timer.new()
-	timer.wait_time = 1.0
-	timer.one_shot = true
-	timer.timeout.connect(particles.queue_free.bind())
-	particles.add_child(timer)
-	timer.start()
+	ImpactFX.bullet_impact(get_tree().root, position3, normal)
 
 
 func _apply_recoil(amount: float) -> void:
@@ -256,7 +240,7 @@ func _apply_recoil(amount: float) -> void:
 
 
 func _start_reload() -> void:
-	var data := WEAPON_DATA[_current_weapon]
+	var data := _weapons[_current_weapon]
 	if data["ammo_current"] >= data["ammo_max"]:
 		return
 	_reloading = true
@@ -264,12 +248,20 @@ func _start_reload() -> void:
 	emit_signal("reloading", _current_weapon, data["reload_time"])
 
 
+func refill_ammo() -> void:
+	for weapon in _weapons:
+		weapon["ammo_current"] = weapon["ammo_max"]
+	_reloading = false
+	emit_signal("ammo_changed", _current_weapon,
+		_weapons[_current_weapon]["ammo_current"], _weapons[_current_weapon]["ammo_max"])
+
+
 func get_current_weapon_data() -> Dictionary:
-	return WEAPON_DATA[_current_weapon].duplicate(true)
+	return _weapons[_current_weapon].duplicate(true)
 
 
 func get_weapon_name() -> String:
-	return WEAPON_DATA[_current_weapon]["name"]
+	return _weapons[_current_weapon]["name"]
 
 
 signal weapon_changed(weapon_index: int, name: String, ammo: int, ammo_max: int)

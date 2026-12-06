@@ -9,6 +9,8 @@ extends CanvasLayer
 @onready var _money: Label = $Money
 @onready var _wanted: Label = $Wanted
 @onready var _weapon: Label = $Weapon
+@onready var _bullet_fill: ColorRect = $BulletTime/Fill
+@onready var _bullet_label: Label = $BulletTime/Label
 
 var _vehicle = null
 var _player = null
@@ -52,6 +54,13 @@ func set_prompt(text: String) -> void:
 	_prompt.text = text
 
 
+func _update_bullet_time() -> void:
+	if BulletTime == null:
+		return
+	_bullet_fill.anchor_right = clampf(BulletTime.charge, 0.0, 1.0)
+	_bullet_label.modulate = Color(1, 1, 1, 1) if BulletTime.active else Color(1, 1, 1, 0.6)
+
+
 func _update_money(total: int) -> void:
 	_money.text = "$%d" % total
 
@@ -73,6 +82,7 @@ func _on_ammo_changed(_index: int, ammo: int, _ammo_max: int) -> void:
 
 
 func _process(_delta: float) -> void:
+	_update_bullet_time()
 	if _player != null and is_instance_valid(_player):
 		_health.text = "Salud: %d · Chaleco: %d" % [roundi(_player.health), roundi(_player.armor)]
 

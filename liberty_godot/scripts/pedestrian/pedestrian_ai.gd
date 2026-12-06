@@ -27,7 +27,7 @@ var _health := HEALTH
 var _player_ref = null
 var _active := true
 var _collision_shape: CollisionShape3D = null
-var _mesh_instance: MeshInstance3D = null
+var _mesh_instance: Node3D = null
 
 @onready var _animation_player: AnimationPlayer = $AnimationPlayer
 
@@ -35,7 +35,7 @@ var _mesh_instance: MeshInstance3D = null
 func _ready() -> void:
 	add_to_group("pedestrians")
 	_collision_shape = $CollisionShape3D
-	_mesh_instance = $MeshInstance3D
+	_mesh_instance = $Visual
 	_build_animations()
 	_pick_wander_center()
 	_pick_new_target()
@@ -55,10 +55,10 @@ func _make_bob_animation(duration: float, height: float) -> Animation:
 	anim.length = duration
 	anim.loop_mode = Animation.LOOP_LINEAR
 	var track := anim.add_track(Animation.TYPE_VALUE)
-	anim.track_set_path(track, NodePath("MeshInstance3D:position:y"))
-	anim.track_insert_key(track, 0.0, 1.0)
-	anim.track_insert_key(track, duration * 0.5, 1.0 + height)
-	anim.track_insert_key(track, duration, 1.0)
+	anim.track_set_path(track, NodePath("Visual:position:y"))
+	anim.track_insert_key(track, 0.0, 0.0)
+	anim.track_insert_key(track, duration * 0.5, height)
+	anim.track_insert_key(track, duration, 0.0)
 	return anim
 
 
@@ -268,8 +268,8 @@ func _disable_character_mode() -> void:
 
 func _spawn_ragdoll(impulse: Vector3) -> void:
 	var material: Material = null
-	if _mesh_instance and _mesh_instance.mesh:
-		material = _mesh_instance.mesh.material
+	if _mesh_instance and _mesh_instance.has_method("get_body_material"):
+		material = _mesh_instance.get_body_material()
 	RagdollSpawner.spawn(get_parent(), global_transform, material, impulse)
 
 

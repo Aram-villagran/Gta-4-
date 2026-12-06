@@ -18,6 +18,9 @@ var _stage_time := 0.0
 var _vehicle = null
 var _ped = null
 var _money_before := 0
+var _garage: Node3D = null
+var _garage_car = null
+var _garage_health = null
 
 
 func _initialize() -> void:
@@ -68,6 +71,19 @@ func _process(delta: float) -> bool:
 				_next_stage()
 		8:
 			_stage_club()
+			_next_stage()
+		9:
+			_stage_garage_setup()
+			_next_stage()
+		10:
+			if _stage_time >= 3.0:
+				_stage_garage_result()
+				_next_stage()
+		11:
+			_stage_bullet_time()
+			_next_stage()
+		12:
+			_stage_audio_and_console()
 			_finish()
 			return true
 	return false
@@ -190,6 +206,77 @@ func _stage_club() -> void:
 	_check(club.get_node_or_null("BarCounter") != null, "el club construye la barra")
 	_check(club.get_node_or_null("VIPPlatform") != null, "el club construye la zona VIP")
 	_check(club.has_method("interact"), "el club expone interacción de barra/VIP")
+
+
+func _stage_garage_setup() -> void:
+	print("[10] Taller Pay 'n' Spray")
+	_garage = _district.get_node_or_null("PayNSpray")
+	_check(_garage != null, "el taller existe en la escena")
+	if _garage == null:
+		return
+	_money.add(400)
+	_wanted.set_stars(3)
+	var scene: PackedScene = load("res://scenes/vehicle/sedan.tscn")
+	_garage_car = scene.instantiate()
+	_district.add_child(_garage_car)
+	_garage_car.global_position = _garage.global_position + Vector3(0.0, 1.0, 0.0)
+	_garage_car.freeze = true
+	DamageUtil.apply(_garage_car, 70.0, Vector3.ZERO, false)
+	_garage_health = _garage_car.get_node_or_null("VehicleHealth")
+	_check(_garage_health != null and _garage_health.is_damaged(),
+		"el vehículo aparca en el taller con daños")
+	_money_before = _money.money
+
+
+func _stage_garage_result() -> void:
+	if _garage_health == null or not is_instance_valid(_garage_car):
+		_check(false, "el vehículo reparado sigue en la escena")
+		return
+	_check(not _garage_health.is_damaged(), "la salud vuelve al 100 %% (%d)" % _garage_health.health)
+	_check(_money.money == _money_before - 150, "el taller cobra $150")
+	_check(_wanted.stars == 0, "el taller borra hasta 3 estrellas (%d)" % _wanted.stars)
+	_check(_garage.get_prompt().contains("reparado"), "el taller anuncia la reparación")
+	_garage_car.queue_free()
+
+
+func _stage_bullet_time() -> void:
+	print("[11] Tiempo bala")
+	var bullet = root.get_node_or_null("BulletTime")
+	_check(bullet != null, "autoload BulletTime disponible")
+	if bullet == null:
+		return
+	bullet.toggle_active()
+	_check(bullet.active and is_equal_approx(Engine.time_scale, 0.35),
+		"el tiempo se ralentiza a 0,35 (%.2f)" % Engine.time_scale)
+	var world_env = _district.get_node_or_null("WorldEnvironment")
+	_check(world_env != null and is_equal_approx(world_env.environment.adjustment_saturation, 0.35),
+		"el filtro desatura la escena")
+	bullet.toggle_active()
+	_check(not bullet.active and is_equal_approx(Engine.time_scale, 1.0),
+		"al desactivarlo vuelve a velocidad normal")
+
+
+func _stage_audio_and_console() -> void:
+	print("[12] Audio procedural y consola de trucos")
+	var sfx = root.get_node_or_null("SfxManager")
+	_check(sfx != null, "autoload SfxManager disponible")
+	if sfx != null:
+		_check(sfx._streams.size() >= 5, "se sintetizan los 5 efectos base (%d)" % sfx._streams.size())
+		sfx.play_gunshot(1, Vector3.ZERO)
+		sfx.play_explosion(Vector3.ZERO)
+		sfx.play_money(Vector3.ZERO)
+	var console = _district.get_node_or_null("CheatConsole")
+	_check(console != null, "la consola de trucos existe")
+	if console == null:
+		return
+	_check(console.execute("ammo").contains("Munición"), "el truco de munición responde")
+	var before: int = get_nodes_in_group("vehicles").size()
+	console.execute("car")
+	_check(get_nodes_in_group("vehicles").size() > before, "el truco car invoca un vehículo")
+	console.execute("stars 2")
+	_check(_wanted.stars == 2, "el truco de estrellas fija el nivel")
+	console.execute("gravity")
+	console.execute("gravity")
 
 
 func _finish() -> void:

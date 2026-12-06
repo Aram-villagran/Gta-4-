@@ -3,6 +3,7 @@ extends VehicleBody3D
 ## oficiales a pie cuando el jugador baja del vehículo.
 
 const VehicleMotion := preload("res://scripts/vehicle/vehicle_motion.gd")
+const VehicleFX := preload("res://scripts/visual/vehicle_fx.gd")
 const WHEEL_RADIUS := 0.33
 const WHEELBASE := 2.60
 const TRACK_WIDTH := 1.55
@@ -46,6 +47,7 @@ var _max_officers := 2
 func _ready() -> void:
 	add_to_group("police")
 	add_to_group("vehicles")
+	VehicleFX.attach(self)
 
 
 func _physics_process(delta: float) -> void:

@@ -2,7 +2,8 @@
 
 Sandbox urbano en 3D (Godot 4, GDScript) con distrito procedimental, tráfico civil,
 peatones con IA, combate con arsenal, destrucción de vehículos, sistema policial por
-estrellas y un club nocturno interior.
+estrellas, club nocturno interior, audio procedural, taller de reparación, tiempo bala
+y consola de trucos.
 
 ## Requisitos
 - Godot 4.7.1 (binario console probado: `Godot_v4.7.1-stable_win64_console.exe`)
@@ -26,6 +27,15 @@ liberty_godot/
 ├── scripts/
 │   ├── global_signals.gd             # Autoload de señales globales
 │   ├── global_money.gd               # Autoload de dinero
+│   ├── audio/
+│   │   ├── sfx_synth.gd              # Síntesis procedural de efectos (WAV)
+│   │   └── sfx_manager.gd            # Autoload: pool 3D, motor, sirena, chirrido
+│   ├── visual/
+│   │   ├── character_visual.gd       # Cuerpos compuestos y animación de extremidades
+│   │   ├── vehicle_lights.gd         # Faros, pilotos, reversa y torreta policial
+│   │   ├── vehicle_fx.gd             # Montaje de luces y chispas de choque
+│   │   ├── vehicle_paint.gd          # Repintado por instancia
+│   │   └── impact_fx.gd              # Impactos de bala, chispas y marcas de derrape
 │   ├── vehicle/
 │   │   ├── drivetrain.gd             # Motor y transmisión
 │   │   ├── vehicle_motion.gd         # Frenos, Ackermann, motor (compartido)
@@ -50,16 +60,20 @@ liberty_godot/
 │   │   └── club_music.gd             # Ritmo procedural (sin assets)
 │   ├── player/player_controller.gd   # WASD, ratón, salud, chaleco, respawn
 │   ├── game/
-│   │   ├── game_manager.gd           # Control peatón/vehículo/club
+│   │   ├── game_manager.gd           # Control peatón/vehículo/club/taller
+│   │   ├── bullet_time.gd            # Autoload: tiempo bala con carga
 │   │   └── chase_camera.gd           # SpringArm3D + Camera3D
-│   ├── ui/hud.gd                     # HUD completo
+│   ├── ui/
+│   │   ├── hud.gd                    # HUD completo (incluye barra de tiempo bala)
+│   │   └── cheat_console.gd          # Consola F1: vehículos, munición, estrellas, gravedad
 │   └── world/
 │       ├── district_builder.gd       # Asfalto, aceras, edificios, rampas
 │       ├── district_props.gd         # Mobiliario físico
+│       ├── pay_n_spray.gd            # Taller: reparación y repintado por $150
 │       └── world_spawner.gd          # 10 coches y 24 peatones
 └── tools/
     ├── vehicle_bench.gd              # Banco de pruebas del vehículo
-    └── slice2_smoke.gd               # Prueba funcional de la Rebanada 2
+    └── slice2_smoke.gd               # Prueba funcional de las Rebanadas 2 y 3
 ```
 
 ## Controles
@@ -67,7 +81,10 @@ liberty_godot/
 |--------|---------------|
 | Mover (a pie / conduciendo) | WASD |
 | Correr (a pie) | Shift |
+| Nitro (conduciendo y acelerando) | Shift |
 | Saltar / Freno de mano | Espacio |
+| Tiempo bala | Q o botón central del ratón |
+| Consola de trucos | F1 o ~ |
 | Subir / Bajar del vehículo o entrar en el club | E |
 | Apuntar | Clic derecho |
 | Disparar | Clic izquierdo |
@@ -89,12 +106,13 @@ O abre `liberty_godot/project.godot` en el editor de Godot y pulsa **F5**.
 "/c/Users/aramv/Downloads/Godot_v4.7.1-stable_win64_console.exe" --headless --path liberty_godot --quit-after 300
 ```
 
-### Prueba funcional de la Rebanada 2
+### Prueba funcional (Rebanadas 2 y 3)
 ```bash
 "/c/Users/aramv/Downloads/Godot_v4.7.1-stable_win64_console.exe" --headless --path liberty_godot -s res://tools/slice2_smoke.gd
 ```
 Comprueba: tráfico y peatones instanciados, pánico por disparos, daño → fuego → explosión,
-ragdoll y dinero al morir, estrellas de búsqueda, patrullas y construcción del club.
+ragdoll y dinero al morir, estrellas de búsqueda, patrullas, construcción del club, el taller
+Pay 'n' Spray (cobro, reparación y estrellas), el tiempo bala y la consola de trucos.
 
 ### Banco de pruebas del vehículo (headless, 60 Hz fijo)
 ```bash
@@ -127,6 +145,19 @@ reversa: velocidad=28.9km/h tras_4s=25.31m yaw=0.00rad
   tierra con pista, barra, 8 NPCs bailando, ritmo sintetizado en tiempo real
   (bombo y charles procedurales, sin assets externos) y zona VIP (salud $50,
   chaleco $75, bajar una estrella $200).
+- **Audio procedural**: todos los efectos se sintetizan al arrancar (WAV mono 22 050 Hz,
+  sin ficheros): disparos por arma, explosiones, motor con pitch por RPM, chirrido de
+  neumáticos según derrape, sirenas en 3D sobre la patrulla más cercana y monedas.
+- **Atmósfera visual**: humanoides compuestos con extremidades articuladas y ropa por
+  rol, faros y pilotos funcionales, torretas rojas/azules, chispas en choques,
+  impactos de bala con polvo y marcas de derrape que se desvanecen.
+- **Taller Pay 'n' Spray**: garaje con cartel luminoso en la manzana (-32, 10). Aparcar
+  un vehículo dañado durante 2 s cuesta $150, repara al 100 %, lo repinta de un color
+  aleatorio y quita hasta 3 estrellas.
+- **Tiempo bala, nitro y trucos**: `Q` ralentiza el mundo a 0,35 con filtro desaturado
+  y barra de carga en el HUD; `Shift` al acelerar da nitro con llamas azules; `F1`
+  abre una consola para invocar coches y patrullas, rellenar munición, mover estrellas
+  y alternar gravedad baja.
 
 ## Notas de implementación
 - **Física**: 60 ticks/s fijos (`physics_ticks_per_second=60` en project.godot).
@@ -138,8 +169,14 @@ reversa: velocidad=28.9km/h tras_4s=25.31m yaw=0.00rad
 - **Jugador**: CharacterBody3D con aceleración exponencial (12 s⁻¹), gravedad de ProjectSettings, respawn a los 4 s.
 - **Distrito**: 4×3 manzanas (36 m), calles 14 m, aceras 0.18 m, 3 rampas de salto, props físicos.
 - **Iluminación**: WorldEnvironment nocturno, ProceduralSkyMaterial, niebla volumétrica, DirectionalLight3D (luna) con sombras.
-- **Capas de colisión**: 1 mundo, 2 vehículos, 4 peatones, 8 dinero.
-- **Arquitectura**: todos los scripts por debajo de 300 líneas; lógica compartida en `vehicle_motion.gd`, `damage_util.gd`, `ragdoll_spawner.gd` y `district_props.gd`.
+- **Capas de colisión**: 1 mundo y vehículos (capa por defecto), 4 peatones, 8 dinero.
+- **Audio**: `AudioStreamWAV` generado con `PackedByteArray` (16 bits mono, 22 050 Hz);
+  los bucles usan `LOOP_FORWARD`. En headless (driver `Dummy`) no se crean reproductores.
+- **Tiempo bala**: `Engine.time_scale = 0.35`; la carga se descuenta en tiempo real
+  dividiendo el delta entre la escala y la desaturación se aplica al `Environment`.
+- **Arquitectura**: todos los scripts por debajo de 300 líneas; lógica compartida en
+  `vehicle_motion.gd`, `damage_util.gd`, `ragdoll_spawner.gd`, `district_props.gd`,
+  `vehicle_fx.gd` e `impact_fx.gd`.
 
 ## Créditos
 Matemática de conducción, transmisión, neumáticos, cámara y escena urbana portada del

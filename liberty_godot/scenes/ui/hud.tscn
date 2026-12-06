@@ -131,8 +131,47 @@ offset_bottom = 210.0
 theme_override_colors/font_color = Color(0.82, 0.86, 0.92, 0.92)
 theme_override_font_sizes/font_size = 17
 text = "WASD — mover a pie o conducir
-Shift — correr · Espacio — saltar / freno de mano
+Shift — correr · Shift al acelerar — nitro
+Espacio — saltar / freno de mano
 E — subir/bajar vehículo · entrar al club
+Q — tiempo bala · F1 o ~ — consola de trucos
 Ratón — mirar · Esc — liberar el cursor
 Clic izq — disparar · Clic der — apuntar
 1/2/3 — pistola / rifle / lanzacohetes · R — recargar"
+
+[node name="BulletTime" type="Control" parent="."]
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -140.0
+offset_top = -254.0
+offset_right = 140.0
+offset_bottom = -214.0
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="BulletTime"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_colors/font_color = Color(0.62, 0.82, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.6)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 16
+text = "TIEMPO BALA — Q"
+horizontal_alignment = 1
+
+[node name="Back" type="ColorRect" parent="BulletTime"]
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -10.0
+color = Color(0, 0, 0, 0.5)
+
+[node name="Fill" type="ColorRect" parent="BulletTime"]
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -9.0
+offset_bottom = -1.0
+color = Color(0.42, 0.68, 1, 0.95)

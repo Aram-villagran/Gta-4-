@@ -2,6 +2,8 @@ extends Node3D
 ## Sistema de salud vehicular: humo → fuego → explosión con onda física.
 ## Se añade como hijo del vehículo. Puntos de daño: 100 → humo, 50 → fuego, 0 → explota.
 
+const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
+
 const MAX_HEALTH := 100.0
 const SMOKE_THRESHOLD := 70.0
 const FIRE_THRESHOLD := 35.0
@@ -50,6 +52,7 @@ func _create_effects() -> void:
 	smoke_ramp.set_color(0, Color(0.1, 0.1, 0.1, 0.8))
 	smoke_ramp.set_color(1, Color(0.2, 0.2, 0.2, 0.0))
 	(_smoke_particles.process_material as ParticleProcessMaterial).color_ramp = _ramp_texture(smoke_ramp)
+	ParticleFX.apply(_smoke_particles, 0.8)
 	_vehicle_ref.add_child.call_deferred(_smoke_particles)
 
 	# Fuego
@@ -67,6 +70,7 @@ func _create_effects() -> void:
 	fire_ramp.set_color(0.5, Color(1.0, 0.4, 0.1, 1.0))
 	fire_ramp.set_color(1, Color(0.3, 0.1, 0.05, 0.0))
 	(_fire_particles.process_material as ParticleProcessMaterial).color_ramp = _ramp_texture(fire_ramp)
+	ParticleFX.apply(_fire_particles, 0.65)
 	_vehicle_ref.add_child.call_deferred(_fire_particles)
 
 
@@ -139,6 +143,7 @@ func _explode() -> void:
 			collider.take_damage(EXPLOSION_DAMAGE * 0.6 * falloff, impulse_force * 2.0, true)
 
 	GlobalSignals.emit_explosion(pos, EXPLOSION_RADIUS, EXPLOSION_DAMAGE)
+	SfxManager.play_explosion(pos)
 
 	# Efecto visual
 	_spawn_explosion_visual(pos)
@@ -161,6 +166,7 @@ func _spawn_explosion_visual(position3: Vector3) -> void:
 	ramp.set_color(0.3, Color(1.0, 0.5, 0.1, 1.0))
 	ramp.set_color(1, Color(0.1, 0.1, 0.1, 0.0))
 	(particles.process_material as ParticleProcessMaterial).color_ramp = _ramp_texture(ramp)
+	ParticleFX.apply(particles, 1.3)
 	get_tree().root.add_child(particles)
 	particles.global_position = position3
 
@@ -181,6 +187,21 @@ func _spawn_explosion_visual(position3: Vector3) -> void:
 	timer.timeout.connect(particles.queue_free.bind())
 	particles.add_child(timer)
 	timer.start()
+
+
+## Reparación completa (taller Pay 'n' Spray): corta el humo, el fuego y la
+## cuenta atrás de explosión antes de devolver la salud al máximo.
+func repair() -> void:
+	if _exploded:
+		return
+	health = MAX_HEALTH
+	_burning = false
+	_explosion_timer = -1.0
+	_toggle_effects()
+
+
+func is_damaged() -> bool:
+	return health < MAX_HEALTH
 
 
 func get_health_percent() -> float:

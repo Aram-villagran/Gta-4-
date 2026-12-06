@@ -55,4 +55,5 @@ func _process(delta: float) -> void:
 func _on_body_entered(body) -> void:
 	if body.is_in_group("player") or body.name == "Player":
 		GlobalSignals.emit_money_pickup(global_position, amount)
+		SfxManager.play_money(global_position)
 		queue_free()

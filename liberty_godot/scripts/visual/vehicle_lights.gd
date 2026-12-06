@@ -1,0 +1,121 @@
+extends Node3D
+## Luces funcionales de vehículo: faros, pilotos traseros que se encienden
+## al frenar, marcha atrás y torreta roja/azul intermitente en las patrullas.
+## Se añade como hijo del vehículo (ver vehicle_fx.gd).
+
+const HEADLIGHT_COLOR := Color(1.0, 0.95, 0.8)
+const BRAKE_COLOR := Color(1.0, 0.1, 0.08)
+
+var _tail_materials: Array[StandardMaterial3D] = []
+var _reverse_lights: Array[MeshInstance3D] = []
+var _bar_red: OmniLight3D = null
+var _bar_blue: OmniLight3D = null
+var _flash_timer := 0.0
+var _red_on := true
+
+
+func _ready() -> void:
+	var vehicle := get_parent()
+	var is_police: bool = vehicle != null and vehicle.is_in_group("police")
+	_build_headlights()
+	_build_taillights()
+	if is_police:
+		_build_lightbar()
+
+
+func _build_headlights() -> void:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = HEADLIGHT_COLOR
+	material.emission_enabled = true
+	material.emission = HEADLIGHT_COLOR
+	material.emission_energy_multiplier = 2.2
+	for side in [-1.0, 1.0]:
+		var pos := Vector3(0.62 * side, 0.02, -2.02)
+		_box(pos, Vector3(0.24, 0.1, 0.05), material)
+		var light := SpotLight3D.new()
+		light.light_color = HEADLIGHT_COLOR
+		light.light_energy = 3.0
+		light.spot_range = 34.0
+		light.spot_angle = 30.0
+		light.shadow_enabled = false
+		light.position = Vector3(0.62 * side, 0.06, -2.05)
+		add_child(light)
+
+
+func _build_taillights() -> void:
+	for side in [-1.0, 1.0]:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.35, 0.02, 0.02)
+		material.emission_enabled = true
+		material.emission = BRAKE_COLOR
+		material.emission_energy_multiplier = 0.7
+		_tail_materials.append(material)
+		_box(Vector3(0.68 * side, 0.02, 2.02), Vector3(0.26, 0.1, 0.05), material)
+
+		var reverse := StandardMaterial3D.new()
+		reverse.albedo_color = Color(0.9, 0.9, 0.85)
+		reverse.emission_enabled = true
+		reverse.emission = Color(1.0, 0.98, 0.9)
+		reverse.emission_energy_multiplier = 1.8
+		var mesh := _box(Vector3(0.45 * side, 0.0, 2.02), Vector3(0.12, 0.08, 0.05), reverse)
+		mesh.visible = false
+		_reverse_lights.append(mesh)
+
+
+func _build_lightbar() -> void:
+	_bar_red = OmniLight3D.new()
+	_bar_red.light_color = Color(1.0, 0.1, 0.08)
+	_bar_red.light_energy = 4.0
+	_bar_red.omni_range = 12.0
+	_bar_red.shadow_enabled = false
+	_bar_red.position = Vector3(-0.3, 0.8, 0.2)
+	add_child(_bar_red)
+
+	_bar_blue = OmniLight3D.new()
+	_bar_blue.light_color = Color(0.15, 0.35, 1.0)
+	_bar_blue.light_energy = 4.0
+	_bar_blue.omni_range = 12.0
+	_bar_blue.shadow_enabled = false
+	_bar_blue.position = Vector3(0.3, 0.8, 0.2)
+	add_child(_bar_blue)
+
+
+func _process(delta: float) -> void:
+	_update_rear_lights()
+
+	if _bar_red == null:
+		return
+	_flash_timer += delta
+	if _flash_timer >= 0.16:
+		_flash_timer = 0.0
+		_red_on = not _red_on
+	_bar_red.visible = _red_on
+	_bar_blue.visible = not _red_on
+
+
+func _update_rear_lights() -> void:
+	var vehicle := get_parent()
+	if vehicle == null:
+		return
+	var braking: bool = vehicle.get("_braking") == true
+	var body_brake = vehicle.get("brake")
+	if body_brake is float and body_brake > 40.0:
+		braking = true
+	for material in _tail_materials:
+		material.emission_energy_multiplier = 3.2 if braking else 0.7
+
+	var reversing: bool = vehicle.get("reversing") == true
+	for mesh in _reverse_lights:
+		mesh.visible = reversing
+
+
+func _box(pos: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = material
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.position = pos
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+	return instance

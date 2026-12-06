@@ -4,6 +4,7 @@ extends VehicleBody3D
 
 const Drivetrain := preload("res://scripts/vehicle/drivetrain.gd")
 const VehicleMotion := preload("res://scripts/vehicle/vehicle_motion.gd")
+const VehicleFX := preload("res://scripts/visual/vehicle_fx.gd")
 
 const WHEEL_RADIUS := 0.33
 const WHEELBASE := 2.60
@@ -70,6 +71,7 @@ func _ready() -> void:
 	add_to_group("traffic")
 	_pick_random_waypoint()
 	GlobalSignals.shots_fired.connect(_on_shots_fired)
+	VehicleFX.attach(self)
 
 
 func _physics_process(delta: float) -> void:

@@ -3,6 +3,7 @@ extends RigidBody3D
 
 const LIFETIME := 6.0
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
+const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 
 var _damage := 180.0
 var _explosion_radius := 6.0
@@ -73,6 +74,7 @@ func _ready() -> void:
 	ramp.set_color(1, Color(0.2, 0.2, 0.2, 0.0))
 	trail_mat.color_ramp = _ramp_texture(ramp)
 	trail.process_material = trail_mat
+	ParticleFX.apply(trail, 0.22)
 	add_child(trail)
 
 
@@ -94,6 +96,7 @@ func _explode(position3: Vector3) -> void:
 	_exploded = true
 	_apply_explosion(position3)
 	GlobalSignals.emit_explosion(position3, _explosion_radius, _damage)
+	SfxManager.play_explosion(position3)
 	_spawn_explosion_effect(position3)
 	queue_free()
 
@@ -153,8 +156,9 @@ func _spawn_explosion_effect(position3: Vector3) -> void:
 	ramp.set_color(1, Color(0.1, 0.1, 0.1, 0.0))
 	mat.color_ramp = _ramp_texture(ramp)
 	particles.process_material = mat
-	particles.global_position = position3
+	ParticleFX.apply(particles, 1.6)
 	get_tree().root.add_child(particles)
+	particles.global_position = position3
 
 	# Luz flash
 	var light := OmniLight3D.new()
@@ -162,8 +166,8 @@ func _spawn_explosion_effect(position3: Vector3) -> void:
 	light.light_energy = 8.0
 	light.omni_range = _explosion_radius * 1.5
 	light.shadow_enabled = false
-	light.global_position = position3
 	get_tree().root.add_child(light)
+	light.global_position = position3
 	var tween := create_tween()
 	tween.tween_property(light, "light_energy", 0.0, 0.4)
 	tween.tween_callback(light.queue_free)

@@ -1,0 +1,171 @@
+extends CanvasLayer
+## Consola de trucos (F1 o ~): invocar vehículos, rellenar munición, subir o
+## bajar estrellas y activar gravedad baja. Mientras está abierta bloquea la
+## entrada de juego mediante `GlobalSignals.ui_blocking`.
+
+const SEDAN_SCENE := preload("res://scenes/vehicle/sedan.tscn")
+const PATROL_SCENE := preload("res://scenes/police/police_patrol.tscn")
+
+const LOW_GRAVITY := 2.5
+const NORMAL_GRAVITY := 9.8
+const SPAWN_DISTANCE := 7.0
+
+var _open := false
+var _low_gravity := false
+var _restore_capture := true
+var _panel: PanelContainer = null
+var _input: LineEdit = null
+var _log: RichTextLabel = null
+
+
+func _ready() -> void:
+	layer = 3
+	_build_ui()
+	_log_line("[color=#8fd0ff]Consola de trucos[/color] — escribe [b]help[/b] para ver los comandos.")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key: int = event.physical_keycode
+		if key == KEY_F1 or key == KEY_QUOTELEFT:
+			_toggle()
+			get_viewport().set_input_as_handled()
+
+
+func is_open() -> bool:
+	return _open
+
+
+func _toggle() -> void:
+	_open = not _open
+	_panel.visible = _open
+	GlobalSignals.ui_blocking = _open
+	if _open:
+		_restore_capture = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		_input.text = ""
+		_input.grab_focus()
+	else:
+		_input.release_focus()
+		if _restore_capture:
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+
+func _on_submit(text: String) -> void:
+	_input.text = ""
+	var command := text.strip_edges()
+	if command != "":
+		_log_line("> " + command)
+		_log_line(execute(command))
+	_input.grab_focus()
+
+
+## Ejecuta un comando y devuelve el texto de respuesta (también lo usan las pruebas).
+func execute(raw: String) -> String:
+	var parts := raw.to_lower().strip_edges().split(" ", false)
+	if parts.is_empty():
+		return ""
+	match parts[0]:
+		"car", "carro", "coche":
+			return _spawn(SEDAN_SCENE, "Sedán invocado a tu lado.")
+		"patrol", "patrulla", "poli":
+			return _spawn(PATROL_SCENE, "Patrulla invocada.")
+		"ammo", "municion", "munición":
+			return _refill_ammo()
+		"stars", "estrellas":
+			return _change_stars(parts)
+		"gravity", "gravedad":
+			return _toggle_gravity()
+		"help", "ayuda":
+			return "Comandos: car · patrol · ammo · stars +1 | -1 | 0-4 · gravity"
+		"clear", "limpiar":
+			_log.clear()
+			return ""
+	return "Comando desconocido: %s" % parts[0]
+
+
+func _spawn(scene: PackedScene, success: String) -> String:
+	var player = get_tree().get_first_node_in_group("player")
+	if player == null:
+		return "No hay jugador en la escena."
+	var root := get_tree().current_scene
+	if root == null:
+		root = get_parent()
+	var forward: Vector3 = -player.global_transform.basis.z
+	var spawn_pos: Vector3 = player.global_position + forward * SPAWN_DISTANCE + Vector3.UP * 1.2
+	var vehicle = scene.instantiate()
+	root.add_child(vehicle)
+	vehicle.global_position = spawn_pos
+	vehicle.global_rotation = Vector3(0.0, player.global_rotation.y, 0.0)
+	return success
+
+
+func _refill_ammo() -> String:
+	var player = get_tree().get_first_node_in_group("player")
+	if player == null:
+		return "No hay jugador en la escena."
+	var weapons = player.get_node_or_null("WeaponSystem")
+	if weapons == null or not weapons.has_method("refill_ammo"):
+		return "El jugador no tiene sistema de armas."
+	weapons.refill_ammo()
+	return "Munición al máximo."
+
+
+func _change_stars(parts: PackedStringArray) -> String:
+	if parts.size() < 2:
+		return "Estrellas actuales: %d" % WantedManager.stars
+	var argument := parts[1]
+	var level := WantedManager.stars
+	if argument.begins_with("+") or argument.begins_with("-"):
+		var delta := argument.to_int()
+		level += delta if delta != 0 else 1
+	else:
+		level = argument.to_int()
+	WantedManager.set_stars(level)
+	return "Estrellas: %d" % WantedManager.stars
+
+
+func _toggle_gravity() -> String:
+	_low_gravity = not _low_gravity
+	var value := LOW_GRAVITY if _low_gravity else NORMAL_GRAVITY
+	var space := get_viewport().get_world_3d().space
+	PhysicsServer3D.area_set_param(space, PhysicsServer3D.AREA_PARAM_GRAVITY, value)
+	var player = get_tree().get_first_node_in_group("player")
+	if player != null:
+		player.set("_gravity", value)
+	return "Gravedad baja activada." if _low_gravity else "Gravedad normal restaurada."
+
+
+func _log_line(text: String) -> void:
+	if text == "" or _log == null:
+		return
+	_log.append_text(text + "\n")
+
+
+func _build_ui() -> void:
+	_panel = PanelContainer.new()
+	_panel.name = "Panel"
+	_panel.visible = false
+	_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_panel.offset_left = 24.0
+	_panel.offset_top = -250.0
+	_panel.offset_right = -24.0
+	_panel.offset_bottom = -24.0
+	add_child(_panel)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	_panel.add_child(box)
+
+	_log = RichTextLabel.new()
+	_log.name = "Log"
+	_log.bbcode_enabled = true
+	_log.scroll_following = true
+	_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(_log)
+
+	_input = LineEdit.new()
+	_input.name = "Input"
+	_input.placeholder_text = "car · patrol · ammo · stars +1 · gravity · help"
+	_input.text_submitted.connect(_on_submit)
+	box.add_child(_input)

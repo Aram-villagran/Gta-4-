@@ -14,14 +14,14 @@ var _shoot_timer := 0.0
 var _aim_timer := 0.0
 var _active := true
 var _collision_shape: CollisionShape3D = null
-var _mesh: MeshInstance3D = null
+var _mesh: Node3D = null
 
 
 func _ready() -> void:
 	add_to_group("police_officers")
 	add_to_group("peds_hostile")
 	_collision_shape = $CollisionShape3D
-	_mesh = $MeshInstance3D
+	_mesh = $Visual
 
 
 func set_player_target(target) -> void:
@@ -89,6 +89,7 @@ func _shoot_at_target() -> void:
 		_player_target.take_damage(DAMAGE, dir * 4.0, true)
 
 	# Efecto de disparo
+	SfxManager.play_gunshot(0, from)
 	_spawn_shot_tracer(from, to)
 
 
