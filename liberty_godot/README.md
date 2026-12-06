@@ -39,22 +39,35 @@ liberty_godot/
 │   ├── vehicle/
 │   │   ├── drivetrain.gd             # Motor y transmisión
 │   │   ├── vehicle_motion.gd         # Frenos, Ackermann, motor (compartido)
-│   │   └── sedan_controller.gd       # Conducción del jugador
+│   │   ├── sedan_controller.gd       # Conducción del jugador
+│   │   └── theft_reaction.gd         # Reacción del dueño al robo: pánico o pelea
 │   ├── traffic/traffic_vehicle.gd    # IA civil, sensores, pánico, reciclado
 │   ├── pedestrian/
 │   │   ├── pedestrian_ai.gd          # Caminar/huir/morir, dinero
+│   │   ├── pedestrian_roles.gd       # Arquetipos: civil, curioso, pandillero
+│   │   ├── witness_system.gd         # Testigos que llaman al 911
 │   │   └── ragdoll_spawner.gd        # Ragdoll físico temporal
 │   ├── combat/
 │   │   ├── weapon_system.gd          # Pistola, rifle, lanzacohetes
+│   │   ├── melee_combat.gd           # Puños: combo de tres golpes y esquive
 │   │   ├── rocket_projectile.gd      # Proyectil explosivo
 │   │   ├── vehicle_health.gd         # Humo → fuego → explosión → chatarra
 │   │   ├── damage_util.gd            # Enrutado de daño (VehicleHealth)
 │   │   └── money_pickup.gd           # Recogida de dinero
 │   ├── police/
-│   │   ├── wanted_manager.gd         # Búsqueda 1-4 estrellas (autoload)
+│   │   ├── wanted_manager.gd         # Búsqueda 0-6 estrellas (autoload)
 │   │   ├── police_spawner.gd         # Patrullas según estrellas
 │   │   ├── police_patrol.gd          # Persecución, PIT, despliegue
-│   │   └── police_officer.gd         # Oficial a pie
+│   │   ├── police_officer.gd         # Oficial a pie
+│   │   ├── police_escalation.gd      # Escalada 3-6 estrellas
+│   │   ├── roadblock.gd              # Puesto: 2 patrullas, 2 oficiales, clavos
+│   │   ├── police_dog.gd             # Perro K-9 que persigue y muerde
+│   │   ├── police_helicopter.gd      # Helicóptero 5★: foco, estrobos, ráfagas
+│   │   └── armored_truck.gd          # Blindado 6★: embiste y lanza cohetes
+│   ├── emergency/
+│   │   ├── dispatcher.gd             # Central: despacha ambulancias y bomberos
+│   │   ├── ambulance.gd              # Ambulancia con paramédicos que reaniman
+│   │   └── fire_truck.gd             # Camión con chorro que apaga y empuja
 │   ├── interior/
 │   │   ├── nightclub.gd              # Barra, pista, VIP, NPCs
 │   │   └── club_music.gd             # Ritmo procedural (sin assets)
@@ -65,7 +78,7 @@ liberty_godot/
 │   │   └── chase_camera.gd           # SpringArm3D + Camera3D
 │   ├── ui/
 │   │   ├── hud.gd                    # HUD completo (incluye barra de tiempo bala)
-│   │   └── cheat_console.gd          # Consola F1: vehículos, munición, estrellas, gravedad
+│   │   └── cheat_console.gd          # Consola F1: vehículos, munición, estrellas, gravedad, K-9
 │   └── world/
 │       ├── district_builder.gd       # Asfalto, aceras, edificios, rampas
 │       ├── district_props.gd         # Mobiliario físico
@@ -73,7 +86,8 @@ liberty_godot/
 │       └── world_spawner.gd          # 10 coches y 24 peatones
 └── tools/
     ├── vehicle_bench.gd              # Banco de pruebas del vehículo
-    └── slice2_smoke.gd               # Prueba funcional de las Rebanadas 2 y 3
+    ├── slice2_smoke.gd               # Prueba funcional de las Rebanadas 2 a 6
+    └── slice6_checks.gd              # Comprobaciones de la Rebanada 6
 ```
 
 ## Controles
@@ -83,11 +97,14 @@ liberty_godot/
 | Correr (a pie) | Shift |
 | Nitro (conduciendo y acelerando) | Shift |
 | Saltar / Freno de mano | Espacio |
+| Esquive lateral (solo con los puños activos) | Espacio |
 | Tiempo bala | Q o botón central del ratón |
 | Consola de trucos | F1 o ~ |
 | Subir / Bajar del vehículo o entrar en el club | E |
 | Apuntar | Clic derecho |
 | Disparar | Clic izquierdo |
+| Combo de puñetazos (solo con los puños activos) | Clic izquierdo |
+| Alternar puños / arma | X |
 | Pistola / Rifle / Lanzacohetes | 1 / 2 / 3 |
 | Recargar | R |
 | Mirar (ratón) | Movimiento del ratón |
@@ -106,7 +123,7 @@ O abre `liberty_godot/project.godot` en el editor de Godot y pulsa **F5**.
 "/c/Users/aramv/Downloads/Godot_v4.7.1-stable_win64_console.exe" --headless --path liberty_godot --quit-after 300
 ```
 
-### Prueba funcional (Rebanadas 2 a 5)
+### Prueba funcional (Rebanadas 2 a 6)
 ```bash
 "/c/Users/aramv/Downloads/Godot_v4.7.1-stable_win64_console.exe" --headless --path liberty_godot -s res://tools/slice2_smoke.gd
 ```
@@ -114,7 +131,10 @@ Comprueba: tráfico y peatones instanciados, pánico por disparos, daño → fue
 con chatarra persistente, ragdoll y dinero al morir, estrellas de búsqueda, patrullas,
 construcción del club, el taller Pay 'n' Spray (cobro, reparación y estrellas), el tiempo
 bala, la consola de trucos y la muerte del jugador con ragdoll, letrero ELIMINADO,
-bloqueo de armas y reaparición en el hospital.
+bloqueo de armas y reaparición en el hospital. La Rebanada 6 añade la escalada de 3 a 6
+estrellas (puestos de control, K-9, helicóptero y blindado), las ambulancias y los camiones
+de bomberos, los arquetipos de peatón, los testigos del 911, el combate a puños y la
+reacción del dueño al robo.
 
 ### Banco de pruebas del vehículo (headless, 60 Hz fijo)
 ```bash
@@ -139,19 +159,47 @@ reversa: velocidad=-27.6km/h tras_4s=22.43m yaw=0.00rad
 - **Peatones**: 24 paseantes con animación de caminar/correr, huida en pánico, dinero
   al morir, ragdoll físico de 80 kg autolimpiante, atropello con salida despedida y
   reciclado a 160 m.
+- **Arquetipos de peatón**: cada peatón sortea un papel: 65 % civil, 20 % curioso que
+  graba el suceso con el teléfono iluminado durante 5 s y 15 % pandillero que, si se
+  siente provocado a menos de 10 m, saca el arma y dispara. Un civil provocado también
+  puede bajar a pelear a puñetazos.
+- **Testigos y robo**: un testigo a menos de 25 m (y sin policía a 60 m) llama al 911 y
+  muestra un icono «911» durante 4 s; al completar la llamada sube una estrella.
+  Intimidarlo o derribarlo corta la llamada. Al robar un coche civil, el dueño sortea su
+  reacción: 45 % no hace nada, 30 % arranca en pánico 2,5 s y 25 % baja a pelear como
+  camorrista hostil; el robo nunca se impide.
 - **Combate**: pistola (22 de daño), rifle (18, automático) y lanzacohetes (180 con
   radio de 6 m). Los vehículos tienen 100 de salud: humo a 70, fuego a 35 y explosión
   a los 3 s con onda física de 8 m. El coche calcinado no desaparece: queda de chatarra
   negra, con humo, motor y faros apagados, al menos 20 s antes de reciclarse fuera de
   cámara.
+- **Combate cuerpo a cuerpo**: `X` alterna entre puños y arma; con los puños activos el
+  clic izquierdo encadena un combo de tres golpes (9, 10 y 14 de daño, ventana de 1,1 s
+  y 0,35 s de enfriamiento) que empuja y eleva al objetivo, y Espacio hace un esquive
+  lateral de 9 m/s con 0,8 s de recarga (hacia la izquierda; con `D` hacia la derecha).
+  Mientras tanto se bloquean el salto y el disparo.
 - **Muerte y hospital**: a 0 de salud (a pie o al explotar el coche que conduce) el
   jugador es expulsado, su malla se oculta y aparece un ragdoll de 80 kg impulsado por
   la explosión; el juego pasa a cámara lenta 2,5 s con el letrero rojo **ELIMINADO**
   mientras `is_player_dead` bloquea disparo, movimiento, armas y entrada a vehículos.
   A los 3 s reaparece vivo en un punto seguro, con 100 % de salud, 0 estrellas y $100
   de gastos médicos.
-- **Policía**: crímenes suman estrellas (máx. 4); una patrulla por estrella aparece a
-  40-80 m, persigue, intenta PIT y despliega dos oficiales a pie que disparan.
+- **Policía**: crímenes suman estrellas (0-6); hasta una patrulla por estrella (máx. 4)
+  aparece a 40-80 m, persigue, intenta PIT y despliega dos oficiales a pie que disparan.
+- **Escalada policial**: con 3 estrellas aparecen puestos de control 70 m por delante
+  (máx. 2, cada 10 s) con dos patrullas cruzadas, dos oficiales y una tira de clavos que
+  cruza la calle. Con 5 estrellas entra un helicóptero que vuela a 26 m, barre el suelo
+  con un `SpotLight3D` de 45 m, alterna estrobos rojos y azules y dispara ráfagas de
+  7 de daño cada 2,5 s con línea de visión hasta 60 m. Con 6, un blindado de 9 t embiste
+  a 22 m/s y lanza cohetes explosivos (90 de daño y 6 m de radio) cada 4 s hasta 45 m.
+  Los perros K-9 (máx. 2) salen desde 3 estrellas solo si el interruptor K-9 está
+  activo: corren a 9 m/s y muerden 14 de daño cada 1,6 s.
+- **Emergencias**: la central escucha las señales de peatón derribado, vehículo en
+  llamas y vehículo destruido. Despacha ambulancias (máx. 2, una cada 8 s) que llegan
+  junto al herido, despliegan dos paramédicos y lo reaniman en 2 s; y camiones de
+  bomberos (máx. 2, uno cada 10 s) que rocían cada 0,3 s una esfera de 4 m que apaga el
+  incendio y empuja a peatones y cuerpos. Las dos unidades aparecen a 30-45 m del suceso
+  y se retiran al terminar.
 - **Club The Triangle**: fachada con neón en la manzana (25, 0), interior a 200 m bajo
   tierra con pista, 8 NPCs bailando, 3 bailarinas con pole y reflectores, barra de
   bebidas ($50, cura 40) y ritmo sintetizado en tiempo real (bombo y charles
@@ -180,8 +228,9 @@ reversa: velocidad=-27.6km/h tras_4s=22.43m yaw=0.00rad
   ventanales rompibles y clavos en la calzada.
 - **Tiempo bala, nitro y trucos**: `Q` ralentiza el mundo a 0,35 con filtro desaturado
   y barra de carga en el HUD; `Shift` al acelerar da nitro con llamas azules; `F1`
-  abre una consola para invocar coches y patrullas, rellenar munición, mover estrellas
-  y alternar gravedad baja.
+  abre una consola para invocar coches y patrullas, rellenar munición, mover estrellas,
+  alternar gravedad baja y activar o desactivar las unidades K-9 con `k9` (o la casilla
+  «Unidades K-9 activas»).
 
 ## Notas de implementación
 - **Física**: 60 ticks/s fijos (`physics_ticks_per_second=60` en project.godot).
@@ -198,7 +247,7 @@ reversa: velocidad=-27.6km/h tras_4s=22.43m yaw=0.00rad
   los bucles usan `LOOP_FORWARD`. En headless (driver `Dummy`) no se crean reproductores.
 - **Tiempo bala**: `Engine.time_scale = 0.35`; la carga se descuenta en tiempo real
   dividiendo el delta entre la escala y la desaturación se aplica al `Environment`.
-- **Arquitectura**: todos los scripts por debajo de 300 líneas; lógica compartida en
+- **Arquitectura**: todos los scripts de 300 líneas como máximo; lógica compartida en
   `vehicle_motion.gd`, `damage_util.gd`, `ragdoll_spawner.gd`, `district_props.gd`,
   `vehicle_fx.gd` e `impact_fx.gd`.
 

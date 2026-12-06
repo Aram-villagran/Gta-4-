@@ -43,6 +43,15 @@ func _spawn_pedestrians() -> void:
 		var pos := _random_sidewalk_position()
 		ped.position = pos + Vector3(0.0, 1.0, 0.0)
 		add_child(ped)
+		_attach_roles(ped)
+
+
+## Cada peatón civil recibe un arquetipo: civil, curioso con teléfono o pandillero.
+func _attach_roles(ped: Node) -> void:
+	var roles := Node.new()
+	roles.name = "Roles"
+	roles.set_script(load("res://scripts/pedestrian/pedestrian_roles.gd"))
+	ped.add_child(roles)
 
 
 func _random_street_position() -> Vector3:

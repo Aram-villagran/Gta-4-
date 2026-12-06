@@ -1,8 +1,8 @@
 extends Node
-## Gestor del nivel de búsqueda policial (1-4 estrellas) y sistema de enfriamiento.
+## Gestor del nivel de búsqueda policial (1-6 estrellas) y sistema de enfriamiento.
 ## Autoload: Project Settings → Autoload → WantedManager
 
-const MAX_STARS := 4
+const MAX_STARS := 6
 const DECAY_TIME := 60.0  # segundos para bajar una estrella sin ser visto
 const CRIME_VALUES := {
 	"civilian_killed": 2,

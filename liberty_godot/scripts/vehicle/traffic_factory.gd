@@ -107,6 +107,11 @@ static func create(kind: String) -> VehicleBody3D:
 	health.name = "VehicleHealth"
 	health.set_script(HealthScript)
 	body.add_child(health)
+	# El conductor civil reacciona si le roban el coche (huye o baja a pelear).
+	var theft := Node.new()
+	theft.name = "TheftReaction"
+	theft.set_script(load("res://scripts/vehicle/theft_reaction.gd"))
+	body.add_child(theft)
 	if profile["tow"]:
 		var hook := Node.new()
 		hook.name = "TowHook"

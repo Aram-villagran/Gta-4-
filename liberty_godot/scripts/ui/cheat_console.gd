@@ -17,6 +17,7 @@ var _restore_capture := true
 var _panel: PanelContainer = null
 var _input: LineEdit = null
 var _log: RichTextLabel = null
+var _k9_check: CheckButton = null
 
 
 func _ready() -> void:
@@ -81,8 +82,10 @@ func execute(raw: String) -> String:
 			return _toggle_gravity()
 		"pulse", "pulso", "gravitygun":
 			return _unlock_pulse()
+		"k9", "canes", "perros":
+			return _toggle_k9()
 		"help", "ayuda":
-			return "Comandos: car · patrol · tow · ammo · pulse · stars +1 | -1 | 0-4 · gravity"
+			return "Comandos: car · patrol · tow · ammo · pulse · k9 · stars +1 | -1 | 0-6 · gravity"
 		"clear", "limpiar":
 			_log.clear()
 			return ""
@@ -167,6 +170,22 @@ func _unlock_pulse() -> String:
 	return "Cañón de Pulso Gravitacional desbloqueado (tecla 8)."
 
 
+## Interruptor de las unidades caninas: con K-9 activo, la escalada policial
+## despliega perros desde 3 estrellas.
+func _toggle_k9() -> String:
+	GlobalSignals.k9_enabled = not GlobalSignals.k9_enabled
+	if _k9_check != null:
+		_k9_check.button_pressed = GlobalSignals.k9_enabled
+	if GlobalSignals.k9_enabled:
+		return "Unidades K-9 activas: los perros saldrán desde 3 estrellas."
+	return "Unidades K-9 desactivadas."
+
+
+func _on_k9_toggled(pressed: bool) -> void:
+	GlobalSignals.k9_enabled = pressed
+	_log_line("Unidades K-9 activas." if pressed else "Unidades K-9 desactivadas.")
+
+
 func _log_line(text: String) -> void:
 	if text == "" or _log == null:
 		return
@@ -197,6 +216,13 @@ func _build_ui() -> void:
 
 	_input = LineEdit.new()
 	_input.name = "Input"
-	_input.placeholder_text = "car · patrol · ammo · stars +1 · gravity · help"
+	_input.placeholder_text = "car · patrol · ammo · stars +1 · k9 · gravity · help"
 	_input.text_submitted.connect(_on_submit)
 	box.add_child(_input)
+
+	_k9_check = CheckButton.new()
+	_k9_check.name = "K9Toggle"
+	_k9_check.text = "Unidades K-9 activas"
+	_k9_check.button_pressed = GlobalSignals.k9_enabled
+	_k9_check.toggled.connect(_on_k9_toggled)
+	box.add_child(_k9_check)

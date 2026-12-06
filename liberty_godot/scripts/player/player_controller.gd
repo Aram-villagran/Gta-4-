@@ -47,6 +47,7 @@ func _ready() -> void:
 		_visual_base_y = _visual.position.y
 	_setup_weapon_system()
 	_setup_human_shield()
+	_setup_melee_combat()
 
 
 func _setup_weapon_system() -> void:
@@ -61,6 +62,14 @@ func _setup_human_shield() -> void:
 	holder.name = "HumanShield"
 	holder.set_script(load("res://scripts/combat/human_shield.gd"))
 	add_child(holder)
+
+
+## Combate a puños: se activa con X y sustituye el arma por combos y esquives.
+func _setup_melee_combat() -> void:
+	var melee := Node.new()
+	melee.name = "MeleeCombat"
+	melee.set_script(load("res://scripts/combat/melee_combat.gd"))
+	add_child(melee)
 
 
 func _physics_process(delta: float) -> void:
@@ -87,7 +96,9 @@ func _physics_process(delta: float) -> void:
 	velocity.x = lerpf(velocity.x, target.x, blend)
 	velocity.z = lerpf(velocity.z, target.z, blend)
 
-	if is_on_floor() and Input.is_physical_key_pressed(KEY_SPACE):
+	# Con los puños fuera, Espacio esquiva en lugar de saltar.
+	if is_on_floor() and Input.is_physical_key_pressed(KEY_SPACE) \
+			and not GlobalSignals.melee_mode:
 		velocity.y = JUMP_VELOCITY
 
 	move_and_slide()
@@ -213,6 +224,11 @@ func _clear_ragdoll() -> void:
 ## cero estrellas y $100 de gastos médicos (sin bajar de $0).
 func _respawn() -> void:
 	if not is_inside_tree():
+		return
+	# Un respawn pendiente no debe repetirse si el cuerpo ya revivió: ni
+	# teletransporta ni vuelve a cobrar los gastos médicos.
+	if not _dead:
+		_clear_ragdoll()
 		return
 	_clear_ragdoll()
 	Engine.time_scale = 1.0

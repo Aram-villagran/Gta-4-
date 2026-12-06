@@ -103,6 +103,7 @@ func _toggle_effects() -> void:
 	if health < FIRE_THRESHOLD and not _burning and not _exploded:
 		_burning = true
 		_explosion_timer = EXPLODE_DELAY
+		GlobalSignals.emit_vehicle_fire_started(_vehicle_ref)
 
 
 func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bool = false) -> void:
@@ -256,6 +257,23 @@ func repair() -> void:
 	_burning = false
 	_explosion_timer = -1.0
 	_toggle_effects()
+
+
+## Los bomberos sofocan el incendio antes de la cuenta atrás: el coche queda
+## dañado y humeando, pero ya no arde ni explota.
+func extinguish() -> void:
+	if _exploded or not _burning:
+		return
+	_burning = false
+	_explosion_timer = -1.0
+	health = maxf(health, FIRE_THRESHOLD + 15.0)
+	if _fire_particles:
+		_fire_particles.emitting = false
+	GlobalSignals.emit_vehicle_extinguished(_vehicle_ref)
+
+
+func is_burning() -> bool:
+	return _burning
 
 
 func is_damaged() -> bool:

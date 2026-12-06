@@ -1,8 +1,10 @@
 extends CharacterBody3D
 ## Peatón civil con IA de navegación por aceras y física ragdoll al morir.
-## Grupo: "pedestrians". Estados: walk, flee, dead.
+## Grupo: "pedestrians". Estados: walk, flee, downed, dead.
 
 const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
+const PedestrianNav := preload("res://scripts/pedestrian/pedestrian_nav.gd")
+const PedestrianAnim := preload("res://scripts/pedestrian/pedestrian_anim.gd")
 
 const WALK_SPEED := 2.2
 const FLEE_SPEED := 6.5
@@ -19,7 +21,7 @@ const HEALTH := 25.0
 const MONEY_DROP_MIN := 5
 const MONEY_DROP_MAX := 40
 
-var _state := "walk"  # walk, flee, dead
+var _state := "walk"  # walk, flee, downed, dead
 var _state_timer := 0.0
 var _target_pos: Vector3 = Vector3.ZERO
 var _wander_center: Vector3 = Vector3.ZERO
@@ -36,31 +38,10 @@ func _ready() -> void:
 	add_to_group("pedestrians")
 	_collision_shape = $CollisionShape3D
 	_mesh_instance = $Visual
-	_build_animations()
+	PedestrianAnim.attach(_animation_player)
 	_pick_wander_center()
 	_pick_new_target()
 	_animation_player.play("walk")
-
-
-func _build_animations() -> void:
-	_animation_player.root_node = NodePath("..")
-	var lib := AnimationLibrary.new()
-	lib.add_animation("walk", _make_bob_animation(1.0, 0.06))
-	lib.add_animation("run", _make_bob_animation(0.55, 0.12))
-	_animation_player.add_animation_library("", lib)
-
-
-func _make_bob_animation(duration: float, height: float) -> Animation:
-	var anim := Animation.new()
-	anim.length = duration
-	anim.loop_mode = Animation.LOOP_LINEAR
-	var track := anim.add_track(Animation.TYPE_VALUE)
-	anim.track_set_path(track, NodePath("Visual:position:y"))
-	anim.track_insert_key(track, 0.0, 0.0)
-	anim.track_insert_key(track, duration * 0.5, height)
-	anim.track_insert_key(track, duration, 0.0)
-	return anim
-
 
 
 func _physics_process(delta: float) -> void:
@@ -71,6 +52,9 @@ func _physics_process(delta: float) -> void:
 		_player_ref = get_tree().get_first_node_in_group("player")
 
 	if _state == "dead":
+		_check_recycle()
+		return
+	if _state == "downed":
 		_check_recycle()
 		return
 
@@ -100,7 +84,10 @@ func _check_vehicle_impact() -> void:
 		if vehicle_speed.length() > 3.0:
 			var impulse: Vector3 = vehicle_speed.normalized() * vehicle_speed.length() \
 				+ Vector3.UP * 2.0
-			take_damage(HEALTH, impulse, false)
+			# Un atropello deja al peatón inconsciente y despedido, no muerto:
+			# las ambulancias tienen a quién reanimar.
+			if _state != "downed":
+				knock_down(impulse)
 			return
 
 
@@ -123,36 +110,22 @@ func _recycle() -> void:
 	_state_timer = 0.0
 	_health = HEALTH
 	_active = true
+	if _mesh_instance != null:
+		_mesh_instance.rotation.x = 0.0
 	_enable_character_mode()
 
 
 func _find_spawn_on_sidewalk() -> Vector3:
-	for i in 12:
-		var angle := randf_range(-PI, PI)
-		var dist: float = randf_range(8.0, 25.0)
-		var pos := _wander_center + Vector3(cos(angle), 0.0, sin(angle)) * dist
-		var space_state = get_world_3d().direct_space_state
-		var query := PhysicsRayQueryParameters3D.create(pos + Vector3(0, 5, 0), pos + Vector3(0, -10, 0))
-		query.collision_mask = 1
-		var result = space_state.intersect_ray(query)
-		if result and absf(result.position.y - SIDEWALK_HEIGHT) < 0.5:
-			return result.position + Vector3(0, 1.0, 0)
-	return _wander_center + Vector3(0, SIDEWALK_HEIGHT + 1.0, 0)
+	return PedestrianNav.spawn_on_sidewalk(_wander_center, get_world_3d())
 
 
 func _pick_wander_center() -> void:
-	# Elegir una acera aleatoria (centro de manzana)
-	var col := randi_range(0, 3)
-	var row := randi_range(0, 2)
-	_wander_center = Vector3(-75.0 + col * 50.0, 0.0, -50.0 + row * 50.0)
+	_wander_center = PedestrianNav.pick_wander_center()
 
 
 func _pick_new_target() -> void:
-	var angle := randf_range(-PI, PI)
-	var dist: float = randf_range(3.0, WANDER_RADIUS)
-	_target_pos = _wander_center + Vector3(cos(angle), 0.0, sin(angle)) * dist
-	# Asegurar que esté en la acera (y ≈ 0.18)
-	_target_pos.y = SIDEWALK_HEIGHT + 0.5
+	# El destino queda a la altura de la acera (y ≈ 0.18).
+	_target_pos = PedestrianNav.pick_target(_wander_center)
 
 
 func _check_nearby_threats() -> void:
@@ -215,6 +188,39 @@ func _update_movement(delta: float) -> void:
 	if target_vel.length() > 0.1:
 		var target_angle := atan2(target_vel.x, target_vel.z)
 		rotation.y = lerp_angle(rotation.y, target_angle, blend * 5.0)
+
+
+## Atropello o porrazo: el peatón queda tendido e inconsciente hasta que un
+## paramédico lo reanima. Un segundo golpe mientras está en el suelo sí lo mata.
+func knock_down(impulse: Vector3 = Vector3.ZERO) -> void:
+	if _state == "dead" or _state == "downed" or not _active:
+		return
+	_state = "downed"
+	_state_timer = 0.0
+	velocity = impulse if impulse.length() > 0.1 else Vector3.ZERO
+	_animation_player.stop()
+	if _mesh_instance != null:
+		_mesh_instance.rotation.x = -PI * 0.5
+	GlobalSignals.emit_pedestrian_down(self, global_position)
+
+
+func revive() -> void:
+	if _state != "downed":
+		return
+	_state = "walk"
+	_state_timer = 0.0
+	_health = HEALTH
+	_active = true
+	velocity = Vector3.ZERO
+	if _mesh_instance != null:
+		_mesh_instance.rotation.x = 0.0
+	_animation_player.play("walk")
+	_pick_new_target()
+	GlobalSignals.emit_pedestrian_revived(self)
+
+
+func is_downed() -> bool:
+	return _state == "downed"
 
 
 func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bool = false) -> void:

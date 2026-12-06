@@ -114,7 +114,7 @@ func _update_wanted(level: int) -> void:
 	if level <= 0:
 		_wanted.text = ""
 	else:
-		_wanted.text = "★".repeat(level) + "☆".repeat(4 - level)
+		_wanted.text = "★".repeat(level) + "☆".repeat(6 - level)
 
 
 func _on_weapon_changed(_index: int, weapon_name: String, ammo: int, _ammo_max: int) -> void:

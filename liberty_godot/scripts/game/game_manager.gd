@@ -38,6 +38,20 @@ func _ready() -> void:
 	hud.set_prompt("")
 	_club_scene = load("res://scenes/interior/nightclub.tscn")
 	GlobalSignals.vehicle_destroyed.connect(_on_vehicle_destroyed)
+	_setup_systems()
+
+
+## Módulos de la Rebanada 6: escalada policial, emergencias y testigos.
+func _setup_systems() -> void:
+	var specs := [
+		["PoliceEscalation", "res://scripts/police/police_escalation.gd"],
+		["EmergencyServices", "res://scripts/emergency/dispatcher.gd"],
+		["WitnessSystem", "res://scripts/pedestrian/witness_system.gd"],
+	]
+	for spec in specs:
+		var system := Node3D.new()
+		system.name = spec[0]; system.set_script(load(spec[1]))
+		add_child(system)
 
 
 func _physics_process(delta: float) -> void:
@@ -136,6 +150,12 @@ func _is_near_club() -> bool:
 
 
 func _enter_vehicle(vehicle) -> void:
+	# El conductor civil puede reaccionar al robo antes de ceder el coche.
+	var reaction = vehicle.get_node_or_null("TheftReaction")
+	if reaction != null and vehicle.is_in_group("traffic") \
+			and reaction.has_method("intercept") and reaction.intercept(player) \
+			and reaction.has_method("message"):
+		_notify(reaction.message())
 	_vehicle = vehicle
 	var was_traffic: bool = vehicle.is_in_group("traffic")
 	if vehicle.get("controlled") != null:
