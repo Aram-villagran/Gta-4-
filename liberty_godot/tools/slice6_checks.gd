@@ -2,9 +2,7 @@ extends Node
 ## Rebanada 6: escalada 3-6 con K-9, helicóptero y blindado; emergencias;
 ## arquetipos, testigos del 911, cuerpo a cuerpo y reacciones al robo.
 const FACTORY_PATH := "res://scripts/vehicle/traffic_factory.gd"
-var _tree: SceneTree = null
-var _check: Callable = Callable()
-var _signals: Node = null
+var _tree: SceneTree = null; var _check: Callable = Callable(); var _signals: Node = null
 var _wanted: Node = null
 var _player = null
 var _escalation = null
@@ -14,8 +12,7 @@ var _spawner = null
 var _steps: Array = []
 var _step := 0
 var _wait := 0.0
-var _rocket = null; var _ped = null
-var _burn_car = null; var _car_health = null
+var _rocket = null; var _ped = null; var _burn_car = null; var _car_health = null
 var _punch_ped = null
 var _punch_health := 0.0; var _stars := 0
 var _cars: Array = []; var _brawler = null
@@ -32,7 +29,7 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_spawner = district.get_node_or_null("PoliceSpawner")
 	_steps = [
 		[_escalation_stage, 0.15], [_dog_stage, 0.35], [_heli_stage, 0.3],
-		[_rocket_stage, 0.4], [_emergency_stage, 0.2], [_roles_stage, 4.15],
+		[_rocket_stage, 0.4], [_emergency_stage, 0.2], [_roles_stage, 0.15],
 		[_witness_stage, 0.15], [_melee_stage, 0.2], [_cleanup, 0.05],
 	]
 
@@ -58,9 +55,7 @@ func _escalation_stage() -> void:
 	_check.call(_escalation != null and _dispatcher != null and _witness != null,
 		"el distrito monta escalada, emergencias y testigos")
 	if _spawner != null: _spawner.set_process(false)
-	for node in _tree.get_nodes_in_group("police") \
-			+ _tree.get_nodes_in_group("police_officers"):
-		node.queue_free()
+	_clear_police()
 	if _witness != null: _witness.cancel()
 	# Cruce despejado: el puesto, los perros y los disparos caen en calzada.
 	_player.global_position = Vector3(0.0, 0.95, -25.0)
@@ -196,6 +191,7 @@ func _roles_stage() -> void:
 		_check.call(false, "hay un testigo disponible para el 911")
 		return
 	caller.global_position = _player.global_position + Vector3(-3.0, 0.0, 0.0)
+	caller.set_physics_process(false); _witness.cancel(); _witness._cooldown = 0.0; _clear_police()
 	_check.call(_witness.report_crime(_player.global_position, caller) != null,
 		"un testigo llama al 911")
 	_check.call(_witness.icon() != null and _witness.icon().name == "Call911",
@@ -203,7 +199,7 @@ func _roles_stage() -> void:
 	_stars = _wanted.stars
 
 func _witness_stage() -> void:
-	_check.call(_wanted.stars == _stars + 1,
+	_witness._process(4.1); _check.call(_wanted.stars == _stars + 1,
 		"la llamada completada sube una estrella (%d→%d)" % [_stars, _wanted.stars])
 	_check.call(not _witness.is_calling() and _witness.icon() == null,
 		"el icono desaparece al terminar la llamada")
@@ -211,8 +207,8 @@ func _witness_stage() -> void:
 	_witness._cooldown = 0.0
 	_stars = _wanted.stars
 	var caller = _first_ped()
-	if caller != null:
-		_witness.report_crime(_player.global_position, caller)
+	if caller != null: _clear_police()
+	if caller != null: _witness.report_crime(_player.global_position, caller); caller.set_physics_process(false)
 	_check.call(caller != null and _witness.intimidate(caller),
 		"intimidar al testigo corta la llamada")
 	_check.call(not _witness.is_calling() and _witness.icon() == null,
@@ -285,6 +281,9 @@ func _first_ped() -> Node:
 			continue
 		return ped
 	return null
+func _clear_police() -> void:
+	for node in _tree.get_nodes_in_group("police") + _tree.get_nodes_in_group("police_officers"):
+		node.queue_free()
 func _cleanup() -> void:
 	_escalation.clear_all()
 	_dispatcher.clear_all()
