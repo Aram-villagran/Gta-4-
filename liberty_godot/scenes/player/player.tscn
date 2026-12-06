@@ -1,0 +1,38 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="1_controller"]
+
+[sub_resource type="StandardMaterial3D" id="Material_jacket"]
+albedo_color = Color(0.17, 0.2, 0.26, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="Material_visor"]
+albedo_color = Color(0.72, 0.62, 0.45, 1)
+roughness = 0.5
+
+[sub_resource type="CapsuleShape3D" id="Shape_body"]
+radius = 0.35
+height = 1.8
+
+[sub_resource type="CapsuleMesh" id="Mesh_body"]
+material = SubResource("Material_jacket")
+radius = 0.35
+height = 1.8
+radial_segments = 16
+
+[sub_resource type="BoxMesh" id="Mesh_visor"]
+material = SubResource("Material_visor")
+size = Vector3(0.26, 0.12, 0.1)
+
+[node name="Player" type="CharacterBody3D"]
+script = ExtResource("1_controller")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_body")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh_body")
+
+[node name="Visor" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.56, -0.32)
+mesh = SubResource("Mesh_visor")

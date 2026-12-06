@@ -1,0 +1,27 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/police/police_officer.gd" id="1_officer"]
+
+[sub_resource type="StandardMaterial3D" id="Material_officer"]
+albedo_color = Color(0.12, 0.18, 0.42, 1)
+roughness = 0.7
+metallic = 0.15
+
+[sub_resource type="CapsuleMesh" id="Mesh_officer"]
+material = SubResource("Material_officer")
+radius = 0.35
+height = 1.9
+
+[sub_resource type="CapsuleShape3D" id="Shape_officer"]
+radius = 0.35
+height = 1.9
+
+[node name="PoliceOfficer" type="CharacterBody3D" groups=["police_officers"]]
+script = ExtResource("1_officer")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_officer")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.0, 0)
+mesh = SubResource("Mesh_officer")

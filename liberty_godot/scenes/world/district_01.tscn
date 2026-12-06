@@ -1,0 +1,107 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/game/game_manager.gd" id="1_manager"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/vehicle/sedan.tscn" id="3_sedan"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/game/chase_camera.gd" id="5_camera"]
+[ext_resource type="Script" path="res://scripts/world/district_builder.gd" id="6_district"]
+[ext_resource type="Script" path="res://scripts/world/world_spawner.gd" id="7_spawner"]
+[ext_resource type="Script" path="res://scripts/police/police_spawner.gd" id="8_police"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_night"]
+sky_top_color = Color(0.015, 0.02, 0.06, 1)
+sky_horizon_color = Color(0.1, 0.11, 0.18, 1)
+sky_energy_multiplier = 0.7
+ground_bottom_color = Color(0.01, 0.01, 0.02, 1)
+ground_horizon_color = Color(0.08, 0.08, 0.12, 1)
+ground_energy_multiplier = 0.5
+
+[sub_resource type="Sky" id="Sky_night"]
+sky_material = SubResource("SkyMaterial_night")
+
+[sub_resource type="Environment" id="Environment_night"]
+background_mode = 2
+sky = SubResource("Sky_night")
+ambient_light_source = 3
+ambient_light_color = Color(0.32, 0.36, 0.5, 1)
+ambient_light_energy = 0.8
+tonemap_mode = 3
+glow_enabled = true
+glow_intensity = 0.7
+glow_strength = 1.1
+glow_bloom = 0.12
+fog_enabled = true
+fog_light_color = Color(0.36, 0.4, 0.52, 1)
+fog_light_energy = 0.6
+fog_density = 0.006
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.015
+volumetric_fog_albedo = Color(0.6, 0.65, 0.75, 1)
+volumetric_fog_length = 110.0
+
+[node name="District01" type="Node3D"]
+script = ExtResource("1_manager")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_night")
+
+[node name="Moon" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.9, 0.7, 0)
+light_color = Color(0.62, 0.72, 1, 1)
+light_energy = 0.55
+shadow_enabled = true
+directional_shadow_mode = 2
+
+[node name="DistrictBuilder" type="Node3D" parent="."]
+script = ExtResource("6_district")
+
+[node name="WorldSpawner" type="Node3D" parent="."]
+script = ExtResource("7_spawner")
+
+[node name="PoliceSpawner" type="Node3D" parent="."]
+script = ExtResource("8_police")
+
+[node name="ClubEntrance" type="Node3D" parent="."]
+position = Vector3(25, 0.18, -17)
+
+[node name="ClubSign" type="Label3D" parent="ClubEntrance"]
+position = Vector3(0, 3.0, 0)
+billboard = 1
+text = "CLUB THE TRIANGLE"
+font_size = 56
+modulate = Color(1, 0.35, 0.75, 1)
+outline_size = 8
+outline_modulate = Color(0.05, 0.02, 0.08, 1)
+
+[node name="ClubNeon" type="OmniLight3D" parent="ClubEntrance"]
+position = Vector3(0, 2.6, -1)
+light_color = Color(1, 0.35, 0.75, 1)
+light_energy = 3.0
+omni_range = 10.0
+shadow_enabled = false
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+position = Vector3(-1, 0.95, -9)
+
+[node name="SedanA" parent="." instance=ExtResource("3_sedan")]
+position = Vector3(3.5, 0.95, -40)
+rotation = Vector3(0, 3.1415927, 0)
+
+[node name="SedanB" parent="." instance=ExtResource("3_sedan")]
+position = Vector3(-3.5, 0.95, -12)
+rotation = Vector3(0, 3.1415927, 0)
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("5_camera")
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig"]
+spring_length = 4.2
+margin = 0.3
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
+current = true
+fov = 68.0
+far = 400.0
+
+[node name="HUD" parent="." instance=ExtResource("4_hud")]

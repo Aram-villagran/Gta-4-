@@ -1,0 +1,192 @@
+extends Node3D
+## Sistema de salud vehicular: humo → fuego → explosión con onda física.
+## Se añade como hijo del vehículo. Puntos de daño: 100 → humo, 50 → fuego, 0 → explota.
+
+const MAX_HEALTH := 100.0
+const SMOKE_THRESHOLD := 70.0
+const FIRE_THRESHOLD := 35.0
+const EXPLODE_DELAY := 3.0
+const EXPLOSION_RADIUS := 8.0
+const EXPLOSION_DAMAGE := 200.0
+
+var health := MAX_HEALTH
+var _burning := false
+var _explosion_timer := -1.0
+var _smoke_particles: GPUParticles3D = null
+var _fire_particles: GPUParticles3D = null
+var _exploded := false
+var _vehicle_ref = null
+
+
+func _ready() -> void:
+	_vehicle_ref = get_parent()
+	_create_effects()
+
+
+func _process(delta: float) -> void:
+	if _exploded:
+		return
+
+	if _explosion_timer > 0.0:
+		_explosion_timer -= delta
+		if _explosion_timer <= 0.0:
+			_explode()
+
+	_toggle_effects()
+
+
+func _create_effects() -> void:
+	# Humo negro
+	_smoke_particles = GPUParticles3D.new()
+	_smoke_particles.name = "Smoke"
+	_smoke_particles.emitting = false
+	_smoke_particles.amount = 25
+	_smoke_particles.lifetime = 2.5
+	_smoke_particles.explosiveness = 0.0
+	_smoke_particles.position = Vector3(0, 0.6, -1.0)
+	_smoke_particles.process_material = _make_material(
+		Vector3.UP, 30.0, 1.5, Vector3(0, 1.5, 0), 1.2)
+	var smoke_ramp := Gradient.new()
+	smoke_ramp.set_color(0, Color(0.1, 0.1, 0.1, 0.8))
+	smoke_ramp.set_color(1, Color(0.2, 0.2, 0.2, 0.0))
+	(_smoke_particles.process_material as ParticleProcessMaterial).color_ramp = _ramp_texture(smoke_ramp)
+	_vehicle_ref.add_child.call_deferred(_smoke_particles)
+
+	# Fuego
+	_fire_particles = GPUParticles3D.new()
+	_fire_particles.name = "Fire"
+	_fire_particles.emitting = false
+	_fire_particles.amount = 40
+	_fire_particles.lifetime = 0.8
+	_fire_particles.explosiveness = 0.0
+	_fire_particles.position = Vector3(0, 0.6, -1.0)
+	_fire_particles.process_material = _make_material(
+		Vector3.UP, 25.0, 2.5, Vector3(0, 3.0, 0), 0.6)
+	var fire_ramp := Gradient.new()
+	fire_ramp.set_color(0, Color(1.0, 0.8, 0.2, 1.0))
+	fire_ramp.set_color(0.5, Color(1.0, 0.4, 0.1, 1.0))
+	fire_ramp.set_color(1, Color(0.3, 0.1, 0.05, 0.0))
+	(_fire_particles.process_material as ParticleProcessMaterial).color_ramp = _ramp_texture(fire_ramp)
+	_vehicle_ref.add_child.call_deferred(_fire_particles)
+
+
+func _make_material(direction: Vector3, spread_deg: float, speed: float,
+		gravity: Vector3, scale_factor: float) -> ParticleProcessMaterial:
+	var mat := ParticleProcessMaterial.new()
+	mat.direction = direction
+	mat.spread = spread_deg
+	mat.initial_velocity_min = speed * 0.6
+	mat.initial_velocity_max = speed
+	mat.gravity = gravity
+	mat.scale_min = scale_factor * 0.7
+	mat.scale_max = scale_factor * 1.3
+	return mat
+
+
+func _toggle_effects() -> void:
+	if _smoke_particles:
+		_smoke_particles.emitting = health < SMOKE_THRESHOLD and health > 0.0
+
+	if _fire_particles:
+		_fire_particles.emitting = health < FIRE_THRESHOLD and health > 0.0
+
+	if health < FIRE_THRESHOLD and not _burning and not _exploded:
+		_burning = true
+		_explosion_timer = EXPLODE_DELAY
+
+
+func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bool = false) -> void:
+	if _exploded:
+		return
+	health -= amount
+	GlobalSignals.emit_vehicle_damaged(_vehicle_ref, amount)
+
+	# Notificar al sistema policial si el jugador daña un vehículo
+	if from_player:
+		GlobalSignals.emit_wanted_level_changed(1)
+
+
+func _explode() -> void:
+	if _exploded or not is_instance_valid(_vehicle_ref):
+		return
+	_exploded = true
+	var pos: Vector3 = _vehicle_ref.global_position
+
+	# Aplicar daño y onda expansiva
+	var space_state = get_world_3d().direct_space_state
+	var sphere := SphereShape3D.new()
+	sphere.radius = EXPLOSION_RADIUS
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = sphere
+	query.transform = Transform3D(Basis(), pos)
+	query.collision_mask = 1 | 2 | 4
+	var results := space_state.intersect_shape(query, 32)
+
+	for result in results:
+		var collider = result.collider
+		if collider == _vehicle_ref:
+			continue
+		var to_target: Vector3 = collider.global_position - pos
+		var dist: float = maxf(to_target.length(), 0.1)
+		if dist > EXPLOSION_RADIUS:
+			continue
+		var falloff := clampf(1.0 - dist / EXPLOSION_RADIUS, 0.0, 1.0)
+		var impulse_dir: Vector3 = to_target.normalized()
+		var impulse_force: Vector3 = impulse_dir * (30.0 * falloff) + Vector3.UP * (15.0 * falloff)
+		if collider.has_method("take_damage"):
+			collider.take_damage(EXPLOSION_DAMAGE * falloff, impulse_force, true)
+		elif collider.is_in_group("vehicles") and collider.has_method("take_damage"):
+			collider.take_damage(EXPLOSION_DAMAGE * 0.6 * falloff, impulse_force * 2.0, true)
+
+	GlobalSignals.emit_explosion(pos, EXPLOSION_RADIUS, EXPLOSION_DAMAGE)
+
+	# Efecto visual
+	_spawn_explosion_visual(pos)
+
+	# Destruir vehículo
+	_vehicle_ref.queue_free()
+
+
+func _spawn_explosion_visual(position3: Vector3) -> void:
+	var particles := GPUParticles3D.new()
+	particles.name = "VehicleExplosion"
+	particles.one_shot = true
+	particles.lifetime = 1.5
+	particles.explosiveness = 1.0
+	particles.amount = 100
+	particles.process_material = _make_material(
+		Vector3.UP, 180.0, 30.0, Vector3(0, -6, 0), 2.0)
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.9, 0.3, 1.0))
+	ramp.set_color(0.3, Color(1.0, 0.5, 0.1, 1.0))
+	ramp.set_color(1, Color(0.1, 0.1, 0.1, 0.0))
+	(particles.process_material as ParticleProcessMaterial).color_ramp = _ramp_texture(ramp)
+	get_tree().root.add_child(particles)
+	particles.global_position = position3
+
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.6, 0.2, 1.0)
+	light.light_energy = 10.0
+	light.omni_range = EXPLOSION_RADIUS * 1.5
+	light.shadow_enabled = false
+	get_tree().root.add_child(light)
+	light.global_position = position3
+	var tween := create_tween()
+	tween.tween_property(light, "light_energy", 0.0, 0.5)
+	tween.tween_callback(light.queue_free)
+
+	var timer := Timer.new()
+	timer.wait_time = 2.5
+	timer.one_shot = true
+	timer.timeout.connect(particles.queue_free.bind())
+	particles.add_child(timer)
+	timer.start()
+
+
+func get_health_percent() -> float:
+	return clampf(health / MAX_HEALTH, 0.0, 1.0)
+
+static func _ramp_texture(gradient: Gradient) -> GradientTexture1D:
+	var tex := GradientTexture1D.new()
+	tex.gradient = gradient
+	return tex

@@ -1,0 +1,11 @@
+# Caché e importaciones de Godot 4 (se regeneran al abrir el proyecto)
+.godot/
+.import/
+
+# Exportaciones locales
+export.cfg
+export_presets.cfg.bak
+
+# Sistema operativo
+Thumbs.db
+.DS_Store
