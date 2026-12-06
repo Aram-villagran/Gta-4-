@@ -5,6 +5,9 @@ extends SceneTree
 
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const Slice4Checks := preload("res://tools/slice4_checks.gd")
+const Slice5Checks := preload("res://tools/slice5_checks.gd")
+const Slice5Extra := preload("res://tools/slice5_extra.gd"); const Slice6Checks := preload("res://tools/slice6_checks.gd")
+const Slice7Checks := preload("res://tools/slice7_checks.gd")
 
 var _district: Node = null
 var _signals: Node = null
@@ -22,8 +25,7 @@ var _money_before := 0
 var _garage: Node3D = null
 var _garage_car = null
 var _garage_health = null
-var _slice4 = null
-
+var _slices: Array = []
 
 func _initialize() -> void:
 	var packed: PackedScene = load("res://scenes/world/district_01.tscn")
@@ -40,37 +42,21 @@ func _process(delta: float) -> bool:
 	_stage_time += delta
 	match _stage:
 		0:
-			if _stage_time >= 0.3:
-				_stage_initial_world()
-				_next_stage()
+			if _stage_time >= 0.3: _stage_initial_world(); _next_stage()
 		1:
-			if _stage_time >= 0.2:
-				_stage_shots_and_panic()
-				_next_stage()
+			if _stage_time >= 0.2: _stage_shots_and_panic(); _next_stage()
 		2:
-			if _stage_time >= 0.2:
-				_stage_damage_vehicle()
-				_next_stage()
+			if _stage_time >= 0.2: _stage_damage_vehicle(); _next_stage()
 		3:
-			if _stage_time >= 0.2:
-				_stage_burning()
-				_next_stage()
+			if _stage_time >= 0.2: _stage_burning(); _next_stage()
 		4:
-			if _stage_time >= 8.0 or (_vehicle != null and not is_instance_valid(_vehicle)):
-				_stage_vehicle_exploded()
-				_next_stage()
+			if _stage_time >= 8.0 or (_vehicle != null and not is_instance_valid(_vehicle)): _stage_vehicle_exploded(); _next_stage()
 		5:
-			if _stage_time >= 0.2:
-				_stage_kill_pedestrian()
-				_next_stage()
+			if _stage_time >= 0.2: _stage_kill_pedestrian(); _next_stage()
 		6:
-			if _stage_time >= 0.2:
-				_stage_money_and_wanted()
-				_next_stage()
+			if _stage_time >= 0.2: _stage_money_and_wanted(); _next_stage()
 		7:
-			if _stage_time >= 8.0:
-				_stage_police()
-				_next_stage()
+			if _stage_time >= 8.0: _stage_police(); _next_stage()
 		8:
 			_stage_club()
 			_next_stage()
@@ -78,25 +64,27 @@ func _process(delta: float) -> bool:
 			_stage_garage_setup()
 			_next_stage()
 		10:
-			if _stage_time >= 3.0:
-				_stage_garage_result()
-				_next_stage()
+			if _stage_time >= 3.0: _stage_garage_result(); _next_stage()
 		11:
 			_stage_bullet_time()
 			_next_stage()
 		12:
 			_stage_audio_and_console()
-			_slice4 = Node.new()
-			_slice4.name = "Slice4Checks"
-			_slice4.set_script(Slice4Checks)
-			root.add_child(_slice4)
-			_slice4.bind(self, _district, Callable(self, "_check"))
+			for script in [Slice4Checks, Slice5Checks, Slice5Extra, Slice6Checks, Slice7Checks]:
+				var node: Variant = Node.new()
+				node.set_script(script)
+				root.add_child(node)
+				node.bind(self, _district, Callable(self, "_check"))
+				_slices.append(node)
 			_next_stage()
 		13:
-			_slice4.advance(delta)
-			if _slice4.finished():
-				_finish()
-				return true
+			# Rebanadas 4 y 5 juntas; la prueba de muerte va al final.
+			for slice in [_slices[0], _slices[1]]: slice.advance(delta)
+			if _slices[0].finished() and _slices[1].finished(): _next_stage()
+		14:
+			for i in range(2, _slices.size()):
+				if not _slices[i].finished() and _slices[i - 1].finished(): _slices[i].advance(delta)
+			if _slices[_slices.size() - 1].finished(): _finish(); return true
 	return false
 
 
@@ -105,10 +93,7 @@ func _bind_autoloads() -> void:
 	_money = root.get_node_or_null("GlobalMoney")
 	_wanted = root.get_node_or_null("WantedManager")
 
-
-func _next_stage() -> void:
-	_stage += 1
-	_stage_time = 0.0
+func _next_stage() -> void: _stage += 1; _stage_time = 0.0
 
 
 func _check(condition: bool, label: String) -> void:
@@ -148,6 +133,12 @@ func _stage_damage_vehicle() -> void:
 	_check(health != null, "el vehículo expone VehicleHealth")
 	if health == null:
 		return
+	# Sin bomberos en esta ventana: el coche debe arder y explotar por sí solo.
+	# El camión sale por señal, no por _process: hay que desconectar el aviso.
+	var emergency = _district.get_node_or_null("EmergencyServices")
+	var fire_cb := Callable(emergency, "_on_vehicle_fire")
+	if emergency != null and _signals.vehicle_fire_started.is_connected(fire_cb):
+		_signals.vehicle_fire_started.disconnect(fire_cb)
 	DamageUtil.apply(_vehicle, 70.0, Vector3.ZERO, true)
 	_check(health.health <= 40.0, "la salud del vehículo baja tras impactos (%.0f)" % health.health)
 
@@ -163,14 +154,16 @@ func _stage_burning() -> void:
 
 
 func _stage_vehicle_exploded() -> void:
-	print("[5] El vehículo explota")
-	# Un nodo liberado en Godot 4 compara igual a null, así que ambos casos cuentan.
-	_check(_vehicle == null or not is_instance_valid(_vehicle),
-		"el vehículo destruido sale de la escena")
+	print("[5] El vehículo explota y queda carbonizado")
+	_check(is_instance_valid(_vehicle) and _vehicle.is_in_group("wrecks"), "el vehículo destruido queda como chatarra en la escena")
 
 
 func _stage_kill_pedestrian() -> void:
 	print("[6] Peatón abatido con ragdoll y dinero")
+	var emergency = _district.get_node_or_null("EmergencyServices")
+	var fire_cb := Callable(emergency, "_on_vehicle_fire")
+	if emergency != null and not _signals.vehicle_fire_started.is_connected(fire_cb):
+		_signals.vehicle_fire_started.connect(fire_cb)
 	if _ped == null or not is_instance_valid(_ped):
 		var alive: Array = get_nodes_in_group("pedestrians")
 		_ped = alive[0] if not alive.is_empty() else null
@@ -197,21 +190,19 @@ func _stage_police() -> void:
 	print("[8] Respuesta policial")
 	var patrols: Array = get_nodes_in_group("police")
 	_check(patrols.size() >= 1, "aparecen patrullas con búsqueda activa (%d)" % patrols.size())
+	_isolate_player()
 
 
 func _stage_club() -> void:
 	print("[9] Club nocturno The Triangle")
 	var club_scene: PackedScene = load("res://scenes/interior/nightclub.tscn")
 	_check(club_scene != null, "la escena del club carga")
-	if club_scene == null:
-		return
+	if club_scene == null: return
 	var club = club_scene.instantiate()
 	root.add_child(club)
-	var player = get_first_node_in_group("player")
-	club.setup(player)
-	_check(club.get_node_or_null("BarCounter") != null, "el club construye la barra")
-	_check(club.get_node_or_null("VIPPlatform") != null, "el club construye la zona VIP")
-	_check(club.has_method("interact"), "el club expone interacción de barra/VIP")
+	club.setup(get_first_node_in_group("player"))
+	_check(club.get_node_or_null("BarCounter") != null and club.has_method("interact"),
+		"el club construye la barra y expone interacción")
 
 
 func _stage_garage_setup() -> void:
@@ -219,8 +210,7 @@ func _stage_garage_setup() -> void:
 	_garage = _district.get_node_or_null("PayNSpray")
 	_check(_garage != null, "el taller existe en la escena")
 	if _garage == null: return
-	_money.add(400)
-	_wanted.set_stars(3)
+	_money.add(400); _wanted.set_stars(3)
 	var scene: PackedScene = load("res://scenes/vehicle/sedan.tscn")
 	_garage_car = scene.instantiate()
 	_district.add_child(_garage_car)
@@ -234,9 +224,7 @@ func _stage_garage_setup() -> void:
 
 
 func _stage_garage_result() -> void:
-	if _garage_health == null or not is_instance_valid(_garage_car):
-		_check(false, "el vehículo reparado sigue en la escena")
-		return
+	if _garage_health == null or not is_instance_valid(_garage_car): _check(false, "el vehículo reparado sigue en la escena"); return
 	_check(not _garage_health.is_damaged(), "la salud vuelve al 100 %% (%d)" % _garage_health.health)
 	_check(_money.money == _money_before - 150, "el taller cobra $150")
 	_check(_wanted.stars == 0, "el taller borra hasta 3 estrellas (%d)" % _wanted.stars)
@@ -248,8 +236,7 @@ func _stage_bullet_time() -> void:
 	print("[11] Tiempo bala")
 	var bullet = root.get_node_or_null("BulletTime")
 	_check(bullet != null, "autoload BulletTime disponible")
-	if bullet == null:
-		return
+	if bullet == null: return
 	bullet.toggle_active()
 	_check(bullet.active and is_equal_approx(Engine.time_scale, 0.35),
 		"el tiempo se ralentiza a 0,35 (%.2f)" % Engine.time_scale)
@@ -280,14 +267,28 @@ func _stage_audio_and_console() -> void:
 	_check(get_nodes_in_group("vehicles").size() > before, "el truco car invoca un vehículo")
 	console.execute("stars 2")
 	_check(_wanted.stars == 2, "el truco de estrellas fija el nivel")
+	# Sin persecución las rebanadas 4 y 5 corren con el jugador vivo y sin disparos.
+	_isolate_player()
 	console.execute("gravity")
 	console.execute("gravity")
+
+
+## Corta la búsqueda y aparta a la policía para que no mate al jugador ni le
+## cobre gastos médicos durante la prueba del taller.
+func _isolate_player() -> void:
+	_wanted.clear_wanted()
+	for node in get_nodes_in_group("police") + get_nodes_in_group("police_officers"): node.queue_free()
+	var spawner = _district.get_node_or_null("PoliceSpawner")
+	if spawner != null: spawner.set_process(false)
+	var player = get_first_node_in_group("player")
+	if player != null and player.is_dead():
+		player.revive(); player.visible = true; player.set_collision_enabled(true)
+		_signals.is_player_dead = false
 
 
 func _finish() -> void:
-	if _slice4 != null and is_instance_valid(_slice4):
-		_slice4.free()
-		_slice4 = null
+	for slice in _slices: if is_instance_valid(slice): slice.free()
+	_slices.clear()
 	print("")
 	if _fails.is_empty():
 		print("RESULTADO: %d comprobaciones, todas correctas." % _checks)

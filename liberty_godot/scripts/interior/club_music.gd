@@ -20,6 +20,10 @@ var _noise_state := 0.0
 
 
 func _ready() -> void:
+	# En headless no se crea playback: nadie lo escucha y se fugaba al salir.
+	if DisplayServer.get_name() == "headless":
+		set_process(false)
+		return
 	_samples_per_beat = SAMPLE_RATE * 60.0 / BPM
 	var generator := AudioStreamGenerator.new()
 	generator.mix_rate = SAMPLE_RATE
@@ -38,6 +42,14 @@ func set_active(value: bool) -> void:
 	if _audio_player != null:
 		_audio_player.stream_paused = not value
 
+
+## Suelta el playback sintetizado al salir del árbol: si el nodo muere con
+## la radio sonando, el AudioServer conserva la referencia hasta cerrar.
+func _exit_tree() -> void:
+	if _audio_player != null:
+		_audio_player.stop()
+		_audio_player.stream = null
+	_playback = null
 
 func _process(_delta: float) -> void:
 	if not active or _playback == null:

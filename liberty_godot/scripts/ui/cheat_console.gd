@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const SEDAN_SCENE := preload("res://scenes/vehicle/sedan.tscn")
 const PATROL_SCENE := preload("res://scenes/police/police_patrol.tscn")
+const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
 
 const LOW_GRAVITY := 2.5
 const NORMAL_GRAVITY := 9.8
@@ -16,6 +17,7 @@ var _restore_capture := true
 var _panel: PanelContainer = null
 var _input: LineEdit = null
 var _log: RichTextLabel = null
+var _k9_check: CheckButton = null
 
 
 func _ready() -> void:
@@ -70,14 +72,26 @@ func execute(raw: String) -> String:
 			return _spawn(SEDAN_SCENE, "Sedán invocado a tu lado.")
 		"patrol", "patrulla", "poli":
 			return _spawn(PATROL_SCENE, "Patrulla invocada.")
+		"tow", "grua", "grúa":
+			return _spawn_tow()
 		"ammo", "municion", "munición":
 			return _refill_ammo()
 		"stars", "estrellas":
 			return _change_stars(parts)
 		"gravity", "gravedad":
 			return _toggle_gravity()
+		"pulse", "pulso", "gravitygun":
+			return _unlock_pulse()
+		"k9", "canes", "perros":
+			return _toggle_k9()
+		"weather", "clima", "tormenta":
+			return _toggle_weather()
+		"mayhem", "frenesi", "frenesí":
+			return _toggle_mayhem()
+		"records", "record", "récords":
+			return RecordsManager.summary()
 		"help", "ayuda":
-			return "Comandos: car · patrol · ammo · stars +1 | -1 | 0-4 · gravity"
+			return "Comandos: car · patrol · tow · ammo · pulse · k9 · weather · mayhem · records · stars +1 | -1 | 0-6 · gravity"
 		"clear", "limpiar":
 			_log.clear()
 			return ""
@@ -111,6 +125,34 @@ func _refill_ammo() -> String:
 	return "Munición al máximo."
 
 
+func _system(module_name: String) -> Node:
+	return get_parent().get_node_or_null("Slice7World/" + module_name)
+
+
+func _toggle_weather() -> String:
+	var weather = _system("WeatherSystem")
+	if weather == null:
+		return "El clima dinámico no está activo."
+	if weather.is_storming():
+		weather.set_storm(false)
+		return "La tormenta amaina."
+	weather.force_storm()
+	return "¡Tormenta! Lluvia, asfalto brillante y menos agarre."
+
+
+func _toggle_mayhem() -> String:
+	var mayhem = _system("MayhemMode")
+	if mayhem == null:
+		return "El modo frenesí no está activo."
+	if mayhem.is_active():
+		mayhem.end_mayhem()
+		return "Frenesí terminado."
+	var player = get_tree().get_first_node_in_group("player")
+	if player == null:
+		return "No hay jugador en la escena."
+	return mayhem.collect(player)
+
+
 func _change_stars(parts: PackedStringArray) -> String:
 	if parts.size() < 2:
 		return "Estrellas actuales: %d" % WantedManager.stars
@@ -125,6 +167,21 @@ func _change_stars(parts: PackedStringArray) -> String:
 	return "Estrellas: %d" % WantedManager.stars
 
 
+func _spawn_tow() -> String:
+	var player = get_tree().get_first_node_in_group("player")
+	if player == null:
+		return "No hay jugador en la escena."
+	var root := get_tree().current_scene
+	if root == null:
+		root = get_parent()
+	var truck := TrafficFactory.create("tow")
+	var forward: Vector3 = -player.global_transform.basis.z
+	root.add_child(truck)
+	truck.global_position = player.global_position + forward * SPAWN_DISTANCE + Vector3.UP * 1.4
+	truck.global_rotation = Vector3(0.0, player.global_rotation.y, 0.0)
+	return "Grúa invocada. G engancha el auto o barril que lleves detrás."
+
+
 func _toggle_gravity() -> String:
 	_low_gravity = not _low_gravity
 	var value := LOW_GRAVITY if _low_gravity else NORMAL_GRAVITY
@@ -134,6 +191,33 @@ func _toggle_gravity() -> String:
 	if player != null:
 		player.set("_gravity", value)
 	return "Gravedad baja activada." if _low_gravity else "Gravedad normal restaurada."
+
+
+func _unlock_pulse() -> String:
+	var player = get_tree().get_first_node_in_group("player")
+	if player == null:
+		return "No hay jugador en la escena."
+	var weapons = player.get_node_or_null("WeaponSystem")
+	if weapons == null or not weapons.has_method("unlock_gravity"):
+		return "El jugador no tiene sistema de armas."
+	weapons.unlock_gravity()
+	return "Cañón de Pulso Gravitacional desbloqueado (tecla 8)."
+
+
+## Interruptor de las unidades caninas: con K-9 activo, la escalada policial
+## despliega perros desde 3 estrellas.
+func _toggle_k9() -> String:
+	GlobalSignals.k9_enabled = not GlobalSignals.k9_enabled
+	if _k9_check != null:
+		_k9_check.button_pressed = GlobalSignals.k9_enabled
+	if GlobalSignals.k9_enabled:
+		return "Unidades K-9 activas: los perros saldrán desde 3 estrellas."
+	return "Unidades K-9 desactivadas."
+
+
+func _on_k9_toggled(pressed: bool) -> void:
+	GlobalSignals.k9_enabled = pressed
+	_log_line("Unidades K-9 activas." if pressed else "Unidades K-9 desactivadas.")
 
 
 func _log_line(text: String) -> void:
@@ -166,6 +250,13 @@ func _build_ui() -> void:
 
 	_input = LineEdit.new()
 	_input.name = "Input"
-	_input.placeholder_text = "car · patrol · ammo · stars +1 · gravity · help"
+	_input.placeholder_text = "car · patrol · ammo · stars +1 · k9 · gravity · help"
 	_input.text_submitted.connect(_on_submit)
 	box.add_child(_input)
+
+	_k9_check = CheckButton.new()
+	_k9_check.name = "K9Toggle"
+	_k9_check.text = "Unidades K-9 activas"
+	_k9_check.button_pressed = GlobalSignals.k9_enabled
+	_k9_check.toggled.connect(_on_k9_toggled)
+	box.add_child(_k9_check)

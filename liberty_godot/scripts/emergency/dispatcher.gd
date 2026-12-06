@@ -1,0 +1,171 @@
+extends Node3D
+## Central de emergencias: escucha las señales globales y despacha ambulancias y
+## camiones de bomberos cerca del incidente. Mantiene enfriamientos por servicio
+## para no saturar la calle y limpia las unidades que ya han terminado.
+
+const AmbulanceScript := preload("res://scripts/emergency/ambulance.gd")
+const FireTruckScript := preload("res://scripts/emergency/fire_truck.gd")
+
+const AMBULANCE_COOLDOWN := 8.0
+const FIRE_COOLDOWN := 10.0
+const MAX_AMBULANCES := 2
+const MAX_FIRE_TRUCKS := 2
+const SPAWN_MIN_DIST := 30.0
+const SPAWN_MAX_DIST := 45.0
+
+var _ambulances: Array = []
+var _fire_trucks: Array = []
+var _ambulance_timer := 0.0
+var _fire_timer := 0.0
+
+
+func _ready() -> void:
+	GlobalSignals.pedestrian_down.connect(_on_ped_down)
+	GlobalSignals.vehicle_fire_started.connect(_on_vehicle_fire)
+	GlobalSignals.vehicle_destroyed.connect(_on_vehicle_destroyed)
+
+
+func _process(delta: float) -> void:
+	_ambulance_timer = maxf(_ambulance_timer - delta, 0.0)
+	_fire_timer = maxf(_fire_timer - delta, 0.0)
+	_cleanup()
+
+
+## Crea una ambulancia rumbo al peatón si queda hueco en la flota.
+func dispatch_ambulance(ped) -> Node:
+	_cleanup()
+	if _ambulances.size() >= MAX_AMBULANCES:
+		return null
+	if ped == null or not is_instance_valid(ped) or not (ped is Node3D):
+		return null
+	var ambulance: Node = AmbulanceScript.new()
+	ambulance.name = "Ambulance"
+	ambulance.set_target(ped)
+	add_child(ambulance)
+	ambulance.global_position = _spawn_position_near(
+		(ped as Node3D).global_position)
+	_ambulances.append(ambulance)
+	return ambulance
+
+
+## Crea un camión de bomberos rumbo a un vehículo o a una posición en llamas.
+func dispatch_fire_truck(target) -> Node:
+	_cleanup()
+	if _fire_trucks.size() >= MAX_FIRE_TRUCKS:
+		return null
+	var base := Vector3.ZERO
+	if target is Vector3:
+		base = target
+	elif target != null and is_instance_valid(target) and target is Node3D:
+		base = (target as Node3D).global_position
+	else:
+		return null
+	var truck: Node = FireTruckScript.new()
+	truck.name = "FireTruck"
+	truck.set_target(target)
+	add_child(truck)
+	truck.global_position = _spawn_position_near(base)
+	_fire_trucks.append(truck)
+	return truck
+
+
+func ambulance_count() -> int:
+	_cleanup()
+	return _ambulances.size()
+
+
+func fire_truck_count() -> int:
+	_cleanup()
+	return _fire_trucks.size()
+
+
+func is_ambulance_cooldown() -> bool:
+	return _ambulance_timer > 0.0
+
+
+func is_fire_cooldown() -> bool:
+	return _fire_timer > 0.0
+
+
+## Libera todas las unidades despachadas y vacía las listas (pruebas).
+func clear_all() -> void:
+	for unit in _ambulances:
+		if is_instance_valid(unit):
+			unit.queue_free()
+	for unit in _fire_trucks:
+		if is_instance_valid(unit):
+			unit.queue_free()
+	_ambulances.clear()
+	_fire_trucks.clear()
+
+
+func _on_ped_down(ped, _position: Vector3) -> void:
+	if _ambulance_timer > 0.0:
+		return
+	if ped == null or not is_instance_valid(ped):
+		return
+	if ped.has_method("get_state") and ped.get_state() == "dead":
+		return
+	if dispatch_ambulance(ped) != null:
+		_ambulance_timer = AMBULANCE_COOLDOWN
+
+
+func _on_vehicle_fire(vehicle) -> void:
+	if _fire_timer > 0.0:
+		return
+	if vehicle == null or not is_instance_valid(vehicle):
+		return
+	if dispatch_fire_truck(vehicle) != null:
+		_fire_timer = FIRE_COOLDOWN
+
+
+func _on_vehicle_destroyed(vehicle) -> void:
+	if _fire_timer > 0.0:
+		return
+	if vehicle == null or not is_instance_valid(vehicle):
+		return
+	if not (vehicle is Node3D):
+		return
+	# Si ya ardía, el camión de ese incendio va de camino: no duplicamos.
+	var health = vehicle.get_node_or_null("VehicleHealth")
+	if health != null and health.has_method("is_burning") and health.is_burning():
+		return
+	var position3: Vector3 = (vehicle as Node3D).global_position
+	if dispatch_fire_truck(position3) != null:
+		_fire_timer = FIRE_COOLDOWN
+
+
+## Busca un punto de calzada a 30-45 m del incidente; si falla, usa un desvío.
+func _spawn_position_near(base: Vector3) -> Vector3:
+	if not is_inside_tree():
+		return base + Vector3(30.0, 1.0, 0.0)
+	var space := get_world_3d().direct_space_state
+	for _attempt in 6:
+		var angle := randf_range(-PI, PI)
+		var distance := randf_range(SPAWN_MIN_DIST, SPAWN_MAX_DIST)
+		var candidate: Vector3 = base \
+			+ Vector3(cos(angle), 0.0, sin(angle)) * distance
+		var query := PhysicsRayQueryParameters3D.create(
+			candidate + Vector3.UP * 25.0, candidate + Vector3.DOWN * 25.0)
+		query.collision_mask = 1
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		var ground: Vector3 = hit["position"]
+		# Descartar tejados y estructuras altas: buscamos suelo de calzada.
+		if absf(ground.y - base.y) < 3.0:
+			return ground
+	return base + Vector3(30.0, 1.0, 0.0)
+
+
+func _cleanup() -> void:
+	var alive: Array = []
+	for unit in _ambulances:
+		if is_instance_valid(unit):
+			alive.append(unit)
+	_ambulances = alive
+	alive = []
+	for unit in _fire_trucks:
+		if is_instance_valid(unit):
+			alive.append(unit)
+	_fire_trucks = alive

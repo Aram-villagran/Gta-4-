@@ -2,8 +2,14 @@ extends Node3D
 ## Pobla el distrito con tráfico civil y peatones al arrancar.
 ## Mantiene un número fijo de cada entidad y las recicla cuando salen de rango.
 
-const TRAFFIC_SCENE := preload("res://scenes/traffic/traffic_sedan.tscn")
+const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
+const StreetDestruction := preload("res://scripts/world/street_destruction.gd")
 const PEDESTRIAN_SCENE := preload("res://scenes/pedestrian/pedestrian.tscn")
+
+## Mezcla de clases: mayoría de sedanes, con SUV, deportivos y camiones.
+const TRAFFIC_MIX: Array[String] = [
+	"sedan", "sedan", "suv", "sports", "truck",
+	"sedan", "suv", "sports", "truck", "sedan"]
 
 const TRAFFIC_COUNT := 10
 const PEDESTRIAN_COUNT := 24
@@ -19,11 +25,12 @@ func _ready() -> void:
 	_rng.seed = 987654321
 	_spawn_traffic()
 	_spawn_pedestrians()
+	StreetDestruction.populate(self)
 
 
 func _spawn_traffic() -> void:
 	for i in TRAFFIC_COUNT:
-		var vehicle := TRAFFIC_SCENE.instantiate()
+		var vehicle := TrafficFactory.create(TRAFFIC_MIX[i % TRAFFIC_MIX.size()])
 		var pos := _random_street_position()
 		vehicle.position = pos + Vector3(0.0, 1.0, 0.0)
 		vehicle.rotation = Vector3(0.0, _random_cardinal_yaw(), 0.0)
@@ -36,6 +43,15 @@ func _spawn_pedestrians() -> void:
 		var pos := _random_sidewalk_position()
 		ped.position = pos + Vector3(0.0, 1.0, 0.0)
 		add_child(ped)
+		_attach_roles(ped)
+
+
+## Cada peatón civil recibe un arquetipo: civil, curioso con teléfono o pandillero.
+func _attach_roles(ped: Node) -> void:
+	var roles := Node.new()
+	roles.name = "Roles"
+	roles.set_script(load("res://scripts/pedestrian/pedestrian_roles.gd"))
+	ped.add_child(roles)
 
 
 func _random_street_position() -> Vector3:

@@ -9,13 +9,29 @@ signal player_money_pickup(position: Vector3, amount: int)
 signal wanted_level_changed(level: int)
 signal vehicle_damaged(vehicle, damage: float)
 signal vehicle_destroyed(vehicle)
+signal vehicle_fire_started(vehicle)
+signal vehicle_extinguished(vehicle)
 signal enter_interior(interior_name: String)
 signal exit_interior()
+signal pedestrian_down(pedestrian, position: Vector3)
+signal pedestrian_revived(pedestrian)
+signal theft_attempt(vehicle)
+signal melee_toggled(active: bool)
+signal witness_call_started(pedestrian, position: Vector3)
+signal witness_call_completed(pedestrian)
 
 var shots_fired_recently: bool = false
 ## Verdadero mientras hay una interfaz abierta (consola de trucos): los
 ## controladores dejan de leer el teclado para no mover al jugador al escribir.
 var ui_blocking: bool = false
+## Verdadero entre la muerte del jugador y su reaparición en el hospital:
+## bloquea disparo, movimiento, armas y entrada a vehículos.
+var is_player_dead: bool = false
+## Unidades K-9 activadas desde la consola F1: los perros salen desde 3 estrellas.
+var k9_enabled: bool = false
+## Verdadero mientras el jugador pelea con los puños: bloquea el salto de espacio
+## para que esa tecla haga el esquive lateral.
+var melee_mode: bool = false
 var _shots_timer: float = 0.0
 
 
@@ -54,6 +70,38 @@ func emit_vehicle_damaged(vehicle, damage: float) -> void:
 
 func emit_vehicle_destroyed(vehicle) -> void:
 	emit_signal("vehicle_destroyed", vehicle)
+
+
+func emit_vehicle_fire_started(vehicle) -> void:
+	emit_signal("vehicle_fire_started", vehicle)
+
+
+func emit_vehicle_extinguished(vehicle) -> void:
+	emit_signal("vehicle_extinguished", vehicle)
+
+
+func emit_pedestrian_down(pedestrian, position: Vector3) -> void:
+	emit_signal("pedestrian_down", pedestrian, position)
+
+
+func emit_pedestrian_revived(pedestrian) -> void:
+	emit_signal("pedestrian_revived", pedestrian)
+
+
+func emit_theft_attempt(vehicle) -> void:
+	emit_signal("theft_attempt", vehicle)
+
+
+func emit_melee_toggled(active: bool) -> void:
+	emit_signal("melee_toggled", active)
+
+
+func emit_witness_call_started(pedestrian, position: Vector3) -> void:
+	emit_signal("witness_call_started", pedestrian, position)
+
+
+func emit_witness_call_completed(pedestrian) -> void:
+	emit_signal("witness_call_completed", pedestrian)
 
 
 func emit_enter_interior(name: String) -> void:

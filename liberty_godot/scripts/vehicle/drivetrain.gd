@@ -24,6 +24,9 @@ const MIN_DOWNSHIFT_SPEED := 0.5
 var gear := 1
 var rpm := IDLE_RPM
 var wheel_torque := 0.0
+var upshifts := 0
+var downshifts := 0
+var shifts: Array[Dictionary] = []
 var _shift_timer := 0.0
 
 
@@ -34,11 +37,15 @@ func update(throttle: float, speed: float, delta: float) -> void:
 
 	if _shift_timer <= 0.0:
 		if rpm > UPSHIFT_RPM and gear < GEAR_RATIOS.size() and clamped > MIN_UPSHIFT_THROTTLE:
+			_record_shift(gear, gear + 1, rpm, _rpm_for(gear + 1, speed))
 			gear += 1
+			upshifts += 1
 			_shift_timer = SHIFT_TIME
 			rpm = _rpm_for(gear, speed)
 		elif rpm < DOWNSHIFT_RPM and gear > 1 and abs_speed > MIN_DOWNSHIFT_SPEED:
+			_record_shift(gear, gear - 1, rpm, _rpm_for(gear - 1, speed))
 			gear -= 1
+			downshifts += 1
 			_shift_timer = SHIFT_TIME
 			rpm = _rpm_for(gear, speed)
 
@@ -87,8 +94,27 @@ func is_shifting() -> bool:
 	return _shift_timer > 0.0
 
 
+## Multiplicador de par real de una marcha (relación × grupo final × eficacia).
+func torque_multiplier(target_gear: int = gear) -> float:
+	var index := clampi(target_gear, 1, GEAR_RATIOS.size()) - 1
+	return float(GEAR_RATIOS[index]) * FINAL_DRIVE * DRIVE_EFFICIENCY
+
+
+func _record_shift(from_gear: int, to_gear: int, before_rpm: float,
+		after_rpm: float) -> void:
+	shifts.append({
+		"from": from_gear, "to": to_gear,
+		"rpm_before": before_rpm, "rpm_after": after_rpm,
+		"torque_before": torque_multiplier(from_gear),
+		"torque_after": torque_multiplier(to_gear),
+	})
+
+
 func reset() -> void:
 	gear = 1
 	rpm = IDLE_RPM
 	wheel_torque = 0.0
 	_shift_timer = 0.0
+	shifts.clear()
+	upshifts = 0
+	downshifts = 0

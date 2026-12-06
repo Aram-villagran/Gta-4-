@@ -1,0 +1,298 @@
+extends Node3D
+## Coordina la escalada policial de 3 a 6 estrellas: puestos de control, perros
+## K-9, un helicóptero y un blindado. Se cuelga de la raíz del distrito y no
+## lleva transform propio: las unidades se colocan en coordenadas globales.
+
+const RoadblockScript := preload("res://scripts/police/roadblock.gd")
+const DogScript := preload("res://scripts/police/police_dog.gd")
+# Estos dos módulos los crea otro agente en paralelo: se cargan en ejecución.
+const HELICOPTER_PATH := "res://scripts/police/police_helicopter.gd"
+const ARMORED_PATH := "res://scripts/police/armored_truck.gd"
+
+const ROADBLOCK_STARS := 3
+const MAX_ROADBLOCKS := 2
+const ROADBLOCK_INTERVAL := 10.0
+const ROADBLOCK_DISTANCE := 70.0
+const MAX_DOGS := 2
+const DOG_INTERVAL := 6.0
+const DOG_MIN_DISTANCE := 8.0
+const DOG_MAX_DISTANCE := 14.0
+const HELICOPTER_STARS := 5
+const HELICOPTER_HEIGHT := 26.0
+const ARMORED_STARS := 6
+const ARMORED_DISTANCE := 45.0
+const GROUND_RAY_MASK := 1
+const FAILED_SPAWN_RETRY := 1.0
+
+var _roadblocks: Array = []
+var _dogs: Array = []
+var _helicopter = null
+var _armored = null
+var _roadblock_timer := 0.0
+var _dog_timer := 0.0
+var _player = null
+var _script_cache := {}
+
+
+func _process(delta: float) -> void:
+	update_escalation(delta)
+
+
+func update_escalation(delta: float = 0.0) -> void:
+	if GlobalSignals.is_player_dead:
+		return
+	var stars := WantedManager.stars
+	_roadblock_timer = maxf(_roadblock_timer - delta, 0.0)
+	_dog_timer = maxf(_dog_timer - delta, 0.0)
+	_prune(_roadblocks)
+	_prune(_dogs)
+
+	_update_roadblocks(stars)
+	_update_dogs(stars)
+	_update_helicopter(stars)
+	_update_armored(stars)
+
+
+func _update_roadblocks(stars: int) -> void:
+	if stars < ROADBLOCK_STARS:
+		_free_array(_roadblocks)
+		_roadblock_timer = 0.0
+		return
+	if _roadblocks.size() >= MAX_ROADBLOCKS or _roadblock_timer > 0.0:
+		return
+	if spawn_roadblock_ahead() != null:
+		_roadblock_timer = ROADBLOCK_INTERVAL
+	else:
+		_roadblock_timer = FAILED_SPAWN_RETRY
+
+
+func _update_dogs(stars: int) -> void:
+	if stars < ROADBLOCK_STARS or not GlobalSignals.k9_enabled:
+		_free_array(_dogs)
+		_dog_timer = 0.0
+		return
+	if _dogs.size() >= MAX_DOGS or _dog_timer > 0.0:
+		return
+	if spawn_dog() != null:
+		_dog_timer = DOG_INTERVAL
+	else:
+		_dog_timer = FAILED_SPAWN_RETRY
+
+
+func _update_helicopter(stars: int) -> void:
+	if stars >= HELICOPTER_STARS:
+		if not is_instance_valid(_helicopter):
+			_helicopter = spawn_helicopter()
+	else:
+		_free_node(_helicopter)
+		_helicopter = null
+
+
+func _update_armored(stars: int) -> void:
+	if stars >= ARMORED_STARS:
+		if not is_instance_valid(_armored):
+			_armored = spawn_armored()
+	else:
+		_free_node(_armored)
+		_armored = null
+
+
+func spawn_roadblock_ahead() -> Node:
+	var player = _get_player()
+	if player == null:
+		return null
+	var forward := _player_forward(player)
+	var center: Vector3 = player.global_position + forward * ROADBLOCK_DISTANCE
+	var ground = _find_ground_across(center, _side_of(forward))
+	if ground == null:
+		return null
+	var roadblock = RoadblockScript.new()
+	roadblock.name = "Roadblock"
+	add_child(roadblock)
+	roadblock.global_position = ground
+	_face_toward(roadblock, player.global_position)
+	_roadblocks.append(roadblock)
+	return roadblock
+
+
+func spawn_helicopter() -> Node:
+	var player = _get_player()
+	if player == null:
+		return null
+	var helicopter_script = _script_for(HELICOPTER_PATH)
+	if helicopter_script == null:
+		return null
+	var helicopter = helicopter_script.new()
+	if helicopter == null:
+		return null
+	helicopter.name = "PoliceHelicopter"
+	add_child(helicopter)
+	helicopter.global_position = player.global_position \
+		+ Vector3.UP * HELICOPTER_HEIGHT
+	_helicopter = helicopter
+	return helicopter
+
+
+func spawn_armored() -> Node:
+	var player = _get_player()
+	if player == null:
+		return null
+	var armored_script = _script_for(ARMORED_PATH)
+	if armored_script == null:
+		return null
+	var forward := _player_forward(player)
+	var center: Vector3 = player.global_position + forward * ARMORED_DISTANCE
+	var ground = _find_ground_across(center, _side_of(forward))
+	if ground == null:
+		return null
+	var truck = armored_script.new()
+	if truck == null:
+		return null
+	truck.name = "ArmoredTruck"
+	add_child(truck)
+	# Ligero despegue del suelo para que la suspensión asiente el blindado.
+	truck.global_position = ground + Vector3.UP * 1.0
+	_face_toward(truck, player.global_position)
+	_armored = truck
+	return truck
+
+
+func spawn_dog() -> Node:
+	var player = _get_player()
+	if player == null:
+		return null
+	var ground = _find_dog_ground(player.global_position)
+	if ground == null:
+		return null
+	var dog = DogScript.new()
+	dog.name = "PoliceDog"
+	add_child(dog)
+	dog.global_position = ground + Vector3.UP * 0.05
+	_dogs.append(dog)
+	return dog
+
+
+func roadblock_count() -> int:
+	_prune(_roadblocks)
+	return _roadblocks.size()
+
+
+func dog_count() -> int:
+	_prune(_dogs)
+	return _dogs.size()
+
+
+func has_helicopter() -> bool:
+	return is_instance_valid(_helicopter)
+
+
+func helicopter() -> Node:
+	return _helicopter if is_instance_valid(_helicopter) else null
+
+
+func armored() -> Node:
+	return _armored if is_instance_valid(_armored) else null
+
+
+func clear_all() -> void:
+	# Barrido de hijos por si alguna unidad quedó fuera de las listas.
+	for child in get_children():
+		if child.is_in_group("roadblocks") or child.is_in_group("police_dogs"):
+			_free_node(child)
+		elif String(child.name).begins_with("PoliceHelicopter"):
+			_free_node(child)
+		elif String(child.name).begins_with("ArmoredTruck"):
+			_free_node(child)
+	_roadblocks.clear()
+	_dogs.clear()
+	_helicopter = null
+	_armored = null
+	_roadblock_timer = 0.0
+	_dog_timer = 0.0
+
+
+func _get_player():
+	if is_instance_valid(_player):
+		return _player
+	_player = get_tree().get_first_node_in_group("player")
+	return _player
+
+
+func _player_forward(player) -> Vector3:
+	if player is Node3D:
+		var forward: Vector3 = -player.global_transform.basis.z
+		forward.y = 0.0
+		if forward.length_squared() > 0.0001:
+			return forward.normalized()
+	return Vector3(0.0, 0.0, -1.0)
+
+
+func _side_of(forward: Vector3) -> Vector3:
+	return Vector3(-forward.z, 0.0, forward.x)
+
+
+func _face_toward(node: Node3D, point: Vector3) -> void:
+	var direction := point - node.global_position
+	direction.y = 0.0
+	if direction.length_squared() < 0.0001:
+		return
+	# La -Z del nodo mira hacia el punto (convención de Godot).
+	node.rotation.y = atan2(-direction.x, -direction.z)
+
+
+func _find_ground_across(center: Vector3, side: Vector3):
+	for step in [-2, -1, 0, 1, 2]:
+		var candidate := center + side * (float(step) * 2.0)
+		var ground = _raycast_ground(candidate)
+		if ground != null:
+			return ground
+	return null
+
+
+func _find_dog_ground(player_position: Vector3):
+	for i in 5:
+		var angle := randf_range(-PI, PI)
+		var distance := randf_range(DOG_MIN_DISTANCE, DOG_MAX_DISTANCE)
+		var candidate := player_position \
+			+ Vector3(cos(angle), 0.0, sin(angle)) * distance
+		var ground = _raycast_ground(candidate)
+		if ground != null:
+			return ground
+	return null
+
+
+func _raycast_ground(candidate: Vector3):
+	var space := get_world_3d().direct_space_state
+	var from := Vector3(candidate.x, 30.0, candidate.z)
+	var to := Vector3(candidate.x, -5.0, candidate.z)
+	var query := PhysicsRayQueryParameters3D.create(from, to, GROUND_RAY_MASK)
+	var hit := space.intersect_ray(query)
+	if hit.is_empty() or hit.position.y < -1.0 or hit.position.y > 3.0:
+		return null
+	return hit.position
+
+
+func _script_for(path: String):
+	if _script_cache.has(path):
+		return _script_cache[path]
+	var script = load(path)
+	# Se cachea también el fallo para no repetir el error cada fotograma.
+	_script_cache[path] = script
+	return script
+
+
+func _prune(nodes: Array) -> void:
+	for i in range(nodes.size() - 1, -1, -1):
+		if not is_instance_valid(nodes[i]):
+			nodes.remove_at(i)
+
+
+func _free_array(nodes: Array) -> void:
+	for node in nodes:
+		_free_node(node)
+	nodes.clear()
+
+
+func _free_node(node) -> void:
+	if is_instance_valid(node):
+		node.queue_free()

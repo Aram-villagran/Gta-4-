@@ -19,6 +19,16 @@ var _neighbor = null
 var _explosion_seen := false
 var _explosives_before := 0
 var _car = null
+var _alive := 0
+
+
+## Dos fotogramas seguidos con vida y sin interfaz: da margen a que el HUD
+## actualice la visibilidad de la mira tras un respawn.
+func _alive_streak() -> bool:
+	var signals = _tree.root.get_node_or_null("GlobalSignals")
+	var ok: bool = signals == null or (not signals.is_player_dead and not signals.ui_blocking)
+	_alive = _alive + 1 if ok else 0
+	return _alive >= 2
 
 
 func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
@@ -40,8 +50,11 @@ func advance(delta: float) -> void:
 			_stage_cycle()
 			_next()
 		1:
-			_stage_crosshair()
-			_next()
+			# La mira solo se comprueba con el jugador vivo y sin interfaz abierta:
+			# una muerte puntual del entorno la ocultaría de forma legítima.
+			if _alive_streak() or _time >= 5.0:
+				_stage_crosshair()
+				_next()
 		2:
 			_stage_explosives()
 			_next()

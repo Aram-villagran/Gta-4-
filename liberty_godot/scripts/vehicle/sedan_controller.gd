@@ -8,6 +8,9 @@ const Drivetrain := preload("res://scripts/vehicle/drivetrain.gd")
 const VehicleFX := preload("res://scripts/visual/vehicle_fx.gd")
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
 const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
+const DriveControls := preload("res://scripts/vehicle/drive_controls.gd")
+const VehicleExtras := preload("res://scripts/vehicle/vehicle_extras.gd")
+const VehicleRadio := preload("res://scripts/vehicle/vehicle_radio.gd")
 
 const WHEEL_RADIUS := 0.33
 const WHEELBASE := 2.60
@@ -45,6 +48,9 @@ var _nitro_active := false
 var _skid_timer := 0.0
 var _nitro_flames: GPUParticles3D = null
 var _nitro_light: OmniLight3D = null
+var _extras: Node = null
+var _radio: Node = null
+var _radio_active := false
 
 @onready var _front_left: VehicleWheel3D = $WheelFrontLeft
 @onready var _front_right: VehicleWheel3D = $WheelFrontRight
@@ -60,6 +66,10 @@ var _nitro_light: OmniLight3D = null
 
 func _ready() -> void:
 	VehicleFX.attach(self)
+	_extras = VehicleExtras.attach(self)
+	_radio = VehicleRadio.new()
+	_radio.name = "VehicleRadio"
+	add_child(_radio)
 	_build_nitro_effect()
 
 
@@ -67,6 +77,9 @@ func _physics_process(delta: float) -> void:
 	var forward_speed := linear_velocity.dot(-global_transform.basis.z)
 	_read_inputs()
 	drivetrain.update(_throttle, forward_speed, delta)
+	if _radio != null and controlled != _radio_active:
+		_radio_active = controlled
+		_radio.set_driving(controlled)
 
 	if not controlled:
 		engine_force = 0.0
@@ -109,14 +122,10 @@ func _read_inputs() -> void:
 		_handbrake = false
 		_steer_input = 0.0
 		return
-	_throttle = 1.0 if Input.is_physical_key_pressed(KEY_W) else 0.0
-	_braking = Input.is_physical_key_pressed(KEY_S)
-	_handbrake = Input.is_physical_key_pressed(KEY_SPACE)
-	_steer_input = 0.0
-	if Input.is_physical_key_pressed(KEY_A):
-		_steer_input += 1.0
-	if Input.is_physical_key_pressed(KEY_D):
-		_steer_input -= 1.0
+	_throttle = DriveControls.throttle()
+	_braking = DriveControls.braking()
+	_handbrake = DriveControls.handbrake()
+	_steer_input = DriveControls.steer()
 
 
 func _drive(forward_speed: float, delta: float) -> void:
@@ -151,7 +160,9 @@ func _drive(forward_speed: float, delta: float) -> void:
 	_apply_brakes(brake_force)
 	var fade := clampf(1.0 - absf(forward_speed) / STEER_FADE_SPEED, STEER_FADE_MIN, 1.0)
 	_steer = move_toward(_steer, _steer_input * MAX_STEER * fade, STEER_RATE * delta)
-	_apply_ackermann(_steer)
+	# Una llanta reventada tira del volante hacia su lado.
+	var bias: float = _extras.steer_bias() if _extras != null else 0.0
+	_apply_ackermann(_steer + bias * 0.7)
 
 
 ## Reparte el freno por rueda con bias delantero (0,62) como el modelo original.
