@@ -17,10 +17,12 @@ extends CanvasLayer
 var _vehicle = null
 var _player = null
 var _weapon_system = null
+var _eliminated: Control = null
 
 
 func _ready() -> void:
 	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_build_eliminated()
 	set_vehicle(null)
 	set_prompt("")
 	_connect_signals()
@@ -67,6 +69,43 @@ func _update_bullet_time() -> void:
 	_bullet_label.modulate = Color(1, 1, 1, 1) if BulletTime.active else Color(1, 1, 1, 0.6)
 
 
+## Letrero rojo centrado que aparece entre la muerte y la reaparición.
+func _build_eliminated() -> void:
+	_eliminated = Control.new()
+	_eliminated.name = "Eliminated"
+	_eliminated.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_eliminated.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_eliminated)
+	var veil := ColorRect.new()
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.color = Color(0.22, 0.0, 0.0, 0.32)
+	_eliminated.add_child(veil)
+	var title := Label.new()
+	title.text = "ELIMINADO"
+	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title.offset_top = -40.0
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 84)
+	title.add_theme_color_override("font_color", Color(0.85, 0.06, 0.06))
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	title.add_theme_constant_override("outline_size", 14)
+	_eliminated.add_child(title)
+	var subtitle := Label.new()
+	subtitle.text = "Reapareciendo en el hospital..."
+	subtitle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	subtitle.offset_top = 90.0
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 24)
+	subtitle.add_theme_color_override("font_color", Color(0.95, 0.75, 0.75))
+	subtitle.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	subtitle.add_theme_constant_override("outline_size", 6)
+	_eliminated.add_child(subtitle)
+	_eliminated.visible = false
+
+
 func _update_money(total: int) -> void:
 	_money.text = "$%d" % total
 
@@ -89,14 +128,26 @@ func _on_ammo_changed(_index: int, ammo: int, _ammo_max: int) -> void:
 
 func _process(_delta: float) -> void:
 	_update_bullet_time()
-	_crosshair.visible = not GlobalSignals.ui_blocking
+	_crosshair.visible = not GlobalSignals.ui_blocking \
+		and not GlobalSignals.is_player_dead
+	if _eliminated != null:
+		_eliminated.visible = GlobalSignals.is_player_dead
 	if _player != null and is_instance_valid(_player):
 		_health.text = "Salud: %d · Chaleco: %d" % [roundi(_player.health), roundi(_player.armor)]
+		if _player.has_method("is_in_cover") and _player.is_in_cover():
+			_health.text += " · Cubierto"
 
 	if _vehicle == null or not is_instance_valid(_vehicle):
 		return
 	_speed.text = "%d km/h" % roundi(_vehicle.speed_kmh())
+	var radio = _vehicle.get_node_or_null("VehicleRadio")
+	if radio != null and radio.has_method("current_name"):
+		var station: String = radio.current_name()
+		if station != "" and station != "Radio apagada":
+			_speed.text += " · ♪ " + station
 	if _vehicle.reversing:
 		_gear.text = "R · %d rpm" % roundi(_vehicle.drivetrain.rpm)
 	else:
 		_gear.text = "Marcha %d · %d rpm" % [_vehicle.drivetrain.gear, roundi(_vehicle.drivetrain.rpm)]
+	if _vehicle.drivetrain.is_shifting():
+		_gear.text += " · Cambiando"

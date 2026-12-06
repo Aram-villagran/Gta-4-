@@ -10,6 +10,10 @@ const FIRE_THRESHOLD := 35.0
 const EXPLODE_DELAY := 3.0
 const EXPLOSION_RADIUS := 8.0
 const EXPLOSION_DAMAGE := 200.0
+## Chatarra: cuerpo inerte carbonizado que humea antes de reciclarse.
+const SCRAP_LIFETIME := 20.0
+const SCRAP_RECYCLE_DISTANCE := 60.0
+const SCRAP_COLOR := Color(0.1, 0.1, 0.1, 1.0)
 
 var health := MAX_HEALTH
 var _burning := false
@@ -18,6 +22,7 @@ var _smoke_particles: GPUParticles3D = null
 var _fire_particles: GPUParticles3D = null
 var _exploded := false
 var _vehicle_ref = null
+var _scrap_time := 0.0
 
 
 func _ready() -> void:
@@ -27,6 +32,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if _exploded:
+		_update_scrap(delta)
 		return
 
 	if _explosion_timer > 0.0:
@@ -148,7 +154,59 @@ func _explode() -> void:
 	# Efecto visual
 	_spawn_explosion_visual(pos)
 
-	# Destruir vehículo
+	# Avisar antes de convertirlo en chatarra: el GameManager expulsa al
+	# conductor y lo mata si estaba dentro.
+	GlobalSignals.emit_vehicle_destroyed(_vehicle_ref)
+	_make_scrap()
+
+
+func _make_scrap() -> void:
+	var vehicle = _vehicle_ref
+	if not is_instance_valid(vehicle):
+		return
+	vehicle.remove_from_group("traffic")
+	vehicle.remove_from_group("player_vehicle")
+	vehicle.add_to_group("wrecks")
+	if vehicle.get("controlled") != null:
+		vehicle.controlled = false
+	vehicle.engine_force = 0.0
+	vehicle.brake = 0.0
+	vehicle.set_physics_process(false)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = SCRAP_COLOR
+	dark.roughness = 0.95
+	for mesh in vehicle.find_children("*", "MeshInstance3D", true, false):
+		(mesh as MeshInstance3D).material_override = dark
+	for light in vehicle.find_children("*", "Light3D", true, false):
+		(light as Light3D).visible = false
+	var lights = vehicle.get_node_or_null("VehicleLights")
+	if lights != null:
+		lights.set_process(false)
+	var extras = vehicle.get_node_or_null("VehicleExtras")
+	if extras != null:
+		extras.set_physics_process(false)
+	if _fire_particles:
+		_fire_particles.emitting = false
+	if _smoke_particles:
+		_smoke_particles.emitting = true
+	_scrap_time = 0.0
+
+
+## La chatarra humea al menos 20 s y solo se recicla cuando el jugador ya no
+## la tiene a la vista.
+func _update_scrap(delta: float) -> void:
+	if not is_instance_valid(_vehicle_ref):
+		return
+	if _smoke_particles:
+		_smoke_particles.emitting = true
+	_scrap_time += delta
+	if _scrap_time < SCRAP_LIFETIME:
+		return
+	var player = get_tree().get_first_node_in_group("player")
+	if player != null and is_instance_valid(player) \
+			and player.global_position.distance_to(_vehicle_ref.global_position) \
+			< SCRAP_RECYCLE_DISTANCE:
+		return
 	_vehicle_ref.queue_free()
 
 

@@ -36,6 +36,8 @@ radial_segments = 20
 size = Vector3(1.8, 1.05, 4)
 
 [node name="Sedan" type="VehicleBody3D" groups=["vehicles"]]
+collision_layer = 3
+collision_mask = 3
 mass = 1400.0
 linear_damp_mode = 1
 linear_damp = 0.02

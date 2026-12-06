@@ -16,6 +16,9 @@ var shots_fired_recently: bool = false
 ## Verdadero mientras hay una interfaz abierta (consola de trucos): los
 ## controladores dejan de leer el teclado para no mover al jugador al escribir.
 var ui_blocking: bool = false
+## Verdadero entre la muerte del jugador y su reaparición en el hospital:
+## bloquea disparo, movimiento, armas y entrada a vehículos.
+var is_player_dead: bool = false
 var _shots_timer: float = 0.0
 
 

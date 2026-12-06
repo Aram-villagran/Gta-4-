@@ -47,7 +47,7 @@ liberty_godot/
 │   ├── combat/
 │   │   ├── weapon_system.gd          # Pistola, rifle, lanzacohetes
 │   │   ├── rocket_projectile.gd      # Proyectil explosivo
-│   │   ├── vehicle_health.gd         # Humo → fuego → explosión
+│   │   ├── vehicle_health.gd         # Humo → fuego → explosión → chatarra
 │   │   ├── damage_util.gd            # Enrutado de daño (VehicleHealth)
 │   │   └── money_pickup.gd           # Recogida de dinero
 │   ├── police/
@@ -58,7 +58,7 @@ liberty_godot/
 │   ├── interior/
 │   │   ├── nightclub.gd              # Barra, pista, VIP, NPCs
 │   │   └── club_music.gd             # Ritmo procedural (sin assets)
-│   ├── player/player_controller.gd   # WASD, ratón, salud, chaleco, respawn
+│   ├── player/player_controller.gd   # WASD, ratón, salud, chaleco, muerte
 │   ├── game/
 │   │   ├── game_manager.gd           # Control peatón/vehículo/club/taller
 │   │   ├── bullet_time.gd            # Autoload: tiempo bala con carga
@@ -106,13 +106,15 @@ O abre `liberty_godot/project.godot` en el editor de Godot y pulsa **F5**.
 "/c/Users/aramv/Downloads/Godot_v4.7.1-stable_win64_console.exe" --headless --path liberty_godot --quit-after 300
 ```
 
-### Prueba funcional (Rebanadas 2 y 3)
+### Prueba funcional (Rebanadas 2 a 5)
 ```bash
 "/c/Users/aramv/Downloads/Godot_v4.7.1-stable_win64_console.exe" --headless --path liberty_godot -s res://tools/slice2_smoke.gd
 ```
-Comprueba: tráfico y peatones instanciados, pánico por disparos, daño → fuego → explosión,
-ragdoll y dinero al morir, estrellas de búsqueda, patrullas, construcción del club, el taller
-Pay 'n' Spray (cobro, reparación y estrellas), el tiempo bala y la consola de trucos.
+Comprueba: tráfico y peatones instanciados, pánico por disparos, daño → fuego → explosión
+con chatarra persistente, ragdoll y dinero al morir, estrellas de búsqueda, patrullas,
+construcción del club, el taller Pay 'n' Spray (cobro, reparación y estrellas), el tiempo
+bala, la consola de trucos y la muerte del jugador con ragdoll, letrero ELIMINADO,
+bloqueo de armas y reaparición en el hospital.
 
 ### Banco de pruebas del vehículo (headless, 60 Hz fijo)
 ```bash
@@ -122,10 +124,11 @@ Pay 'n' Spray (cobro, reparación y estrellas), el tiempo bala y la consola de t
 Resultados de referencia (binario 4.7.1, fixed-fps 60):
 ```
 reposo: altura=0.765 ruedas_en_contacto=4
-aceleracion: 0-50=3.78s 0-100=10.03s maxima=123.8km/h marcha=4 rpm=4414
-frenada: desde_50kmh=2.28s distancia=4.91m desaceleracion=6.1m/s2
-giro: 2s a 35% gas y volante completo yaw=2.22rad velocidad=24.1km/h
-reversa: velocidad=28.9km/h tras_4s=25.31m yaw=0.00rad
+aceleracion: 0-50=3.53s 0-100=9.78s maxima=124.7km/h marcha=4 rpm=4447
+caja: cambios=3 down=0 secuencia=1>2 2>3 3>4 par_por_marcha=11.32, 7.23, 5.03, 3.77
+frenada: desde_50kmh=2.77s distancia=5.29m desaceleracion=5.0m/s2
+giro: 2s a 35% gas y volante completo yaw=1.34rad velocidad=39.6km/h
+reversa: velocidad=-27.6km/h tras_4s=22.43m yaw=0.00rad
 ```
 
 ## Sistemas de juego
@@ -138,13 +141,23 @@ reversa: velocidad=28.9km/h tras_4s=25.31m yaw=0.00rad
   reciclado a 160 m.
 - **Combate**: pistola (22 de daño), rifle (18, automático) y lanzacohetes (180 con
   radio de 6 m). Los vehículos tienen 100 de salud: humo a 70, fuego a 35 y explosión
-  a los 3 s con onda física de 8 m.
+  a los 3 s con onda física de 8 m. El coche calcinado no desaparece: queda de chatarra
+  negra, con humo, motor y faros apagados, al menos 20 s antes de reciclarse fuera de
+  cámara.
+- **Muerte y hospital**: a 0 de salud (a pie o al explotar el coche que conduce) el
+  jugador es expulsado, su malla se oculta y aparece un ragdoll de 80 kg impulsado por
+  la explosión; el juego pasa a cámara lenta 2,5 s con el letrero rojo **ELIMINADO**
+  mientras `is_player_dead` bloquea disparo, movimiento, armas y entrada a vehículos.
+  A los 3 s reaparece vivo en un punto seguro, con 100 % de salud, 0 estrellas y $100
+  de gastos médicos.
 - **Policía**: crímenes suman estrellas (máx. 4); una patrulla por estrella aparece a
   40-80 m, persigue, intenta PIT y despliega dos oficiales a pie que disparan.
 - **Club The Triangle**: fachada con neón en la manzana (25, 0), interior a 200 m bajo
-  tierra con pista, barra, 8 NPCs bailando, ritmo sintetizado en tiempo real
-  (bombo y charles procedurales, sin assets externos) y zona VIP (salud $50,
-  chaleco $75, bajar una estrella $200).
+  tierra con pista, 8 NPCs bailando, 3 bailarinas con pole y reflectores, barra de
+  bebidas ($50, cura 40) y ritmo sintetizado en tiempo real (bombo y charles
+  procedurales, sin assets externos). Tres cabinas VIP con cortinas y neón: el baile
+  privado cuesta $100, usa una cámara dedicada, restaura salud y chaleco al 100 % y
+  baja una estrella.
 - **Audio procedural**: todos los efectos se sintetizan al arrancar (WAV mono 22 050 Hz,
   sin ficheros): disparos por arma, explosiones, motor con pitch por RPM, chirrido de
   neumáticos según derrape, sirenas en 3D sobre la patrulla más cercana y monedas.
@@ -154,6 +167,17 @@ reversa: velocidad=28.9km/h tras_4s=25.31m yaw=0.00rad
 - **Taller Pay 'n' Spray**: garaje con cartel luminoso en la manzana (-32, 10). Aparcar
   un vehículo dañado durante 2 s cuesta $150, repara al 100 %, lo repinta de un color
   aleatorio y quita hasta 3 estrellas.
+- **Vehículos**: sedán, SUV, deportivo, camión ligero y grúa con masa,
+  suspensión y motor propios; caja automática 1ª→4ª visible en el HUD, radio con
+  la rueda del ratón, cuatro cámaras con `V`, control aéreo `W/S/A/D`, puertas y
+  cofre desprendibles, llantas que revientan con disparos o clavos, eyección por
+  parabrisas en impactos frontales a más de 90 km/h y drive-by con pistola,
+  rifle o escopeta.
+- **Arsenal y destrucción**: escopeta recortada (8 postas con impulso fuerte),
+  francotirador con zoom por rueda, granadas y Molotov con fuego persistente,
+  Cañón de Pulso Gravitacional desde `F1`, headshots letales, cobertura con `C`
+  o `Ctrl`, escudo humano con `G`, hidrantes en surtidor, semáforos que caen,
+  ventanales rompibles y clavos en la calzada.
 - **Tiempo bala, nitro y trucos**: `Q` ralentiza el mundo a 0,35 con filtro desaturado
   y barra de carga en el HUD; `Shift` al acelerar da nitro con llamas azules; `F1`
   abre una consola para invocar coches y patrullas, rellenar munición, mover estrellas
@@ -163,10 +187,10 @@ reversa: velocidad=28.9km/h tras_4s=25.31m yaw=0.00rad
 - **Física**: 60 ticks/s fijos (`physics_ticks_per_second=60` en project.godot).
 - **VehicleBody3D**: `linear_damp_mode = 1` (REPLACE) y `angular_damp_mode = 1` para evitar amortiguación combinada del proyecto.
 - **Freno**: Reparto por rueda con bias delantero 62/38, no se usa `brake` del cuerpo (solo afecta a ruedas tractoras).
-- **Reversa**: Fuerza dedicada (`REVERSE_FORCE = 3000 N`) con limitador a 8 m/s (≈29 km/h).
+- **Reversa**: Fuerza dedicada (`REVERSE_FORCE = 2000 N`) con limitador a 4 m/s (≈14 km/h).
 - **Dirección**: Ackermann con recorte por velocidad (`STEER_FADE_SPEED = 55 m/s`).
 - **Cámara**: SpringArm3D con colisión, interpola posición (18 s⁻¹) y yaw (lerp_angle), pitch fijo -0.12 rad.
-- **Jugador**: CharacterBody3D con aceleración exponencial (12 s⁻¹), gravedad de ProjectSettings, respawn a los 4 s.
+- **Jugador**: CharacterBody3D con aceleración exponencial (12 s⁻¹), gravedad de ProjectSettings, muerte con ragdoll de 80 kg y respawn a los 3 s en un punto seguro.
 - **Distrito**: 4×3 manzanas (36 m), calles 14 m, aceras 0.18 m, 3 rampas de salto, props físicos.
 - **Iluminación**: WorldEnvironment nocturno, ProceduralSkyMaterial, niebla volumétrica, DirectionalLight3D (luna) con sombras.
 - **Capas de colisión**: 1 mundo y vehículos (capa por defecto), 4 peatones, 8 dinero.

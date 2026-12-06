@@ -4,10 +4,11 @@ extends Node3D
 ## Se instancia como escena separada; el GameManager la muestra/oculta al entrar/salir.
 
 const ClubMusic := preload("res://scripts/interior/club_music.gd")
+const ClubStage := preload("res://scripts/interior/club_stage.gd")
+const ClubVip := preload("res://scripts/interior/club_vip.gd")
 
 const VIP_COST_HEALTH := 50
-const VIP_COST_ARMOR := 75
-const VIP_COST_CLEAR_STAR := 200
+const VIP_PRIVATE_COST := 100
 const INTERACT_RANGE := 3.0
 
 var _player_ref = null
@@ -17,6 +18,8 @@ var _exit_position := Vector3(0.0, 0.0, 12.0)
 var _prompt := ""
 var _near_station := ""
 var _music: Node = null
+var _stage: Node = null
+var _vip: Node = null
 
 @onready var _hud_prompt = null
 
@@ -24,6 +27,10 @@ var _music: Node = null
 func _ready() -> void:
 	_build_interior()
 	_build_dancers()
+	_stage = ClubStage.new()
+	add_child(_stage)
+	_vip = ClubVip.new()
+	add_child(_vip)
 	_music = ClubMusic.new()
 	_music.name = "ClubMusic"
 	add_child(_music)
@@ -36,6 +43,8 @@ func set_music_active(value: bool) -> void:
 
 func setup(player) -> void:
 	_player_ref = player
+	if _vip != null:
+		_vip.setup_player(player)
 	var scene := get_tree().current_scene
 	if scene != null:
 		_hud_prompt = scene.get_node_or_null("HUD")
@@ -58,8 +67,8 @@ func _process(_delta: float) -> void:
 		_prompt = "E — Comprar bebida (+salud, $%d)" % VIP_COST_HEALTH
 	elif p.distance_to(_station_world(_vip_position)) < INTERACT_RANGE:
 		_near_station = "vip"
-		_prompt = "E — Zona VIP: salud ($%d) · chaleco ($%d) · bajar estrella ($%d)" % [
-			VIP_COST_HEALTH, VIP_COST_ARMOR, VIP_COST_CLEAR_STAR]
+		_prompt = "E — Cabina VIP: baile privado ($%d) · salud y chaleco al 100%% · -1 estrella" \
+			% VIP_PRIVATE_COST
 	elif p.distance_to(_station_world(_exit_position)) < INTERACT_RANGE:
 		_near_station = "exit"
 		_prompt = "E — Salir del club"
@@ -96,18 +105,8 @@ func _buy_health() -> void:
 
 
 func _buy_vip() -> void:
-	# Priorizar: bajar estrella > chaleco > salud
-	if WantedManager.stars > 0 and has_money(VIP_COST_CLEAR_STAR):
-		_spend(VIP_COST_CLEAR_STAR)
-		WantedManager.set_stars(WantedManager.stars - 1)
-	elif has_money(VIP_COST_ARMOR):
-		_spend(VIP_COST_ARMOR)
-		if _player_ref.has_method("add_armor"):
-			_player_ref.add_armor(50.0)
-	elif has_money(VIP_COST_HEALTH):
-		_spend(VIP_COST_HEALTH)
-		if _player_ref.has_method("heal"):
-			_player_ref.heal(40.0)
+	if _vip != null:
+		_vip.start_private_dance()
 
 
 func has_money(amount: int) -> bool:
@@ -272,3 +271,11 @@ func _build_dancers() -> void:
 
 func get_exit_position() -> Vector3:
 	return _exit_position
+
+
+func get_stage() -> Node:
+	return _stage
+
+
+func get_vip() -> Node:
+	return _vip

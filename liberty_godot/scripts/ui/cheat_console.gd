@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const SEDAN_SCENE := preload("res://scenes/vehicle/sedan.tscn")
 const PATROL_SCENE := preload("res://scenes/police/police_patrol.tscn")
+const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
 
 const LOW_GRAVITY := 2.5
 const NORMAL_GRAVITY := 9.8
@@ -70,14 +71,18 @@ func execute(raw: String) -> String:
 			return _spawn(SEDAN_SCENE, "Sedán invocado a tu lado.")
 		"patrol", "patrulla", "poli":
 			return _spawn(PATROL_SCENE, "Patrulla invocada.")
+		"tow", "grua", "grúa":
+			return _spawn_tow()
 		"ammo", "municion", "munición":
 			return _refill_ammo()
 		"stars", "estrellas":
 			return _change_stars(parts)
 		"gravity", "gravedad":
 			return _toggle_gravity()
+		"pulse", "pulso", "gravitygun":
+			return _unlock_pulse()
 		"help", "ayuda":
-			return "Comandos: car · patrol · ammo · stars +1 | -1 | 0-4 · gravity"
+			return "Comandos: car · patrol · tow · ammo · pulse · stars +1 | -1 | 0-4 · gravity"
 		"clear", "limpiar":
 			_log.clear()
 			return ""
@@ -125,6 +130,21 @@ func _change_stars(parts: PackedStringArray) -> String:
 	return "Estrellas: %d" % WantedManager.stars
 
 
+func _spawn_tow() -> String:
+	var player = get_tree().get_first_node_in_group("player")
+	if player == null:
+		return "No hay jugador en la escena."
+	var root := get_tree().current_scene
+	if root == null:
+		root = get_parent()
+	var truck := TrafficFactory.create("tow")
+	var forward: Vector3 = -player.global_transform.basis.z
+	root.add_child(truck)
+	truck.global_position = player.global_position + forward * SPAWN_DISTANCE + Vector3.UP * 1.4
+	truck.global_rotation = Vector3(0.0, player.global_rotation.y, 0.0)
+	return "Grúa invocada. G engancha el auto o barril que lleves detrás."
+
+
 func _toggle_gravity() -> String:
 	_low_gravity = not _low_gravity
 	var value := LOW_GRAVITY if _low_gravity else NORMAL_GRAVITY
@@ -134,6 +154,17 @@ func _toggle_gravity() -> String:
 	if player != null:
 		player.set("_gravity", value)
 	return "Gravedad baja activada." if _low_gravity else "Gravedad normal restaurada."
+
+
+func _unlock_pulse() -> String:
+	var player = get_tree().get_first_node_in_group("player")
+	if player == null:
+		return "No hay jugador en la escena."
+	var weapons = player.get_node_or_null("WeaponSystem")
+	if weapons == null or not weapons.has_method("unlock_gravity"):
+		return "El jugador no tiene sistema de armas."
+	weapons.unlock_gravity()
+	return "Cañón de Pulso Gravitacional desbloqueado (tecla 8)."
 
 
 func _log_line(text: String) -> void:

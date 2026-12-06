@@ -6,13 +6,20 @@ extends CharacterBody3D
 
 const WALK_SPEED := 5.5
 const SPRINT_SPEED := 9.0
+const COVER_SPEED := 2.2
 const JUMP_VELOCITY := 5.0
 const ACCELERATION := 12.0
 const MOUSE_SENSITIVITY := 0.0022
+const COVER_HEIGHT := 0.38
+
+const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 
 const MAX_HEALTH := 100.0
 const MAX_ARMOR := 100.0
-const RESPAWN_DELAY := 4.0
+const RESPAWN_DELAY := 3.0
+const DEATH_SLOWMO := 2.5
+const DEATH_TIME_SCALE := 0.4
+const MEDICAL_FEE := 100
 ## Velocidad con la que la malla se alinea con el rumbo de marcha (1/s).
 const VISUAL_TURN_RATE := 11.0
 const VISUAL_MIN_SPEED := 0.4
@@ -20,19 +27,26 @@ const VISUAL_MIN_SPEED := 0.4
 var active := true
 var health := MAX_HEALTH
 var armor := 0.0
+var shield = null
+var _crouched := false
+var _visual_base_y := 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var _dead := false
 var _weapon_system: Node = null
 var _spawn_position := Vector3.ZERO
 var _visual: Node3D = null
 var _visual_yaw := 0.0
+var _ragdoll: RigidBody3D = null
 
 
 func _ready() -> void:
 	add_to_group("player")
 	_spawn_position = global_position
 	_visual = get_node_or_null("Visual") as Node3D
+	if _visual != null:
+		_visual_base_y = _visual.position.y
 	_setup_weapon_system()
+	_setup_human_shield()
 
 
 func _setup_weapon_system() -> void:
@@ -40,6 +54,13 @@ func _setup_weapon_system() -> void:
 	_weapon_system.name = "WeaponSystem"
 	_weapon_system.set_script(load("res://scripts/combat/weapon_system.gd"))
 	add_child(_weapon_system)
+
+
+func _setup_human_shield() -> void:
+	var holder := Node.new()
+	holder.name = "HumanShield"
+	holder.set_script(load("res://scripts/combat/human_shield.gd"))
+	add_child(holder)
 
 
 func _physics_process(delta: float) -> void:
@@ -59,7 +80,8 @@ func _physics_process(delta: float) -> void:
 		direction.x += 1.0
 	direction = (transform.basis * direction).normalized()
 
-	var speed := SPRINT_SPEED if Input.is_physical_key_pressed(KEY_SHIFT) else WALK_SPEED
+	var speed := COVER_SPEED if _crouched else (
+		SPRINT_SPEED if Input.is_physical_key_pressed(KEY_SHIFT) else WALK_SPEED)
 	var target := direction * speed
 	var blend := 1.0 - exp(-ACCELERATION * delta)
 	velocity.x = lerpf(velocity.x, target.x, blend)
@@ -93,10 +115,38 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate_y(-event.relative.x * MOUSE_SENSITIVITY)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_C or event.physical_keycode == KEY_CTRL:
+			toggle_cover()
 
 
-func take_damage(amount: float, _impulse: Vector3 = Vector3.ZERO, _from_player: bool = false) -> void:
+## Cobertura: el jugador se agacha, va más lento y la cámara baja con él.
+func toggle_cover() -> void:
+	_crouched = not _crouched
+	if _visual != null:
+		_visual.position.y = _visual_base_y - (COVER_HEIGHT if _crouched else 0.0)
+	var rig = get_tree().get_first_node_in_group("camera")
+	if rig != null and rig.has_method("set_crouched"):
+		rig.set_crouched(_crouched)
+
+
+func is_in_cover() -> bool:
+	return _crouched
+
+
+func set_shield(node) -> void:
+	shield = node
+
+
+func clear_shield() -> void:
+	shield = null
+
+
+func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bool = false) -> void:
 	if _dead:
+		return
+	if shield != null and is_instance_valid(shield):
+		shield.take_damage(amount, impulse, from_player)
 		return
 	if armor > 0.0:
 		var absorbed := minf(armor, amount * 0.5)
@@ -104,7 +154,7 @@ func take_damage(amount: float, _impulse: Vector3 = Vector3.ZERO, _from_player: 
 		amount -= absorbed
 	health -= amount
 	if health <= 0.0:
-		_die()
+		_die(impulse)
 
 
 func heal(amount: float) -> void:
@@ -115,22 +165,70 @@ func add_armor(amount: float) -> void:
 	armor = clampf(armor + amount, 0.0, MAX_ARMOR)
 
 
-func _die() -> void:
+func _die(impulse: Vector3 = Vector3.ZERO) -> void:
 	_dead = true
 	health = 0.0
-	# Desactivar el control y reaparecer en el punto inicial tras unos segundos
+	clear_shield()
+	# Sin control, sin colisión y con la malla oculta: el cuerpo visible pasa a
+	# ser un ragdoll físico lanzado por el impacto o la explosión.
 	active = false
-	WantedManager.clear_wanted()
-	var timer := get_tree().create_timer(RESPAWN_DELAY)
-	timer.timeout.connect(_respawn)
+	set_collision_enabled(false)
+	GlobalSignals.is_player_dead = true
+	visible = false
+	_spawn_death_ragdoll(impulse)
+	Engine.time_scale = DEATH_TIME_SCALE
+	# Temporizadores en tiempo real: la cámara lenta no debe alargarlos.
+	get_tree().create_timer(DEATH_SLOWMO, true, false, true).timeout \
+		.connect(_end_death_slowmo)
+	get_tree().create_timer(RESPAWN_DELAY, true, false, true).timeout \
+		.connect(_respawn)
 
 
+func _spawn_death_ragdoll(impulse: Vector3) -> void:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.24, 0.28, 0.42)
+	var push: Vector3 = impulse * 0.35 + Vector3.UP * 2.0
+	if push.length() > 12.0:
+		push = push.normalized() * 12.0
+	_ragdoll = RagdollSpawner.spawn(get_tree().root,
+		Transform3D(Basis(), global_position + Vector3.UP * 0.9),
+		material, push, DEATH_SLOWMO + RESPAWN_DELAY + 2.0)
+	var rig = get_tree().get_first_node_in_group("camera")
+	if rig != null and rig.has_method("set_target") and _ragdoll != null:
+		rig.set_target(_ragdoll, false)
+
+
+func _end_death_slowmo() -> void:
+	var bullet = get_node_or_null("/root/BulletTime")
+	Engine.time_scale = 0.35 if bullet != null and bool(bullet.get("active")) else 1.0
+
+
+func _clear_ragdoll() -> void:
+	if _ragdoll != null and is_instance_valid(_ragdoll):
+		_ragdoll.queue_free()
+	_ragdoll = null
+
+
+## Reaparición en el hospital: 100 % de salud en el punto seguro de banqueta,
+## cero estrellas y $100 de gastos médicos (sin bajar de $0).
 func _respawn() -> void:
 	if not is_inside_tree():
 		return
+	_clear_ragdoll()
+	Engine.time_scale = 1.0
 	global_position = _spawn_position
 	velocity = Vector3.ZERO
+	visible = true
+	set_collision_enabled(true)
 	revive()
+	if WantedManager != null:
+		WantedManager.set_stars(0)
+	if GlobalMoney != null and GlobalMoney.money > 0:
+		GlobalMoney.spend(mini(MEDICAL_FEE, GlobalMoney.money))
+	GlobalSignals.is_player_dead = false
+	var rig = get_tree().get_first_node_in_group("camera")
+	if rig != null and rig.has_method("set_target"):
+		rig.set_target(self, false)
 
 
 func revive() -> void:

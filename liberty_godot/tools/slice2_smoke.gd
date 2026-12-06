@@ -5,6 +5,8 @@ extends SceneTree
 
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const Slice4Checks := preload("res://tools/slice4_checks.gd")
+const Slice5Checks := preload("res://tools/slice5_checks.gd")
+const Slice5Extra := preload("res://tools/slice5_extra.gd")
 
 var _district: Node = null
 var _signals: Node = null
@@ -22,7 +24,7 @@ var _money_before := 0
 var _garage: Node3D = null
 var _garage_car = null
 var _garage_health = null
-var _slice4 = null
+var _slices: Array = []
 
 
 func _initialize() -> void:
@@ -86,15 +88,20 @@ func _process(delta: float) -> bool:
 			_next_stage()
 		12:
 			_stage_audio_and_console()
-			_slice4 = Node.new()
-			_slice4.name = "Slice4Checks"
-			_slice4.set_script(Slice4Checks)
-			root.add_child(_slice4)
-			_slice4.bind(self, _district, Callable(self, "_check"))
+			for script in [Slice4Checks, Slice5Checks, Slice5Extra]:
+				var node: Variant = Node.new()
+				node.set_script(script)
+				root.add_child(node)
+				node.bind(self, _district, Callable(self, "_check"))
+				_slices.append(node)
 			_next_stage()
 		13:
-			_slice4.advance(delta)
-			if _slice4.finished():
+			# Rebanadas 4 y 5 juntas; la prueba de muerte va al final.
+			for slice in _slices: if slice != _slices[2]: slice.advance(delta)
+			if _slices[0].finished() and _slices[1].finished(): _next_stage()
+		14:
+			_slices[2].advance(delta)
+			if _slices[2].finished():
 				_finish()
 				return true
 	return false
@@ -105,10 +112,7 @@ func _bind_autoloads() -> void:
 	_money = root.get_node_or_null("GlobalMoney")
 	_wanted = root.get_node_or_null("WantedManager")
 
-
-func _next_stage() -> void:
-	_stage += 1
-	_stage_time = 0.0
+func _next_stage() -> void: _stage += 1; _stage_time = 0.0
 
 
 func _check(condition: bool, label: String) -> void:
@@ -163,10 +167,9 @@ func _stage_burning() -> void:
 
 
 func _stage_vehicle_exploded() -> void:
-	print("[5] El vehículo explota")
-	# Un nodo liberado en Godot 4 compara igual a null, así que ambos casos cuentan.
-	_check(_vehicle == null or not is_instance_valid(_vehicle),
-		"el vehículo destruido sale de la escena")
+	print("[5] El vehículo explota y queda carbonizado")
+	_check(is_instance_valid(_vehicle) and _vehicle.is_in_group("wrecks"),
+		"el vehículo destruido queda como chatarra en la escena")
 
 
 func _stage_kill_pedestrian() -> void:
@@ -203,15 +206,12 @@ func _stage_club() -> void:
 	print("[9] Club nocturno The Triangle")
 	var club_scene: PackedScene = load("res://scenes/interior/nightclub.tscn")
 	_check(club_scene != null, "la escena del club carga")
-	if club_scene == null:
-		return
+	if club_scene == null: return
 	var club = club_scene.instantiate()
 	root.add_child(club)
-	var player = get_first_node_in_group("player")
-	club.setup(player)
-	_check(club.get_node_or_null("BarCounter") != null, "el club construye la barra")
-	_check(club.get_node_or_null("VIPPlatform") != null, "el club construye la zona VIP")
-	_check(club.has_method("interact"), "el club expone interacción de barra/VIP")
+	club.setup(get_first_node_in_group("player"))
+	_check(club.get_node_or_null("BarCounter") != null and club.has_method("interact"),
+		"el club construye la barra y expone interacción")
 
 
 func _stage_garage_setup() -> void:
@@ -219,8 +219,7 @@ func _stage_garage_setup() -> void:
 	_garage = _district.get_node_or_null("PayNSpray")
 	_check(_garage != null, "el taller existe en la escena")
 	if _garage == null: return
-	_money.add(400)
-	_wanted.set_stars(3)
+	_money.add(400); _wanted.set_stars(3)
 	var scene: PackedScene = load("res://scenes/vehicle/sedan.tscn")
 	_garage_car = scene.instantiate()
 	_district.add_child(_garage_car)
@@ -280,14 +279,16 @@ func _stage_audio_and_console() -> void:
 	_check(get_nodes_in_group("vehicles").size() > before, "el truco car invoca un vehículo")
 	console.execute("stars 2")
 	_check(_wanted.stars == 2, "el truco de estrellas fija el nivel")
+	# Sin persecución las rebanadas 4 y 5 corren con el jugador vivo y sin disparos.
+	_wanted.clear_wanted()
+	for node in get_nodes_in_group("police") + get_nodes_in_group("police_officers"): node.queue_free()
 	console.execute("gravity")
 	console.execute("gravity")
 
 
 func _finish() -> void:
-	if _slice4 != null and is_instance_valid(_slice4):
-		_slice4.free()
-		_slice4 = null
+	for slice in _slices: if is_instance_valid(slice): slice.free()
+	_slices.clear()
 	print("")
 	if _fails.is_empty():
 		print("RESULTADO: %d comprobaciones, todas correctas." % _checks)

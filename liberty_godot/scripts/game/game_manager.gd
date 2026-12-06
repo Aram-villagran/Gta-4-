@@ -8,7 +8,10 @@ const CLUB_RANGE := 3.5
 const PROMPT_ENTER := "E — Subir al vehículo"
 const PROMPT_EXIT := "E — Bajar del vehículo"
 const PROMPT_CLUB := "E — Entrar al Club The Triangle"
+const PROMPT_EJECT := "¡Sin cinturón! Has salido eyectado por el parabrisas"
 const CLUB_BUILD_Y := -200.0
+
+const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 
 @onready var player = $Player
 @onready var camera_rig = $CameraRig
@@ -23,6 +26,8 @@ var _in_club := false
 var _club = null
 var _club_scene: PackedScene = null
 var _return_position := Vector3.ZERO
+var _notice := ""
+var _notice_timer := 0.0
 
 
 func _ready() -> void:
@@ -32,14 +37,23 @@ func _ready() -> void:
 	hud.set_player(player)
 	hud.set_prompt("")
 	_club_scene = load("res://scenes/interior/nightclub.tscn")
+	GlobalSignals.vehicle_destroyed.connect(_on_vehicle_destroyed)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	if _notice_timer > 0.0:
+		_notice_timer -= delta
+	if GlobalSignals.is_player_dead:
+		hud.set_prompt("")
+		return
 	if _in_club:
 		return
 	var garage_prompt := _garage_prompt()
 	if _vehicle != null:
-		hud.set_prompt(garage_prompt if garage_prompt != "" else PROMPT_EXIT)
+		if _notice_timer > 0.0:
+			hud.set_prompt(_notice)
+		else:
+			hud.set_prompt(garage_prompt if garage_prompt != "" else PROMPT_EXIT)
 		_near = null
 		_near_club = false
 		return
@@ -68,14 +82,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_E:
 				_toggle_action()
+			KEY_V:
+				if _vehicle != null:
+					_notify("V — " + camera_rig.cycle_mode())
 			KEY_ESCAPE:
 				Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	elif event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	elif event is InputEventJoypadButton and event.pressed \
+			and event.button_index == JOY_BUTTON_Y and _vehicle != null:
+		_notify("V — " + camera_rig.cycle_mode())
 
 
 func _toggle_action() -> void:
+	if GlobalSignals.is_player_dead:
+		return
 	if _in_club:
 		var station := ""
 		if _club != null:
@@ -98,6 +120,8 @@ func _nearest_vehicle():
 	var best = null
 	var best_distance := ENTER_RANGE
 	for node in get_tree().get_nodes_in_group("vehicles"):
+		if node.is_in_group("wrecks"):
+			continue
 		var distance: float = player.global_position.distance_to(node.global_position)
 		if distance < best_distance:
 			best_distance = distance
@@ -118,6 +142,13 @@ func _enter_vehicle(vehicle) -> void:
 		vehicle.controlled = true
 	vehicle.engine_force = 0.0
 	vehicle.brake = 0.0
+	vehicle.add_to_group("player_vehicle")
+	var extras = vehicle.get_node_or_null("VehicleExtras")
+	if extras != null:
+		if extras.has_signal("ejected") and not extras.ejected.is_connected(_on_ejected):
+			extras.ejected.connect(_on_ejected.bind(vehicle))
+		if extras.has_method("set_driver"):
+			extras.set_driver(player)
 	player.active = false
 	player.visible = false
 	player.set_collision_enabled(false)
@@ -132,9 +163,15 @@ func _enter_vehicle(vehicle) -> void:
 
 func _exit_vehicle() -> void:
 	var vehicle = _vehicle
+	if vehicle == null:
+		return
+	vehicle.remove_from_group("player_vehicle")
 	if vehicle.get("controlled") != null:
 		vehicle.controlled = false
 	vehicle.engine_force = 0.0
+	var extras = vehicle.get_node_or_null("VehicleExtras")
+	if extras != null and extras.has_method("clear_driver"):
+		extras.clear_driver()
 	var door: Vector3 = vehicle.global_transform.basis * Vector3(-1.4, 0.0, 0.4)
 	player.global_position = vehicle.global_position + door + Vector3.UP * 0.9
 	player.velocity = Vector3.ZERO
@@ -146,6 +183,70 @@ func _exit_vehicle() -> void:
 	camera_rig.set_target(player, false)
 	hud.set_vehicle(null)
 	hud.set_prompt("")
+
+
+## El coche que conduce el jugador ha explotado: lo expulsa antes de
+## convertirlo en chatarra y lo mata con el impulso de la onda.
+func _on_vehicle_destroyed(vehicle) -> void:
+	if vehicle != _vehicle:
+		return
+	vehicle.remove_from_group("player_vehicle")
+	if vehicle.get("controlled") != null:
+		vehicle.controlled = false
+	vehicle.engine_force = 0.0
+	var extras = vehicle.get_node_or_null("VehicleExtras")
+	if extras != null and extras.has_method("clear_driver"):
+		extras.clear_driver()
+	var door: Vector3 = vehicle.global_transform.basis * Vector3(-1.6, 0.0, 0.4)
+	player.global_position = vehicle.global_position + door + Vector3.UP * 1.0
+	player.velocity = Vector3.ZERO
+	player.visible = true
+	player.set_collision_enabled(true)
+	_vehicle = null
+	_near = null
+	camera_rig.set_target(player, false)
+	hud.set_vehicle(null)
+	hud.set_prompt("")
+	var blast: Vector3 = vehicle.global_transform.basis * Vector3(-3.0, 1.5, 0.0)
+	player.take_damage(500.0, blast)
+
+
+## Eyección por parabrisas: el conductor sale despedido por delante del cofre
+## con un ragdoll visible y la cámara vuelve al peatón.
+func _on_ejected(direction: Vector3, vehicle) -> void:
+	if vehicle != _vehicle:
+		return
+	vehicle.remove_from_group("player_vehicle")
+	vehicle.controlled = false
+	vehicle.engine_force = 0.0
+	vehicle.brake = 900.0
+	var extras = vehicle.get_node_or_null("VehicleExtras")
+	if extras != null and extras.has_method("clear_driver"):
+		extras.clear_driver()
+	var launch: Vector3 = vehicle.global_position \
+		+ vehicle.global_transform.basis * Vector3(0.0, 1.15, -2.3)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.24, 0.28, 0.42)
+	RagdollSpawner.spawn(get_tree().root,
+		Transform3D(Basis(), launch + direction * 2.2), material,
+		direction * 7.0 + Vector3.UP * 3.0, 4.0)
+	player.global_position = launch
+	player.velocity = direction * 5.0 + Vector3.UP * 3.5
+	player.visible = true
+	player.active = true
+	player.set_collision_enabled(true)
+	player.take_damage(12.0, direction, false)
+	_vehicle = null
+	_near = null
+	camera_rig.set_target(player, false)
+	hud.set_vehicle(null)
+	_notify(PROMPT_EJECT)
+
+
+func _notify(text: String) -> void:
+	_notice = text
+	_notice_timer = 1.8
+	hud.set_prompt(text)
 
 
 func _enter_club() -> void:
