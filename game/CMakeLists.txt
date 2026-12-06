@@ -4,12 +4,14 @@ add_library(liberty_game STATIC
   src/drivetrain.cpp
   src/follow_camera.cpp
   src/idm.cpp
+  src/intersection_fsm.cpp
   src/lane_follower.cpp
   src/pedestrian.cpp
   src/player_controller.cpp
   src/road_network.cpp
   src/tire_model.cpp
   src/traffic_fleet.cpp
+  src/traffic_signal.cpp
   src/vehicle_controller.cpp
   src/vehicle_damage.cpp
   src/vehicle_interaction.cpp

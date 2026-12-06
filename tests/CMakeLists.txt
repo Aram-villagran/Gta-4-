@@ -9,6 +9,7 @@ add_executable(liberty_tests
   test_determinism.cpp
   test_drivetrain.cpp
   test_events.cpp
+  test_intersection.cpp
   test_jobs.cpp
   test_lane_follower.cpp
   test_pedestrian.cpp

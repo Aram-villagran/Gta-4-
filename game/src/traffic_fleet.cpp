@@ -30,6 +30,16 @@ glm::vec3 spawn_position(const VehicleConfig& config, const glm::vec2& point) {
                    point.y);
 }
 
+/// La parada en la línea se mide desde el morro del vehículo, así que el FSM
+/// necesita la mitad de la longitud del chasis y el retranqueo de la línea.
+IntersectionFsmConfig fsm_config_for(const VehicleConfig& vehicle,
+                                     float stop_line_offset) {
+  IntersectionFsmConfig config;
+  config.front_offset = vehicle.half_extents.z;
+  config.stop_line_offset = stop_line_offset;
+  return config;
+}
+
 }  // namespace
 
 TrafficFleet::TrafficFleet(physics::PhysicsWorld& world,
@@ -54,7 +64,11 @@ TrafficFleet::TrafficFleet(physics::PhysicsWorld& world,
         0.0f,
         0.0f,
         spawn.lane,
-        0};
+        0,
+        IntersectionFsm(config_.signal,
+                        fsm_config_for(vehicle_config,
+                                       config_.stop_line_offset)),
+        spawn.emergency};
     car.idm.set_desired_speed(lane.speed_limit);
     if (spawn.initial_speed > 0.0f) {
       const float heading = network.heading_at(spawn.lane);
@@ -68,6 +82,9 @@ TrafficFleet::TrafficFleet(physics::PhysicsWorld& world,
 }
 
 void TrafficFleet::update(float dt) {
+  if (config_.signal != nullptr) {
+    config_.signal->update(dt);
+  }
   for (Car& car : cars_) {
     compute_command(car, dt);
   }
@@ -105,6 +122,22 @@ float TrafficFleet::target_speed(std::size_t index) const {
 
 std::size_t TrafficFleet::lane_changes(std::size_t index) const {
   return cars_.at(index).lane_changes;
+}
+
+IntersectionState TrafficFleet::intersection_state(std::size_t index) const {
+  return cars_.at(index).fsm.state();
+}
+
+std::size_t TrafficFleet::crossings(std::size_t index) const {
+  return cars_.at(index).fsm.crossings();
+}
+
+std::size_t TrafficFleet::red_crossings(std::size_t index) const {
+  return cars_.at(index).fsm.red_crossings();
+}
+
+bool TrafficFleet::is_emergency(std::size_t index) const {
+  return cars_.at(index).emergency;
 }
 
 const VehicleController& TrafficFleet::vehicle(std::size_t index) const {
@@ -165,12 +198,23 @@ void TrafficFleet::compute_command(Car& car, float dt) {
   car.gap = best_gap;
   car.leader_speed = leader_speed;
 
+  // El vehículo de emergencia pide preempción al acercarse a la intersección.
+  if (car.emergency && config_.signal != nullptr &&
+      lane.length - car.follower.progress() <= config_.emergency_range) {
+    config_.signal->request_priority(lane_id);
+  }
+
   const float free_gap = std::isfinite(best_gap) ? best_gap - config_.car_length
                                                  : best_gap;
   const float speed = car.vehicle->speed();
   const float acceleration = car.idm.acceleration(speed, free_gap, leader_speed);
   car.target_speed = std::clamp(speed + acceleration * config_.idm_horizon, 0.0f,
                                 lane.speed_limit);
+
+  // La intersección impone un límite adicional (0 en rojo hasta la línea).
+  const float intersection_limit = car.fsm.update(
+      *network_, lane_id, car.follower.progress(), speed, dt);
+  car.target_speed = std::min(car.target_speed, intersection_limit);
 
   car.follower.set_speed_limit_override(car.target_speed);
   car.input = car.follower.update(position, velocity, car.vehicle->heading(), dt);

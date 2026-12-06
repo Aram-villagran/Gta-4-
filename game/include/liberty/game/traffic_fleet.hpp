@@ -8,8 +8,10 @@
 #include <glm/vec3.hpp>
 
 #include "liberty/game/idm.hpp"
+#include "liberty/game/intersection_fsm.hpp"
 #include "liberty/game/lane_follower.hpp"
 #include "liberty/game/road_network.hpp"
+#include "liberty/game/traffic_signal.hpp"
 #include "liberty/game/vehicle_config.hpp"
 #include "liberty/game/vehicle_controller.hpp"
 #include "liberty/physics/physics_world.hpp"
@@ -21,6 +23,8 @@ struct TrafficCarSpawn {
   LaneId lane = 0;
   float progress = 0.0f;      // m desde el inicio del carril
   float initial_speed = 0.0f;  // m/s a lo largo del carril (0 = parado)
+  /// Vehículo de emergencia: pide preempción del semáforo al aproximarse.
+  bool emergency = false;
 };
 
 struct TrafficFleetConfig {
@@ -31,6 +35,15 @@ struct TrafficFleetConfig {
   /// Distancia entre centros que se descuenta para obtener la separación libre
   /// entre parachoques (dos semilongitudes de 2 m).
   float car_length = 4.0f;
+  /// Semáforo que gobierna las intersecciones de la red; puede ser nulo.
+  TrafficSignal* signal = nullptr;
+  /// Distancia del final de cada carril de aproximación a la línea de parada:
+  /// el semiancho de la caja del cruce. Los vehículos esperan enteros fuera de
+  /// ella para no invadir el paso transversal.
+  float stop_line_offset = 2.6f;
+  /// Distancia al final del carril a partir de la cual un vehículo de
+  /// emergencia pide preempción.
+  float emergency_range = 60.0f;
 };
 
 /// Flota de vehículos IA sobre una `RoadNetwork` [PROPUESTO].
@@ -61,6 +74,10 @@ class TrafficFleet {
   [[nodiscard]] float gap_ahead(std::size_t index) const;
   [[nodiscard]] float target_speed(std::size_t index) const;
   [[nodiscard]] std::size_t lane_changes(std::size_t index) const;
+  [[nodiscard]] IntersectionState intersection_state(std::size_t index) const;
+  [[nodiscard]] std::size_t crossings(std::size_t index) const;
+  [[nodiscard]] std::size_t red_crossings(std::size_t index) const;
+  [[nodiscard]] bool is_emergency(std::size_t index) const;
   [[nodiscard]] const VehicleController& vehicle(std::size_t index) const;
 
  private:
@@ -74,6 +91,8 @@ class TrafficFleet {
     float target_speed = 0.0f;
     LaneId last_lane = 0;
     std::size_t lane_changes = 0;
+    IntersectionFsm fsm;
+    bool emergency = false;
   };
 
   /// Distancia por la ruta desde `from` hasta `to`; infinita si `to` no está
