@@ -6,6 +6,9 @@ extends Node3D
 
 const DistrictProps := preload("res://scripts/world/district_props.gd")
 const CityGrid := preload("res://scripts/world/city_grid.gd")
+const RoadWear := preload("res://scripts/world/road_wear.gd")
+const StaticBatch := preload("res://scripts/world/static_batch.gd")
+const Occluders := preload("res://scripts/world/occluders.gd")
 
 const BLOCK_SIZE := 36.0
 const STREET_WIDTH := 14.0
@@ -22,6 +25,7 @@ const SEED := 20261205
 var _rng := RandomNumberGenerator.new()
 var _asphalt: StandardMaterial3D
 var _concrete: StandardMaterial3D
+var _roof: StandardMaterial3D
 var _paint: StandardMaterial3D
 var _facades: Array[StandardMaterial3D] = []
 var _neons: Array[StandardMaterial3D] = []
@@ -30,14 +34,17 @@ var _light_budget := 8
 
 func _ready() -> void:
 	_rng.seed = SEED
+	StaticBatch.reset()
 	_build_materials()
 	_build_ground()
 	_build_blocks()
 	_build_crosswalks()
 	_build_lane_markings()
+	RoadWear.build(self, SEED)
 	_build_ramps()
 	_build_props()
 	_build_club_facade()
+	StaticBatch.flush(self)
 
 
 func _street_x(index: int) -> float:
@@ -53,13 +60,18 @@ func _block_center(col: int, row: int) -> Vector3:
 
 
 func _build_materials() -> void:
-	_asphalt = _material(Color(0.045, 0.047, 0.055), 0.92, 0.0)
-	_concrete = _material(Color(0.26, 0.26, 0.27), 0.95, 0.0)
+	# La calzada es una sola caja grande: con UV de malla ahorra las tres muestras
+	# del triplanar y sus caras laterales quedan bajo tierra. La banqueta sigue
+	# en triplanar porque el BoxMesh da UV 0..1 por cara y el cordón de 0,18 m
+	# salía con la baldosa comprimida.
+	_asphalt = PbrMaterials.asphalt_uv(ASPHALT_SIZE / 6.0)
+	_concrete = PbrMaterials.sidewalk()
+	_roof = PbrMaterials.roof()
 	_paint = _material(Color(0.82, 0.82, 0.78), 0.55, 0.0)
 	_facades = [
-		_material(Color(0.16, 0.17, 0.20), 0.55, 0.15),
-		_material(Color(0.22, 0.19, 0.16), 0.65, 0.10),
-		_material(Color(0.13, 0.15, 0.18), 0.45, 0.25),
+		PbrMaterials.facade(0),
+		PbrMaterials.facade(1),
+		PbrMaterials.facade(2),
 	]
 	var neon_colors: Array[Color] = [
 		Color(0.95, 0.32, 0.55),
@@ -113,8 +125,10 @@ func _build_buildings(center: Vector3) -> void:
 		var base := center + offset + Vector3(0.0, SIDEWALK_HEIGHT + height * 0.5, 0.0)
 		var facade: StandardMaterial3D = _facades[_rng.randi_range(0, _facades.size() - 1)]
 		_add_static_box("Building_%d" % index, size, base, facade)
-		_add_box(self, "Roof_%d" % index, Vector3(size.x * 0.35, 1.2, size.z * 0.35),
-			base + Vector3(0.0, height * 0.5 + 0.6, 0.0), _concrete)
+		# Misma caja maciza que el edificio, solo para occlusion culling.
+		Occluders.add_box(self, size, base)
+		_add_box(Vector3(size.x * 0.35, 1.2, size.z * 0.35),
+			base + Vector3(0.0, height * 0.5 + 0.6, 0.0), _roof)
 		_add_neon_band(base, size, index)
 
 
@@ -122,7 +136,7 @@ func _add_neon_band(base: Vector3, size: Vector3, index: int) -> void:
 	var neon: StandardMaterial3D = _neons[_rng.randi_range(0, _neons.size() - 1)]
 	var band := Vector3(size.x * 0.62, 0.24, 0.14)
 	var position3 := base + Vector3(0.0, -size.y * 0.5 + 3.4, -size.z * 0.5 - 0.09)
-	_add_box(self, "Neon_%d" % index, band, position3, neon)
+	_add_box(band, position3, neon)
 	if _light_budget > 0 and _rng.randf() < 0.45:
 		var light := OmniLight3D.new()
 		light.name = "NeonLight_%d" % index
@@ -131,6 +145,10 @@ func _add_neon_band(base: Vector3, size: Vector3, index: int) -> void:
 		light.light_energy = 1.8
 		light.omni_range = 11.0
 		light.shadow_enabled = false
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = 45.0
+		light.distance_fade_length = 15.0
+		light.distance_fade_shadow = 15.0
 		add_child(light)
 		DayNight.register_light(light, 1.8)
 		_light_budget -= 1
@@ -180,46 +198,39 @@ func _build_ramps() -> void:
 	var ramp_z: Array[float] = [-55.0, -5.0, 45.0]
 	for z in ramp_z:
 		_add_static_box("Ramp_%d" % int(z), Vector3(8.0, 0.4, 6.0),
-			Vector3(_street_x(3), 0.55, z), _concrete, ramp_rotation)
+			Vector3(_street_x(3), 0.55, z), PbrMaterials.concrete(), ramp_rotation)
 
 
 func _build_props() -> void:
-	DistrictProps.build(self, _concrete)
+	DistrictProps.build(self, PbrMaterials.concrete_uv())
 
 
 func _build_club_facade() -> void:
 	# Fachada del Club The Triangle en el borde sur de la manzana (25, 0).
 	var base_y := SIDEWALK_HEIGHT
 	var wall_pos := Vector3(25.0, base_y + 3.5, -16.6)
-	_add_static_box("ClubFacade", Vector3(12.0, 7.0, 1.0), wall_pos, _facades[2])
+	_add_static_box("ClubFacade", Vector3(12.0, 7.0, 1.0), wall_pos,
+		PbrMaterials.plaster())
 
 	var neon := _material(Color(0.06, 0.03, 0.08), 0.3, 0.1)
 	neon.emission_enabled = true
 	neon.emission = Color(1.0, 0.35, 0.75)
 	neon.emission_energy_multiplier = 3.0
 	DayNight.register_emissive(neon, 3.0)
-	_add_box(self, "ClubBand", Vector3(11.0, 0.5, 0.12),
-		wall_pos + Vector3(0.0, 1.6, 0.58), neon)
+	_add_box(Vector3(11.0, 0.5, 0.12), wall_pos + Vector3(0.0, 1.6, 0.58), neon)
 
 	_add_static_box("ClubDoor", Vector3(2.2, 3.2, 0.3),
 		Vector3(25.0, base_y + 1.6, -17.05),
 		_material(Color(0.05, 0.04, 0.06), 0.5, 0.4))
 
 
-func _add_box(parent: Node3D, box_name: String, size: Vector3, position3: Vector3,
-		material: Material, rotation3 := Vector3.ZERO) -> MeshInstance3D:
-	var instance := MeshInstance3D.new()
-	instance.name = box_name
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	instance.mesh = mesh
-	instance.position = position3
-	instance.rotation = rotation3
-	parent.add_child(instance)
-	return instance
+## Caja solo visual: entra en el lote estático de su material.
+func _add_box(size: Vector3, position3: Vector3, material: Material,
+		rotation3 := Vector3.ZERO) -> void:
+	StaticBatch.add(size, position3, material, rotation3)
 
 
+## Caja con colisión: el cuerpo físico se queda aquí y la malla va al lote.
 func _add_static_box(box_name: String, size: Vector3, position3: Vector3,
 		material: Material, rotation3 := Vector3.ZERO) -> StaticBody3D:
 	var body := StaticBody3D.new()
@@ -227,13 +238,7 @@ func _add_static_box(box_name: String, size: Vector3, position3: Vector3,
 	body.position = position3
 	body.rotation = rotation3
 	add_child(body)
-	var instance := MeshInstance3D.new()
-	instance.name = "Mesh"
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	instance.mesh = mesh
-	body.add_child(instance)
+	StaticBatch.add(size, position3, material, rotation3)
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size

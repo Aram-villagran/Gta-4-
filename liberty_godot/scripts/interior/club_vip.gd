@@ -35,13 +35,13 @@ func _build_booths() -> void:
 	for i in BOOTH_X.size():
 		var center := Vector3(BOOTH_X[i], 0.0, BOOTH_Z)
 		_add_box("Booth%dWallBack" % i, Vector3(2.4, 3.4, 0.12),
-			center + Vector3(0.0, 1.7, -1.3), Color(0.08, 0.03, 0.09))
+			center + Vector3(0.0, 1.7, -1.3), PbrMaterials.plaster())
 		_add_box("Booth%dWallLeft" % i, Vector3(0.12, 3.4, 2.6),
-			center + Vector3(-1.2, 1.7, 0.0), Color(0.06, 0.02, 0.08))
+			center + Vector3(-1.2, 1.7, 0.0), PbrMaterials.plaster())
 		_add_box("Booth%dWallRight" % i, Vector3(0.12, 3.4, 2.6),
-			center + Vector3(1.2, 1.7, 0.0), Color(0.06, 0.02, 0.08))
+			center + Vector3(1.2, 1.7, 0.0), PbrMaterials.plaster())
 		_add_box("Booth%dSeat" % i, Vector3(1.9, 0.45, 0.7),
-			center + Vector3(0.0, 0.25, -0.75), Color(0.35, 0.05, 0.18))
+			center + Vector3(0.0, 0.25, -0.75), PbrMaterials.wood())
 
 		var neon := OmniLight3D.new()
 		neon.light_color = Color(1.0, 0.2, 0.65)
@@ -200,16 +200,14 @@ func curtain_count() -> int:
 	return BOOTH_X.size() * 2
 
 
-func _add_box(box_name: String, size: Vector3, position3: Vector3, color: Color) -> void:
+func _add_box(box_name: String, size: Vector3, position3: Vector3,
+		material: Material) -> void:
 	var body := StaticBody3D.new()
 	body.name = box_name
 	body.position = position3
 	var mesh_instance := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.7
 	mesh.material = material
 	mesh_instance.mesh = mesh
 	body.add_child(mesh_instance)

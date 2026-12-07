@@ -221,16 +221,13 @@ func _spawn_warning() -> void:
 
 func _build_barrel() -> void:
 	mass = 40.0
-	# Cuerpo del barril y banda amarilla de peligro.
-	var red := StandardMaterial3D.new()
+	# Cuerpo y banda de peligro: el barril es RigidBody, así que usa UV de malla.
+	var red := PbrMaterials.metal_uv(1.5).duplicate() as StandardMaterial3D
 	red.albedo_color = Color(0.62, 0.09, 0.07)
-	red.roughness = 0.55
-	red.metallic = 0.35
 	_add_cylinder(0.32, 1.1, Vector3.ZERO, red)
 
-	var yellow := StandardMaterial3D.new()
+	var yellow := PbrMaterials.metal_uv(1.5).duplicate() as StandardMaterial3D
 	yellow.albedo_color = Color(0.92, 0.72, 0.12)
-	yellow.roughness = 0.5
 	yellow.emission_enabled = true
 	yellow.emission = Color(1.0, 0.62, 0.1)
 	yellow.emission_energy_multiplier = 0.35
@@ -244,15 +241,13 @@ func _build_barrel() -> void:
 
 func _build_pump() -> void:
 	mass = 130.0
-	var body_material := StandardMaterial3D.new()
+	# Surtidor móvil: cuerpo y base con UV de malla; la pantalla sigue emisiva.
+	var body_material := PbrMaterials.metal_uv(1.5).duplicate() as StandardMaterial3D
 	body_material.albedo_color = Color(0.78, 0.79, 0.8)
-	body_material.roughness = 0.45
-	body_material.metallic = 0.2
 	_add_box(Vector3(0.72, 1.5, 0.5), Vector3(0.0, 0.1, 0.0), body_material)
 
-	var base_material := StandardMaterial3D.new()
+	var base_material := PbrMaterials.metal_uv(1.5).duplicate() as StandardMaterial3D
 	base_material.albedo_color = Color(0.16, 0.17, 0.18)
-	base_material.roughness = 0.7
 	_add_box(Vector3(0.9, 0.18, 0.62), Vector3(0.0, -0.75, 0.0), base_material)
 
 	var screen := StandardMaterial3D.new()

@@ -1,6 +1,6 @@
 extends Area3D
 ## Tira de clavos en la calle: al pasar un vehículo le revienta una llanta.
-## Los clavos se generan proceduralmente y no usan assets externos.
+## Los clavos se generan proceduralmente y usan el metal PBR compartido.
 
 const LENGTH := 3.2
 const WIDTH := 0.55
@@ -27,18 +27,16 @@ func _build_mesh() -> void:
 	var base := MeshInstance3D.new()
 	var base_mesh := BoxMesh.new()
 	base_mesh.size = Vector3(WIDTH, 0.05, LENGTH)
-	var base_material := StandardMaterial3D.new()
+	# La tira se recoloca: UV de malla en la base y en los clavos.
+	var base_material := PbrMaterials.metal_uv(2.0).duplicate() as StandardMaterial3D
 	base_material.albedo_color = Color(0.08, 0.08, 0.09)
-	base_material.metallic = 0.6
 	base_mesh.material = base_material
 	base.mesh = base_mesh
 	base.position = Vector3(0.0, 0.02, 0.0)
 	add_child(base)
 
-	var spike_material := StandardMaterial3D.new()
+	var spike_material := PbrMaterials.metal_uv(2.0).duplicate() as StandardMaterial3D
 	spike_material.albedo_color = Color(0.6, 0.62, 0.66)
-	spike_material.metallic = 0.9
-	spike_material.roughness = 0.2
 	for i in 14:
 		var spike := MeshInstance3D.new()
 		var cone := CylinderMesh.new()

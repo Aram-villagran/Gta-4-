@@ -21,14 +21,7 @@ func _build_platform() -> void:
 	platform.name = "StagePlatform"
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(12.0, 0.35, 5.0)
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.09, 0.03, 0.12)
-	material.metallic = 0.5
-	material.roughness = 0.25
-	material.emission_enabled = true
-	material.emission = Color(0.3, 0.05, 0.4)
-	material.emission_energy_multiplier = 0.5
-	mesh.material = material
+	mesh.material = PbrMaterials.wood()
 	platform.mesh = mesh
 	platform.position = STAGE_POS + Vector3(0.0, 0.2, 0.0)
 	add_child(platform)

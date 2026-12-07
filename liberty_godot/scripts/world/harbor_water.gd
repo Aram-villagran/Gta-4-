@@ -45,9 +45,7 @@ func setup(anchor: Vector3) -> void:
 func _ready() -> void:
 	add_to_group("harbor_water")
 	position = _anchor
-	_wood = StandardMaterial3D.new()
-	_wood.albedo_color = Color(0.34, 0.22, 0.12)
-	_wood.roughness = 0.88
+	_wood = PbrMaterials.wood()
 	_build_dock()
 	_build_ladder()
 	_build_water()

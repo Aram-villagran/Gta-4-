@@ -23,6 +23,8 @@ func _build_sensor() -> void:
 	area.name = "ImpactSensor"
 	area.collision_layer = 0
 	area.collision_mask = 2
+	# Nadie detecta esta área como cuerpo: solo ella mira a los vehículos.
+	area.monitorable = false
 	var shape := SphereShape3D.new()
 	shape.radius = SENSOR_RADIUS
 	var collision := CollisionShape3D.new()

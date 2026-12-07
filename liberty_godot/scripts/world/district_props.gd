@@ -2,10 +2,7 @@ extends RefCounted
 ## Mobiliario físico del distrito: farolas, barriles, contenedores y buzones
 ## repartidos por las aceras como cuerpos rígidos.
 
-const COLS := 4
-const ROWS := 3
-const PITCH := 50.0
-const SIDEWALK_HEIGHT := 0.18
+const CityConfig := preload("res://scripts/world/city_config.gd")
 
 const OFFSETS: Array[Vector3] = [
 	Vector3(-15.0, 0.0, -15.0), Vector3(15.0, 0.0, -15.0),
@@ -19,14 +16,14 @@ static var _lamp_lights := 0
 
 
 static func build(parent: Node3D, concrete: StandardMaterial3D) -> void:
-	for col in COLS:
-		for row in ROWS:
-			var center := Vector3(-75.0 + float(col) * PITCH, 0.0,
-				-50.0 + float(row) * PITCH)
+	var row_count := CityConfig.CORE_ROW_MAX - CityConfig.CORE_ROW_MIN + 1
+	for col in range(CityConfig.CORE_COL_MIN, CityConfig.CORE_COL_MAX + 1):
+		for row in range(CityConfig.CORE_ROW_MIN, CityConfig.CORE_ROW_MAX + 1):
+			var center := CityConfig.block_center(col, row)
 			for k in OFFSETS.size():
-				var kind := (col * ROWS + row + k) % 4
+				var kind := (col * row_count + row + k) % 4
 				_add_prop(parent, kind,
-					center + OFFSETS[k] + Vector3(0.0, SIDEWALK_HEIGHT, 0.0),
+					center + OFFSETS[k] + Vector3(0.0, CityConfig.SIDEWALK_HEIGHT, 0.0),
 					"%d_%d_%d" % [col, row, k], concrete)
 
 
@@ -37,13 +34,17 @@ static func _add_prop(parent: Node3D, kind: int, position3: Vector3, tag: String
 			var lamp := _cylinder_prop(parent, position3, 0.16, 5.0, 140.0, concrete, tag)
 			_add_lamp_head(lamp)
 		1:
-			var red := _material(Color(0.55, 0.12, 0.10), 0.6, 0.2)
+			# El barril se mueve: material con UV de malla y tinte rojo propio.
+			var red := PbrMaterials.metal_uv(1.0).duplicate() as StandardMaterial3D
+			red.albedo_color = Color(0.55, 0.14, 0.12)
 			_cylinder_prop(parent, position3, 0.22, 0.75, 45.0, red, tag)
 		2:
-			var metal := _material(Color(0.20, 0.22, 0.20), 0.5, 0.6)
-			_cylinder_prop(parent, position3, 0.32, 0.9, 20.0, metal, tag)
+			_cylinder_prop(parent, position3, 0.32, 0.9, 20.0,
+				PbrMaterials.metal_uv(2.0), tag)
 		_:
-			var yellow := _material(Color(0.75, 0.55, 0.10), 0.7, 0.1)
+			# Buzón móvil: la copia permite teñirlo sin alterar el metal común.
+			var yellow := PbrMaterials.metal_uv(1.5).duplicate() as StandardMaterial3D
+			yellow.albedo_color = Color(0.72, 0.53, 0.12)
 			_box_prop(parent, position3, Vector3(1.8, 0.9, 0.35), 70.0, yellow, tag)
 
 
@@ -84,6 +85,10 @@ static func _add_lamp_head(body: RigidBody3D) -> void:
 		light.light_color = Color(1.0, 0.82, 0.5)
 		light.omni_range = 18.0
 		light.shadow_enabled = false
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = 40.0
+		light.distance_fade_length = 15.0
+		light.distance_fade_shadow = 15.0
 		light.position = Vector3(0.0, 2.55, 0.0)
 		body.add_child(light)
 		DayNight.register_light(light, 2.4)
@@ -114,6 +119,9 @@ static func _cylinder_prop(parent: Node3D, position3: Vector3, radius: float,
 	body.linear_damp = 0.2
 	body.angular_damp = 0.5
 	parent.add_child(body)
+	# Nace en reposo sobre la acera: dormido no cuesta solver y despierta solo
+	# al recibir un golpe.
+	body.sleeping = true
 	return body
 
 
@@ -138,3 +146,5 @@ static func _box_prop(parent: Node3D, position3: Vector3, size: Vector3, mass: f
 	body.linear_damp = 0.2
 	body.angular_damp = 0.5
 	parent.add_child(body)
+	# Igual que los cilindros: reposo inicial sin coste de simulación.
+	body.sleeping = true

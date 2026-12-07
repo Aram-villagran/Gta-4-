@@ -8,9 +8,6 @@ const PROMPT_RANGE := 3.0
 const ADVANCE_SECONDS := 120.0
 const HOURS_ADVANCED := 6.0
 
-const BRICK := Color(0.22, 0.13, 0.11)
-const TRIM := Color(0.32, 0.31, 0.30)
-const METAL := Color(0.29, 0.32, 0.35)
 const GLASS := Color(0.07, 0.10, 0.14)
 const NEON := Color(1.0, 0.28, 0.58)
 const LAMP := Color(1.0, 0.55, 0.78)
@@ -190,9 +187,9 @@ func _build() -> void:
 	if _built:
 		return
 	_built = true
-	_brick = _material(BRICK, 0.95, 0.0)
-	_trim = _material(TRIM, 0.85, 0.05)
-	_metal = _material(METAL, 0.35, 0.70)
+	_brick = PbrMaterials.brick()
+	_trim = PbrMaterials.roof()
+	_metal = PbrMaterials.metal()
 	_glass = _material(GLASS, 0.18, 0.35)
 	_neon = _material(NEON, 0.30, 0.0)
 	_neon.emission_enabled = true
@@ -206,7 +203,8 @@ func _build() -> void:
 
 
 func _build_body() -> void:
-	_box("Slab", Vector3(10.0, 0.2, 8.0), Vector3(0.0, 0.1, 0.0), _brick)
+	_box("Slab", Vector3(10.0, 0.2, 8.0), Vector3(0.0, 0.1, 0.0),
+		PbrMaterials.concrete())
 	_box("BackWall", Vector3(10.0, 6.0, 0.3), Vector3(0.0, 3.0, -3.85), _brick)
 	_box("LeftWall", Vector3(0.3, 6.0, 8.0), Vector3(-4.85, 3.0, 0.0), _brick)
 	_box("RightWall", Vector3(0.3, 6.0, 8.0), Vector3(4.85, 3.0, 0.0), _brick)
@@ -236,7 +234,8 @@ func _build_door() -> void:
 
 
 func _build_garage() -> void:
-	_box("GarageFloor", Vector3(4.6, 0.12, 5.4), Vector3(7.4, 0.06, 1.0), _trim)
+	_box("GarageFloor", Vector3(4.6, 0.12, 5.4), Vector3(7.4, 0.06, 1.0),
+		PbrMaterials.concrete())
 	_box("GarageBack", Vector3(4.6, 3.2, 0.25), Vector3(7.4, 1.6, -1.65), _brick)
 	_box("GarageSide", Vector3(0.25, 3.2, 5.4), Vector3(9.65, 1.6, 1.0), _brick)
 	_box("GarageRoof", Vector3(4.9, 0.2, 5.7), Vector3(7.4, 3.25, 1.0), _trim)

@@ -7,27 +7,39 @@ const TrafficLightScript := preload("res://scripts/world/traffic_light.gd")
 const WindowScript := preload("res://scripts/world/breakable_window.gd")
 const SpikeScript := preload("res://scripts/world/spike_strip.gd")
 
-const COLS := 4
-const ROWS := 3
-const SIDEWALK_Y := 0.18
+const CityConfig := preload("res://scripts/world/city_config.gd")
 
 
 static func populate(parent: Node3D) -> void:
-	for col in COLS:
-		for row in ROWS:
-			var center := Vector3(-75.0 + col * 50.0, 0.0, -50.0 + row * 50.0)
-			_spawn_hydrant(parent, center + Vector3(17.2, SIDEWALK_Y, 17.2))
+	for col in range(CityConfig.CORE_COL_MIN, CityConfig.CORE_COL_MAX + 1):
+		for row in range(CityConfig.CORE_ROW_MIN, CityConfig.CORE_ROW_MAX + 1):
+			var center := CityConfig.block_center(col, row)
+			_spawn_hydrant(parent, center + Vector3(17.2,
+				CityConfig.SIDEWALK_HEIGHT, 17.2))
 			if not (col == 2 and row == 1):
 				_spawn_window(parent, center + Vector3(-13.0, 0.0, -15.15))
 				_spawn_window(parent, center + Vector3(-5.0, 0.0, -15.15))
-	for i in 5:
-		for j in 4:
+	# Semáforos: solo los cruces del núcleo, recortando streets_x()/streets_z()
+	# a los índices de sus calles y alternándolos en damero.
+	var x_streets := CityConfig.streets_x()
+	var z_streets := CityConfig.streets_z()
+	var x_first := CityConfig.CORE_COL_MIN - CityConfig.COLS_MIN
+	var z_first := CityConfig.CORE_ROW_MIN - CityConfig.ROWS_MIN
+	var x_count := CityConfig.CORE_COL_MAX - CityConfig.CORE_COL_MIN + 2
+	var z_count := CityConfig.CORE_ROW_MAX - CityConfig.CORE_ROW_MIN + 2
+	for i in range(x_count):
+		for j in range(z_count):
 			if (i + j) % 2 == 0:
-				_spawn_light(parent, Vector3(-100.0 + i * 50.0 + 7.4,
-					SIDEWALK_Y, -75.0 + j * 50.0 + 7.4))
-	_spawn_spikes(parent, Vector3(-50.0, 0.02, -12.0), 0.0)
-	_spawn_spikes(parent, Vector3(50.0, 0.02, 30.0), PI * 0.5)
-	_spawn_spikes(parent, Vector3(0.0, 0.02, -40.0), 0.0)
+				_spawn_light(parent, Vector3(
+					x_streets[x_first + i] + 7.4, CityConfig.SIDEWALK_HEIGHT,
+					z_streets[z_first + j] + 7.4))
+	# Tiras de clavos: puntos fijos sobre tres calles verticales del núcleo.
+	var x_left := CityConfig.STREET_X0 + CityConfig.PITCH
+	var x_mid := CityConfig.STREET_X0 + CityConfig.PITCH * 2.0
+	var x_right := CityConfig.STREET_X0 + CityConfig.PITCH * 3.0
+	_spawn_spikes(parent, Vector3(x_left, 0.02, -12.0), 0.0)
+	_spawn_spikes(parent, Vector3(x_right, 0.02, 30.0), PI * 0.5)
+	_spawn_spikes(parent, Vector3(x_mid, 0.02, -40.0), 0.0)
 
 
 static func _spawn_hydrant(parent: Node3D, position3: Vector3) -> Node3D:
@@ -36,10 +48,9 @@ static func _spawn_hydrant(parent: Node3D, position3: Vector3) -> Node3D:
 	body.set_script(HydrantScript)
 	body.position = position3
 
-	var material := StandardMaterial3D.new()
+	# Hidrante fijo: triplanar de mundo con copia teñida de rojo.
+	var material := PbrMaterials.metal().duplicate() as StandardMaterial3D
 	material.albedo_color = Color(0.62, 0.08, 0.06)
-	material.metallic = 0.35
-	material.roughness = 0.5
 	var barrel := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 0.20
@@ -123,6 +134,8 @@ static func _spawn_light(parent: Node3D, position3: Vector3) -> Node3D:
 static func _spawn_spikes(parent: Node3D, position3: Vector3, yaw: float) -> Node3D:
 	var strip := Area3D.new()
 	strip.name = "SpikeStrip"
+	# Nadie la detecta como cuerpo; solo ella mira a los vehículos.
+	strip.monitorable = false
 	strip.set_script(SpikeScript)
 	strip.position = position3
 	strip.rotation = Vector3(0.0, yaw, 0.0)

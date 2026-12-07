@@ -125,11 +125,7 @@ func _build_interior() -> void:
 	var floor_mesh := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(40, 0.4, 30)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.08, 0.06, 0.1, 1.0)
-	mat.roughness = 0.2
-	mat.metallic = 0.3
-	mesh.material = mat
+	mesh.material = PbrMaterials.concrete()
 	floor_mesh.mesh = mesh
 	floor_body.add_child(floor_mesh)
 	var floor_col := CollisionShape3D.new()
@@ -172,11 +168,13 @@ func _build_interior() -> void:
 		add_child(light)
 
 	# Barra
-	_add_box("BarCounter", Vector3(8, 1.1, 1.5), Vector3(-12, 0.55, -8), Color(0.15, 0.08, 0.05))
+	_add_box("BarCounter", Vector3(8, 1.1, 1.5), Vector3(-12, 0.55, -8),
+		PbrMaterials.wood())
 	_add_neon_sign("Bar", Vector3(-12, 3.0, -8.5), Color(1, 0.4, 0.7))
 
 	# Zona VIP (separada visualmente)
-	_add_box("VIPPlatform", Vector3(8, 0.3, 6), Vector3(12, 0.15, -8), Color(0.2, 0.15, 0.1))
+	_add_box("VIPPlatform", Vector3(8, 0.3, 6), Vector3(12, 0.15, -8),
+		PbrMaterials.concrete())
 	_add_neon_sign("VIP", Vector3(12, 3.0, -8.5), Color(1, 0.8, 0.2))
 
 	# Salida
@@ -188,10 +186,7 @@ func _add_wall(position3: Vector3, size: Vector3) -> void:
 	var mesh := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = size
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.05, 0.04, 0.08, 1)
-	mat.roughness = 0.9
-	box.material = mat
+	box.material = PbrMaterials.plaster()
 	mesh.mesh = box
 	body.add_child(mesh)
 	var col := CollisionShape3D.new()
@@ -203,16 +198,14 @@ func _add_wall(position3: Vector3, size: Vector3) -> void:
 	add_child(body)
 
 
-func _add_box(box_name: String, size: Vector3, position3: Vector3, color: Color) -> void:
+func _add_box(box_name: String, size: Vector3, position3: Vector3,
+		material: Material) -> void:
 	var body := StaticBody3D.new()
 	body.name = box_name
 	var mesh := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = size
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.6
-	box.material = mat
+	box.material = material
 	mesh.mesh = box
 	body.add_child(mesh)
 	var col := CollisionShape3D.new()

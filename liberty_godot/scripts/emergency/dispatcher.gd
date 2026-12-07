@@ -5,6 +5,7 @@ extends Node3D
 
 const AmbulanceScript := preload("res://scripts/emergency/ambulance.gd")
 const FireTruckScript := preload("res://scripts/emergency/fire_truck.gd")
+const CityConfig := preload("res://scripts/world/city_config.gd")
 
 const AMBULANCE_COOLDOWN := 8.0
 const FIRE_COOLDOWN := 10.0
@@ -12,6 +13,9 @@ const MAX_AMBULANCES := 2
 const MAX_FIRE_TRUCKS := 2
 const SPAWN_MIN_DIST := 30.0
 const SPAWN_MAX_DIST := 45.0
+## Margen de seguridad alrededor de la lámina del puerto y sondas de respaldo.
+const HARBOR_MARGIN := 4.0
+const FALLBACK_PROBES := 12
 
 var _ambulances: Array = []
 var _fire_trucks: Array = []
@@ -38,6 +42,9 @@ func dispatch_ambulance(ped) -> Node:
 		return null
 	if ped == null or not is_instance_valid(ped) or not (ped is Node3D):
 		return null
+	# La bahía no tiene suelo: la ambulancia iría en recta sobre el agua.
+	if CityConfig.over_water((ped as Node3D).global_position, HARBOR_MARGIN):
+		return null
 	var ambulance: Node = AmbulanceScript.new()
 	ambulance.name = "Ambulance"
 	ambulance.set_target(ped)
@@ -59,6 +66,9 @@ func dispatch_fire_truck(target) -> Node:
 	elif target != null and is_instance_valid(target) and target is Node3D:
 		base = (target as Node3D).global_position
 	else:
+		return null
+	# La bahía no tiene suelo: el camión iría en recta sobre el agua.
+	if CityConfig.over_water(base, HARBOR_MARGIN):
 		return null
 	var truck: Node = FireTruckScript.new()
 	truck.name = "FireTruck"
@@ -138,13 +148,16 @@ func _on_vehicle_destroyed(vehicle) -> void:
 ## Busca un punto de calzada a 30-45 m del incidente; si falla, usa un desvío.
 func _spawn_position_near(base: Vector3) -> Vector3:
 	if not is_inside_tree():
-		return base + Vector3(30.0, 1.0, 0.0)
+		return _dry_crossing(base, false)
 	var space := get_world_3d().direct_space_state
 	for _attempt in 6:
 		var angle := randf_range(-PI, PI)
 		var distance := randf_range(SPAWN_MIN_DIST, SPAWN_MAX_DIST)
 		var candidate: Vector3 = base \
 			+ Vector3(cos(angle), 0.0, sin(angle)) * distance
+		# La lámina del puerto no tiene suelo: descartar antes de lanzar el rayo.
+		if CityConfig.over_water(candidate, HARBOR_MARGIN):
+			continue
 		var query := PhysicsRayQueryParameters3D.create(
 			candidate + Vector3.UP * 25.0, candidate + Vector3.DOWN * 25.0)
 		query.collision_mask = 1
@@ -152,10 +165,39 @@ func _spawn_position_near(base: Vector3) -> Vector3:
 		if hit.is_empty():
 			continue
 		var ground: Vector3 = hit["position"]
-		# Descartar tejados y estructuras altas: buscamos suelo de calzada.
-		if absf(ground.y - base.y) < 3.0:
+		# Descartar tejados, estructuras altas y agua: buscamos calzada seca.
+		if absf(ground.y - base.y) < 3.0 \
+				and not CityConfig.over_water(ground, HARBOR_MARGIN):
 			return ground
-	return base + Vector3(30.0, 1.0, 0.0)
+	return _dry_crossing(base, true)
+
+
+## Cruce seco más cercano; con raycast confirma que hay suelo de calzada.
+func _dry_crossing(base: Vector3, use_raycast: bool) -> Vector3:
+	var dry: Array[Vector3] = []
+	for point in CityConfig.crossings():
+		if not CityConfig.over_water(point, HARBOR_MARGIN):
+			dry.append(point)
+	if dry.is_empty():
+		return base
+	dry.sort_custom(func(a: Vector3, b: Vector3) -> bool:
+		return a.distance_squared_to(base) < b.distance_squared_to(base))
+	if not use_raycast:
+		return dry[0]
+	var space := get_world_3d().direct_space_state
+	for i in mini(dry.size(), FALLBACK_PROBES):
+		var point: Vector3 = dry[i]
+		var query := PhysicsRayQueryParameters3D.create(
+			point + Vector3.UP * 5.0, point + Vector3.DOWN * 10.0)
+		query.collision_mask = 1
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		var ground: Vector3 = hit["position"]
+		if absf(ground.y - base.y) < 3.0 \
+				and not CityConfig.over_water(ground, HARBOR_MARGIN):
+			return ground
+	return dry[0]
 
 
 func _cleanup() -> void:

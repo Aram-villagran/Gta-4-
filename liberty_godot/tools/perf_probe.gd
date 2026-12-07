@@ -4,6 +4,7 @@ extends SceneTree
 ##   GODOT --path . -s res://tools/perf_probe.gd
 ## No tocar ni minimizar la ventana mientras corre: se abren diez escenarios.
 
+const Presets := preload("res://scripts/core/graphics_presets.gd")
 const DISTRICT := "res://scenes/world/district_01.tscn"
 const BUILDER := "res://scripts/world/district_builder.gd"
 const SEDAN := "res://scenes/vehicle/sedan.tscn"
@@ -38,6 +39,7 @@ var _daynight: Node = null
 var _physics_sum := 0.0
 var _physics_count := 0
 var _build_ms := 0.0
+var _preset_id := ""
 
 
 func _initialize() -> void:
@@ -47,6 +49,12 @@ func _initialize() -> void:
 	print("GPU: %s" % RenderingServer.get_video_adapter_name())
 	print("CPU: %s" % OS.get_processor_name())
 	print("ventana: %s" % DisplayServer.window_get_size())
+	# Opcional: medir con un preset concreto, p. ej.
+	#   GODOT --path . -s res://tools/perf_probe.gd -- --preset=baja
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--preset="):
+			_preset_id = arg.trim_prefix("--preset=")
+	print("preset: %s" % (_preset_id if _preset_id != "" else "el de la escena"))
 	_steps = [
 		["a pie de día", func() -> void: _setup_walk(DAY_TIME, true)],
 		["a pie de noche", func() -> void: _setup_walk(NIGHT_TIME, true)],
@@ -100,6 +108,9 @@ func _start_step() -> void:
 	_physics_count = 0
 	print("· %s" % _steps[_step][0])
 	(_steps[_step][1] as Callable).call()
+	# Cada escenario instancia su propia escena y cámara: el preset se reaplica.
+	if _preset_id != "":
+		Presets.apply(self, root, _preset_id)
 
 
 func _setup_walk(night_hour: float, fog: bool) -> void:

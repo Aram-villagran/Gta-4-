@@ -2,6 +2,7 @@ extends Node
 ## Rebanada 6: escalada 3-6 con K-9, helicóptero y blindado; emergencias;
 ## arquetipos, testigos del 911, cuerpo a cuerpo y reacciones al robo.
 const FACTORY_PATH := "res://scripts/vehicle/traffic_factory.gd"
+const OPEN_GROUND := Vector3(700.0, 1.0, 700.0)  # fuera de la ciudad construida
 var _tree: SceneTree = null; var _check: Callable = Callable(); var _signals: Node = null
 var _wanted: Node = null
 var _player = null
@@ -133,7 +134,7 @@ func _rocket_stage() -> void:
 		_check.call(_ped.is_downed(), "el peatón queda inconsciente en el suelo")
 	_burn_car = load(FACTORY_PATH).create("sedan")
 	_tree.root.add_child(_burn_car)
-	_burn_car.global_position = Vector3(320.0, 1.0, 320.0)
+	_burn_car.global_position = OPEN_GROUND
 	_car_health = _burn_car.get_node_or_null("VehicleHealth")
 	_cars.append(_burn_car)
 	_car_health.take_damage(80.0, Vector3.ZERO, false)
@@ -247,7 +248,7 @@ func _melee_stage() -> void:
 	for kind in ["panic", "fight"]:
 		var car = load(FACTORY_PATH).create("sedan")
 		_tree.root.add_child(car)
-		car.global_position = Vector3(340.0 if kind == "panic" else 350.0, 1.0, 340.0)
+		car.global_position = OPEN_GROUND + Vector3(20.0 if kind == "panic" else 30.0, 0.0, 0.0)
 		_cars.append(car)
 		var theft = car.get_node_or_null("TheftReaction")
 		_check.call(theft != null, "el vehículo civil monta la reacción al robo")
@@ -283,8 +284,7 @@ func _first_ped() -> Node:
 		return ped
 	return null
 func _clear_police() -> void:
-	for node in _tree.get_nodes_in_group("police") + _tree.get_nodes_in_group("police_officers"):
-		node.queue_free()
+	for node in _tree.get_nodes_in_group("police") + _tree.get_nodes_in_group("police_officers"): node.queue_free()
 func _cleanup() -> void:
 	_escalation.clear_all()
 	_dispatcher.clear_all()

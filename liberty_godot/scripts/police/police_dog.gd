@@ -2,6 +2,8 @@ extends CharacterBody3D
 ## Perro policía K-9: cuadrúpedo rápido que persigue al jugador y lo muerde.
 ## No salta ni vuela: solo corre en horizontal y cae con la gravedad.
 
+const CityConfig := preload("res://scripts/world/city_config.gd")
+
 const RUN_SPEED := 9.0
 const BITE_RANGE := 1.9
 const BITE_DAMAGE := 14.0
@@ -54,6 +56,10 @@ func _physics_process(delta: float) -> void:
 	var blend := clampf(ACCEL_RATE * delta, 0.0, 1.0)
 	velocity.x = lerp(velocity.x, desired.x, blend)
 	velocity.z = lerp(velocity.z, desired.z, blend)
+	# La bahía no tiene suelo: el perro se queda en el borde del muelle.
+	if CityConfig.over_water(global_position + velocity * delta, 0.5):
+		velocity.x = 0.0
+		velocity.z = 0.0
 	if is_on_floor():
 		velocity.y = -0.2
 	else:

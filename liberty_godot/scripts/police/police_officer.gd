@@ -1,6 +1,8 @@
 extends CharacterBody3D
 ## Oficial de policía a pie: persigue al jugador y dispara cuando está a tiro.
 
+const CityConfig := preload("res://scripts/world/city_config.gd")
+
 ## Velocidad de carrera persiguiendo y de ronda con cero estrellas.
 const SPEED := 5.8
 const WALK_SPEED := 2.2
@@ -54,6 +56,10 @@ func _physics_process(delta: float) -> void:
 	elif dist < SHOOT_RANGE * 0.3:
 		target_vel = -direction * speed
 	target_vel += _avoidance(direction) * speed
+
+	# La bahía no tiene suelo: el oficial se detiene en el borde del muelle.
+	if CityConfig.over_water(global_position + target_vel * delta, 0.5):
+		target_vel = Vector3.ZERO
 
 	velocity.x = target_vel.x
 	velocity.z = target_vel.z

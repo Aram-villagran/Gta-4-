@@ -177,11 +177,11 @@ func _build_store() -> void:
 	if _built:
 		return
 	_built = true
-	var wood := _material(Color(0.36, 0.22, 0.12), 0.7, 0.0)
-	var wood_top := _material(Color(0.52, 0.34, 0.18), 0.55, 0.0)
-	var walls := _material(Color(0.18, 0.16, 0.15), 0.9, 0.05)
-	var floors := _material(Color(0.24, 0.22, 0.20), 0.95, 0.0)
-	var metal := _material(Color(0.12, 0.12, 0.13), 0.5, 0.4)
+	var wood := PbrMaterials.wood()
+	var wood_top := PbrMaterials.wood()
+	var walls := PbrMaterials.plaster()
+	var floors := PbrMaterials.concrete()
+	var metal := PbrMaterials.metal()
 	var marker := _material(Color(1.0, 0.74, 0.25), 0.4, 0.1)
 	marker.emission_enabled = true
 	marker.emission = Color(1.0, 0.62, 0.16)

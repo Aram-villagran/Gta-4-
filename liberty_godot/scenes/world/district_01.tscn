@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/game_manager.gd" id="1_manager"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
@@ -11,6 +11,9 @@
 [ext_resource type="Script" path="res://scripts/world/pay_n_spray.gd" id="9_paint"]
 [ext_resource type="Script" path="res://scripts/ui/cheat_console.gd" id="10_cheats"]
 [ext_resource type="Script" path="res://scripts/world/explosive_spawner.gd" id="11_explosives"]
+[ext_resource type="Script" path="res://scripts/world/wet_look.gd" id="12_wet"]
+[ext_resource type="Script" path="res://scripts/ui/graphics_menu.gd" id="13_gfx"]
+[ext_resource type="Script" path="res://scripts/world/city_streaming.gd" id="14_stream"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_night"]
 sky_top_color = Color(0.22, 0.48, 0.88, 1)
@@ -28,11 +31,16 @@ sky = SubResource("Sky_night")
 ambient_light_source = 3
 ambient_light_color = Color(0.55, 0.62, 0.75, 1)
 ambient_light_energy = 0.45
+ambient_light_sky_contribution = 0.5
 tonemap_mode = 3
 glow_enabled = true
 glow_intensity = 0.7
 glow_strength = 1.1
 glow_bloom = 0.12
+ssao_enabled = false
+ssao_radius = 1.2
+ssao_intensity = 1.6
+ssao_power = 1.5
 fog_enabled = true
 fog_light_color = Color(0.62, 0.7, 0.82, 1)
 fog_light_energy = 0.35
@@ -66,6 +74,9 @@ light_angular_distance = 1.2
 
 [node name="DistrictBuilder" type="Node3D" parent="."]
 script = ExtResource("6_district")
+
+[node name="WetLook" type="Node" parent="."]
+script = ExtResource("12_wet")
 
 [node name="WorldSpawner" type="Node3D" parent="."]
 script = ExtResource("7_spawner")
@@ -126,3 +137,10 @@ script = ExtResource("9_paint")
 script = ExtResource("10_cheats")
 
 [node name="HUD" parent="." instance=ExtResource("4_hud")]
+
+[node name="GraphicsMenu" type="CanvasLayer" parent="."]
+layer = 2
+script = ExtResource("13_gfx")
+
+[node name="CityStreaming" type="Node3D" parent="."]
+script = ExtResource("14_stream")

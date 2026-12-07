@@ -9,15 +9,15 @@ const PATROL_SCENE := "res://scenes/police/police_patrol.tscn"
 const ROUTE_FROM := Vector3(-100.0, 0.5, -50.0)
 const ROUTE_TO := Vector3(50.0, 0.5, 25.0)
 const ROUTE_LENGTH := 225.0
-## Ensayo de desatasco, sobre el asfalto abierto del borde del distrito.
-const STUCK_START := Vector3(150.0, 1.5, 120.0)
-const STUCK_PLAYER := Vector3(150.0, 1.0, 100.0)
-const STUCK_WALL := Vector3(150.0, 3.0, 116.8)
+## Persecución y desatasco sobre un suelo temporal lejos de la ciudad construida.
+const STUCK_START := Vector3(700.0, 1.5, 720.0)
+const STUCK_PLAYER := Vector3(700.0, 1.0, 700.0)
+const STUCK_WALL := Vector3(700.0, 3.0, 716.8)
 
 var _tree: SceneTree = null; var _check: Callable = Callable()
 var _signals: Node = null; var _wanted: Node = null; var _district: Node = null
 var _player = null; var _rig = null; var _ws = null
-var _wall: StaticBody3D = null
+var _wall: StaticBody3D = null; var _floor: StaticBody3D = null
 var _patrol = null
 var _muted: Array[Node] = []
 var _chase_gap := 0.0; var _stuck_gap := 0.0
@@ -125,17 +125,17 @@ func _aim_stopped() -> void:
 		_ws._switch_weapon(WeaponDefs.PISTOL)
 
 
-func _make_wall(wall_name: String, size: Vector3, position3: Vector3) -> void:
-	_wall = StaticBody3D.new()
-	_wall.name = wall_name
-	_wall.collision_layer = 1
+func _make_wall(wall_name: String, size: Vector3, position3: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = wall_name
+	body.collision_layer = 1
 	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
+	var box := BoxShape3D.new(); box.size = size
 	shape.shape = box
-	_wall.add_child(shape)
-	_tree.root.add_child(_wall)
-	_wall.global_position = position3
+	body.add_child(shape)
+	_tree.root.add_child(body)
+	body.global_position = position3
+	return body
 
 
 func _wall_setup() -> void:
@@ -145,7 +145,7 @@ func _wall_setup() -> void:
 	_rig._pitch_target = 0.0
 	_player.global_position = Vector3(0.0, 1.0, 0.0)
 	_player.rotation.y = 0.0
-	_make_wall("Slice8Wall", Vector3(10.0, 6.0, 0.5), Vector3(0.0, 3.0, 2.4))
+	_wall = _make_wall("Slice8Wall", Vector3(10.0, 6.0, 0.5), Vector3(0.0, 3.0, 2.4))
 	_rig.set_target(_player, false)
 
 
@@ -179,8 +179,7 @@ func _look_up_wall() -> void:
 
 ## ¿El tramo hombro→cámara está libre de geometría?
 func _ray_clear(camera_pos: Vector3) -> bool:
-	var query := PhysicsRayQueryParameters3D.create(
-		_rig.global_position, camera_pos, 1, [_player.get_rid()])
+	var query := PhysicsRayQueryParameters3D.create(_rig.global_position, camera_pos, 1, [_player.get_rid()])
 	var hit: Dictionary = _rig.get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.is_empty()
 
@@ -217,7 +216,9 @@ func _pursuit() -> void:
 	_tree.root.add_child(_patrol)
 	_patrol.global_position = ROUTE_FROM + Vector3.UP  # a ras se clava en el suelo
 	_patrol._player_ref = _player; _patrol._max_officers = 0
-	_player.global_position = Vector3(150.0, 1.0, 45.0)  # fuera de las calles: sin tráfico
+	# Suelo temporal fuera de la ciudad: zona despejada, sin tráfico ni manzanas.
+	_floor = _make_wall("Slice8Floor", Vector3(160.0, 0.4, 160.0), Vector3(700.0, -0.2, 700.0))
+	_player.global_position = STUCK_PLAYER
 	_patrol._last_known = _player.global_position
 	_patrol._update_ai(0.0, 0.016)
 	var aim: Vector3 = _patrol._aim_point
@@ -232,7 +233,7 @@ func _pursuit() -> void:
 func _chase_setup() -> void:
 	print("[47] A 3 estrellas la patrulla acorta la distancia")
 	if _patrol == null or _player == null: return
-	_patrol.global_transform = Transform3D(Basis(), Vector3(150.0, 1.5, 71.0))
+	_patrol.global_transform = Transform3D(Basis(), Vector3(700.0, 1.5, 726.0))
 	_patrol.linear_velocity = Vector3.ZERO; _patrol.angular_velocity = Vector3.ZERO
 	_patrol._has_los = true; _patrol._last_known = _player.global_position
 	_patrol._reverse_timer = 0.0; _patrol._stuck_time = 0.0; _patrol._stuck_anchor = Vector3.ZERO
@@ -259,7 +260,7 @@ func _stuck_setup() -> void:
 	# Arranca con dos tercios del margen ya consumidos: la pared está a 0,75 m.
 	_patrol._stuck_time = 2.0; _patrol._stuck_anchor = _patrol.global_position
 	_patrol._reverse_timer = 0.0
-	_make_wall("Slice8StuckWall", Vector3(16.0, 6.0, 0.5), STUCK_WALL)
+	_wall = _make_wall("Slice8StuckWall", Vector3(16.0, 6.0, 0.5), STUCK_WALL)
 	_stuck_gap = _patrol.global_position.distance_to(_wall.global_position)
 
 
@@ -275,15 +276,14 @@ func _stuck_free() -> void:
 
 
 func _cleanup() -> void:
-	if _patrol != null and is_instance_valid(_patrol):
-		_patrol.free()
+	if _patrol != null and is_instance_valid(_patrol): _patrol.free()
 	_patrol = null
-	if _wall != null and is_instance_valid(_wall):
-		_wall.free()
+	if _wall != null and is_instance_valid(_wall): _wall.free()
 	_wall = null
+	if _floor != null and is_instance_valid(_floor): _floor.free()
+	_floor = null
 	for system in _muted:
-		if is_instance_valid(system):
-			system.process_mode = Node.PROCESS_MODE_INHERIT
+		if is_instance_valid(system): system.process_mode = Node.PROCESS_MODE_INHERIT
 	_muted.clear()
 	if _wanted != null:
 		_wanted.set_stars(0)

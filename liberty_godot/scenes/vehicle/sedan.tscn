@@ -1,21 +1,63 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=27 format=3]
 
 [ext_resource type="Script" path="res://scripts/vehicle/sedan_controller.gd" id="1_controller"]
 [ext_resource type="Script" path="res://scripts/combat/vehicle_health.gd" id="2_health"]
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_lights.gd" id="3_lights"]
 
 [sub_resource type="StandardMaterial3D" id="Material_body"]
 albedo_color = Color(0.13, 0.16, 0.22, 1)
-metallic = 0.65
-roughness = 0.32
+metallic = 0.55
+roughness = 0.3
+clearcoat_enabled = true
+clearcoat_roughness = 0.08
+
+[sub_resource type="StandardMaterial3D" id="Material_roof"]
+albedo_color = Color(0.045, 0.05, 0.06, 1)
+metallic = 0.6
+roughness = 0.24
+clearcoat_enabled = true
+clearcoat_roughness = 0.1
 
 [sub_resource type="StandardMaterial3D" id="Material_glass"]
 albedo_color = Color(0.03, 0.05, 0.07, 1)
 metallic = 0.4
 roughness = 0.12
 
+[sub_resource type="StandardMaterial3D" id="Material_window"]
+albedo_color = Color(0.05, 0.07, 0.09, 0.45)
+transparency = 1
+metallic = 0.2
+roughness = 0.05
+metallic_specular = 0.8
+
+[sub_resource type="StandardMaterial3D" id="Material_chrome"]
+albedo_color = Color(0.82, 0.84, 0.88, 1)
+metallic = 1.0
+roughness = 0.12
+
+[sub_resource type="StandardMaterial3D" id="Material_grille"]
+albedo_color = Color(0.025, 0.027, 0.03, 1)
+metallic = 0.35
+roughness = 0.42
+
+[sub_resource type="StandardMaterial3D" id="Material_headlight"]
+albedo_color = Color(0.9, 0.92, 0.95, 1)
+roughness = 0.15
+emission_enabled = true
+emission = Color(1, 0.96, 0.86, 1)
+emission_energy_multiplier = 0.35
+
+[sub_resource type="StandardMaterial3D" id="Material_taillight"]
+albedo_color = Color(0.3, 0.02, 0.02, 1)
+roughness = 0.2
+emission_enabled = true
+emission = Color(1, 0.08, 0.05, 1)
+emission_energy_multiplier = 0.35
+
 [sub_resource type="StandardMaterial3D" id="Material_tire"]
 albedo_color = Color(0.035, 0.035, 0.04, 1)
-roughness = 0.92
+metallic_specular = 0.6
+roughness = 0.9
 
 [sub_resource type="BoxMesh" id="Mesh_chassis"]
 material = SubResource("Material_body")
@@ -31,6 +73,46 @@ top_radius = 0.33
 bottom_radius = 0.33
 height = 0.25
 radial_segments = 20
+
+[sub_resource type="BoxMesh" id="Mesh_roof"]
+material = SubResource("Material_roof")
+size = Vector3(1.46, 0.03, 1.9)
+
+[sub_resource type="BoxMesh" id="Mesh_windshield"]
+material = SubResource("Material_window")
+size = Vector3(1.32, 0.36, 0.02)
+
+[sub_resource type="BoxMesh" id="Mesh_rear_window"]
+material = SubResource("Material_window")
+size = Vector3(1.3, 0.32, 0.02)
+
+[sub_resource type="BoxMesh" id="Mesh_side_front"]
+material = SubResource("Material_window")
+size = Vector3(0.02, 0.32, 0.72)
+
+[sub_resource type="BoxMesh" id="Mesh_side_rear"]
+material = SubResource("Material_window")
+size = Vector3(0.02, 0.3, 0.9)
+
+[sub_resource type="BoxMesh" id="Mesh_sill"]
+material = SubResource("Material_chrome")
+size = Vector3(0.02, 0.025, 1.84)
+
+[sub_resource type="BoxMesh" id="Mesh_grille"]
+material = SubResource("Material_grille")
+size = Vector3(0.86, 0.14, 0.02)
+
+[sub_resource type="BoxMesh" id="Mesh_grille_bar"]
+material = SubResource("Material_chrome")
+size = Vector3(0.92, 0.025, 0.03)
+
+[sub_resource type="BoxMesh" id="Mesh_headlight"]
+material = SubResource("Material_headlight")
+size = Vector3(0.18, 0.11, 0.03)
+
+[sub_resource type="BoxMesh" id="Mesh_taillight"]
+material = SubResource("Material_taillight")
+size = Vector3(0.2, 0.11, 0.03)
 
 [sub_resource type="BoxShape3D" id="Shape_chassis"]
 size = Vector3(1.8, 1.05, 4)
@@ -54,6 +136,83 @@ mesh = SubResource("Mesh_chassis")
 [node name="Cabin" type="MeshInstance3D" parent="."]
 position = Vector3(0, 0.45, 0.15)
 mesh = SubResource("Mesh_cabin")
+
+[node name="Roof" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.71, 0.15)
+mesh = SubResource("Mesh_roof")
+
+[node name="Windshield" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+position = Vector3(0, 0.48, -0.855)
+mesh = SubResource("Mesh_windshield")
+
+[node name="RearWindow" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+position = Vector3(0, 0.48, 1.155)
+mesh = SubResource("Mesh_rear_window")
+
+[node name="WindowFrontLeft" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+position = Vector3(-0.755, 0.48, -0.38)
+mesh = SubResource("Mesh_side_front")
+
+[node name="WindowFrontRight" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+position = Vector3(0.755, 0.48, -0.38)
+mesh = SubResource("Mesh_side_front")
+
+[node name="WindowRearLeft" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+position = Vector3(-0.755, 0.48, 0.55)
+mesh = SubResource("Mesh_side_rear")
+
+[node name="WindowRearRight" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+position = Vector3(0.755, 0.48, 0.55)
+mesh = SubResource("Mesh_side_rear")
+
+[node name="SillLeft" type="MeshInstance3D" parent="."]
+position = Vector3(-0.756, 0.305, 0.13)
+mesh = SubResource("Mesh_sill")
+
+[node name="SillRight" type="MeshInstance3D" parent="."]
+position = Vector3(0.756, 0.305, 0.13)
+mesh = SubResource("Mesh_sill")
+
+[node name="Grille" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.02, -2.006)
+mesh = SubResource("Mesh_grille")
+
+[node name="GrilleBarTop" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.045, -2.025)
+mesh = SubResource("Mesh_grille_bar")
+
+[node name="GrilleBarBottom" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.085, -2.025)
+mesh = SubResource("Mesh_grille_bar")
+
+[node name="SedanLights" type="Node3D" parent="."]
+script = ExtResource("3_lights")
+
+[node name="HeadlightLeft" type="MeshInstance3D" parent="SedanLights"]
+cast_shadow = 0
+position = Vector3(-0.8, 0.02, -2.008)
+mesh = SubResource("Mesh_headlight")
+
+[node name="HeadlightRight" type="MeshInstance3D" parent="SedanLights"]
+cast_shadow = 0
+position = Vector3(0.8, 0.02, -2.008)
+mesh = SubResource("Mesh_headlight")
+
+[node name="TaillightLeft" type="MeshInstance3D" parent="SedanLights"]
+cast_shadow = 0
+position = Vector3(-0.78, 0.02, 2.008)
+mesh = SubResource("Mesh_taillight")
+
+[node name="TaillightRight" type="MeshInstance3D" parent="SedanLights"]
+cast_shadow = 0
+position = Vector3(0.78, 0.02, 2.008)
+mesh = SubResource("Mesh_taillight")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0.1, 0)

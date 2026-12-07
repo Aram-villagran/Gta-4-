@@ -25,6 +25,7 @@ var _anchor := Vector3.ZERO
 var _built := false
 var _floor_material: StandardMaterial3D
 var _wall_material: StandardMaterial3D
+var _ceiling_material: StandardMaterial3D
 var _ramp_material: StandardMaterial3D
 var _lamp_material: StandardMaterial3D
 
@@ -57,22 +58,16 @@ func _build() -> void:
 	_build_area()
 
 func _build_materials() -> void:
-	_floor_material = _material(Color(0.032, 0.034, 0.040), 0.94, 0.0)
-	_wall_material = _material(Color(0.072, 0.075, 0.085), 0.88, 0.05)
-	_ramp_material = _material(Color(0.050, 0.052, 0.060), 0.92, 0.0)
+	_floor_material = PbrMaterials.asphalt()
+	_wall_material = PbrMaterials.metal()
+	_ceiling_material = PbrMaterials.concrete()
+	_ramp_material = PbrMaterials.metal()
 	_lamp_material = StandardMaterial3D.new()
 	_lamp_material.albedo_color = Color(0.12, 0.08, 0.03)
 	_lamp_material.roughness = 0.4
 	_lamp_material.emission_enabled = true
 	_lamp_material.emission = LAMP_COLOR
 	_lamp_material.emission_energy_multiplier = 3.0
-
-func _material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	material.metallic = metallic
-	return material
 
 func _build_shell() -> void:
 	var length := TUNNEL_HALF_LENGTH * 2.0
@@ -86,7 +81,7 @@ func _build_shell() -> void:
 			FLOOR_Y + INTERIOR_HEIGHT * 0.5, 0.0), _wall_material)
 	_add_static_box("TunnelCeiling",
 		Vector3(HALF_WIDTH * 2.0 + WALL_THICKNESS * 2.0, 0.5, length),
-		Vector3(0.0, CEILING_Y + 0.25, 0.0), _wall_material)
+		Vector3(0.0, CEILING_Y + 0.25, 0.0), _ceiling_material)
 
 func _build_ramps() -> void:
 	var drop := -FLOOR_Y

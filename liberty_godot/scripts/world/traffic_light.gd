@@ -24,10 +24,9 @@ func _ready() -> void:
 
 
 func _build_geometry() -> void:
-	var pole_material := StandardMaterial3D.new()
+	# Poste, brazo y caja comparten el metal fijo; las lentes siguen emisivas.
+	var pole_material := PbrMaterials.metal().duplicate() as StandardMaterial3D
 	pole_material.albedo_color = Color(0.12, 0.13, 0.14)
-	pole_material.metallic = 0.7
-	pole_material.roughness = 0.35
 
 	var pole := MeshInstance3D.new()
 	var cylinder := CylinderMesh.new()
@@ -85,6 +84,8 @@ func _build_sensor() -> void:
 	_sensor.name = "ImpactSensor"
 	_sensor.collision_layer = 0
 	_sensor.collision_mask = 2
+	# Solo detecta vehículos: que otras áreas no la detecten a ella.
+	_sensor.monitorable = false
 	var shape := SphereShape3D.new()
 	shape.radius = SENSOR_RADIUS
 	var collision := CollisionShape3D.new()

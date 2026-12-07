@@ -29,7 +29,7 @@ var _sign_material: StandardMaterial3D
 
 
 func _ready() -> void:
-	_concrete = _material(Color(0.22, 0.21, 0.20), 0.9, 0.0)
+	_concrete = PbrMaterials.concrete()
 	_sign_material = _material(Color(0.95, 0.72, 0.12), 0.4, 0.1)
 	_sign_material.emission_enabled = true
 	_sign_material.emission = Color(1.0, 0.72, 0.15)
@@ -156,7 +156,7 @@ func _build_structure() -> void:
 			Vector3(side * (GARAGE_WIDTH * 0.5 - 0.25), WALL_HEIGHT * 0.5, 0.0),
 			_concrete)
 	_add_static_box("GarageRoof", Vector3(GARAGE_WIDTH, 0.4, GARAGE_DEPTH),
-		Vector3(0.0, WALL_HEIGHT + 0.2, 0.0), _concrete)
+		Vector3(0.0, WALL_HEIGHT + 0.2, 0.0), PbrMaterials.roof())
 
 	var light := OmniLight3D.new()
 	light.name = "GarageLamp"

@@ -3,6 +3,7 @@ extends Node3D
 ## callejones del distrito. Posiciones fijas: misma escena en cada ejecución.
 
 const ExplosiveProp := preload("res://scripts/world/explosive_prop.gd")
+const CityConfig := preload("res://scripts/world/city_config.gd")
 
 const BLOCKS: Array[Vector2i] = [
 	Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0),
@@ -16,9 +17,6 @@ const ALLEYS: Array[Vector2] = [
 	Vector2(17.2, 5.5), Vector2(-17.2, -5.5),
 	Vector2(5.5, 17.2), Vector2(-5.5, -17.2),
 ]
-const BLOCK_X: Array[float] = [-75.0, -25.0, 25.0, 75.0]
-const BLOCK_Z: Array[float] = [-50.0, 0.0, 50.0]
-const SIDEWALK_Y := 0.18
 const BARREL_HEIGHT := 0.55
 const PUMP_HEIGHT := 0.85
 
@@ -26,7 +24,8 @@ const PUMP_HEIGHT := 0.85
 func _ready() -> void:
 	for i in BLOCKS.size():
 		var block := BLOCKS[i]
-		var center := Vector2(BLOCK_X[block.x], BLOCK_Z[block.y])
+		var origin := CityConfig.block_center(block.x, block.y)
+		var center := Vector2(origin.x, origin.z)
 		_spawn("barrel", center + CORNERS[i % CORNERS.size()], i * 0.7)
 		_spawn("barrel", center + CORNERS[(i + 2) % CORNERS.size()],
 			i * 0.7 + 0.4)
@@ -40,6 +39,6 @@ func _spawn(kind: String, point: Vector2, yaw: float) -> void:
 	prop.name = "%s_%d" % [label, get_child_count()]
 	prop.configure(kind)
 	var lift := BARREL_HEIGHT if kind == "barrel" else PUMP_HEIGHT
-	prop.position = Vector3(point.x, SIDEWALK_Y + lift, point.y)
+	prop.position = Vector3(point.x, CityConfig.SIDEWALK_HEIGHT + lift, point.y)
 	prop.rotation = Vector3(0.0, yaw, 0.0)
 	add_child(prop)

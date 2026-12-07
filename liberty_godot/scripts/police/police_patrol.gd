@@ -1,11 +1,10 @@
 extends VehicleBody3D
-## Patrulla policial: persigue al jugador por el callejero, corta el paso a
-## partir de 3 estrellas, se desatasca sola y despliega oficiales a pie cuando
-## el jugador baja del vehículo.
+## Patrulla policial: persigue, corta el paso y despliega oficiales a pie.
 
 const VehicleMotion := preload("res://scripts/vehicle/vehicle_motion.gd")
 const VehicleFX := preload("res://scripts/visual/vehicle_fx.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
+const CityConfig := preload("res://scripts/world/city_config.gd")
 const WHEEL_RADIUS := 0.33
 const WHEELBASE := 2.60
 const TRACK_WIDTH := 1.55
@@ -74,9 +73,7 @@ var _hunter := false
 @onready var _rear_left: VehicleWheel3D = $WheelRearLeft
 @onready var _rear_right: VehicleWheel3D = $WheelRearRight
 @onready var _tires: Array[MeshInstance3D] = [
-	$WheelFrontLeft/Tire, $WheelFrontRight/Tire,
-	$WheelRearLeft/Tire, $WheelRearRight/Tire
-]
+	$WheelFrontLeft/Tire, $WheelFrontRight/Tire, $WheelRearLeft/Tire, $WheelRearRight/Tire]
 
 
 func _ready() -> void:
@@ -114,11 +111,9 @@ func _update_senses(delta: float) -> void:
 		return
 	_los_timer = LOS_INTERVAL
 	_has_los = _sees_player()
+	_lost_timer = 0.0 if _has_los else _lost_timer + LOS_INTERVAL
 	if _has_los:
 		_last_known = _player_ref.global_position
-		_lost_timer = 0.0
-	else:
-		_lost_timer += LOS_INTERVAL
 
 
 func _sees_player() -> bool:
@@ -164,27 +159,25 @@ func _update_ai(forward_speed: float, delta: float) -> void:
 		_throttle = 0.0
 
 
-## Punto al que se dirige la patrulla: el jugador, su última posición conocida,
-## un cruce por delante o el destino de ronda cuando no hay búsqueda.
+## Punto al que apunta la patrulla: jugador, última posición o ronda.
 func _chase_point(stars: int, delta: float) -> Vector3:
 	if stars <= 0:
 		_update_patrol(delta)
 		return _patrol_target
 	if not _has_los and _lost_timer >= LOST_PATROL_TIME:
-		return RoadGraph.nearest_crossing(_last_known)
-	var target: Vector3 = _last_known
+		return _dry_point(RoadGraph.nearest_crossing(_last_known))
+	var target: Vector3 = _dry_point(_last_known)
 	if _has_los:
-		target = _player_ref.global_position
+		target = _dry_point(_player_ref.global_position)
 		if stars >= HUNTER_STARS and _hunter:
-			target += _player_velocity() * PREDICT_TIME
+			target = _dry_point(target + _player_velocity() * PREDICT_TIME)
 	if target.distance_to(global_position) < PIT_RANGE and not _player_ref.visible:
 		target += _player_ref.global_transform.basis.x * 2.2
 	_route_timer -= delta
 	if _route_timer <= 0.0:
 		_route_timer = ROUTE_REFRESH
-		_route_target = RoadGraph.next_corner(global_position, target)
-	return target if target.distance_to(global_position) <= PURSUIT_RANGE \
-		else _route_target
+		_route_target = _dry_point(RoadGraph.next_corner(global_position, target))
+	return target if target.distance_to(global_position) <= PURSUIT_RANGE else _route_target
 
 
 ## Ronda normal: un cruce lejos del jugador y de las demás patrullas.
@@ -200,6 +193,8 @@ func _pick_crossing() -> Vector3:
 	var best := RoadGraph.nearest_crossing(global_position)
 	var best_score := -INF
 	for cross in RoadGraph.crossings():
+		if CityConfig.over_water(cross, 2.0):
+			continue
 		var score := global_position.distance_to(cross)
 		if cross.distance_to(_player_ref.global_position) < PATROL_PLAYER_CLEARANCE:
 			score -= 120.0
@@ -211,6 +206,15 @@ func _pick_crossing() -> Vector3:
 			best_score = score
 			best = cross
 	return best
+
+
+## Punto seco: el muelle (x=300) o la calle que bordea la bahía (z=±125).
+func _dry_point(point: Vector3) -> Vector3:
+	if not CityConfig.over_water(point, 2.0):
+		return point
+	var dock := Vector3(300.0, CityConfig.ROAD_Y, point.z)
+	var rim := Vector3(point.x, CityConfig.ROAD_Y, 125.0 if point.z >= 0.0 else -125.0)
+	return dock if dock.distance_to(point) < rim.distance_to(point) else rim
 
 
 ## Desatasco: si en 3 s avanza menos de 1,2 m, retrocede 1,4 s con el volante
@@ -258,11 +262,10 @@ func _drive(forward_speed: float, delta: float) -> void:
 
 	if _braking and forward_speed > 0.6:
 		brake_force = MAX_BRAKE_FORCE
+	elif _braking and forward_speed > -REVERSE_SPEED_LIMIT:
+		engine_force = REVERSE_FORCE
 	elif _braking:
-		if forward_speed > -REVERSE_SPEED_LIMIT:
-			engine_force = REVERSE_FORCE
-		else:
-			brake_force = PARK_BRAKE
+		brake_force = PARK_BRAKE
 	elif _throttle > 0.0:
 		# Jolt empuja +Z con fuerza positiva; se niega para avanzar hacia -Z.
 		engine_force = -clampf(MAX_ENGINE_FORCE * ENGINE_FORCE_FACTOR * _throttle,
@@ -294,5 +297,4 @@ func set_input_override(throttle: float, braking: bool, steer: float) -> void:
 
 
 func take_damage(_amount: float, _impulse: Vector3 = Vector3.ZERO, from_player: bool = false) -> void:
-	if from_player:
-		WantedManager.add_crime("police_shot")
+	if from_player: WantedManager.add_crime("police_shot")

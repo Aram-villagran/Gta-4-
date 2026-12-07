@@ -149,12 +149,12 @@ func _exit_tree() -> void:
 
 ## Construcción de la vía ----------------------------------------------------
 func _build_materials() -> void:
-	_deck_material = _material(Color(0.16, 0.17, 0.18), 0.45, 0.7)
-	_concrete_material = _material(Color(0.58, 0.57, 0.53), 0.0, 0.9)
-	_steel_material = _material(Color(0.42, 0.44, 0.46), 0.85, 0.3)
+	_deck_material = PbrMaterials.roof()
+	_concrete_material = PbrMaterials.concrete()
+	_steel_material = PbrMaterials.metal()
 	_yellow_material = _material(Color(0.95, 0.72, 0.08), 0.0, 0.5,
 		Color(0.95, 0.62, 0.05), 1.4)
-	_train_material = _material(Color(0.20, 0.22, 0.24), 0.6, 0.4)
+	_train_material = PbrMaterials.metal_uv(2.0)
 	_window_material = _material(Color(0.04, 0.09, 0.13), 0.8, 0.15)
 func _build_deck() -> void:
 	_static_box(Vector3(TRACK_LENGTH, DECK_THICKNESS, DECK_WIDTH),
@@ -189,7 +189,7 @@ func _build_station(station_x: float) -> void:
 		TRACK_Z + DECK_WIDTH * 0.5 + 0.08), _yellow_material)
 	var booth_x := station_x + 4.5
 	_static_box(Vector3(2.2, 2.4, 1.8),
-		Vector3(booth_x, DECK_Y + 1.2, PLATFORM_Z), _train_material)
+		Vector3(booth_x, DECK_Y + 1.2, PLATFORM_Z), _concrete_material)
 	_mesh_box(Vector3(2.6, 0.15, 2.2),
 		Vector3(booth_x, DECK_Y + 2.475, PLATFORM_Z), _deck_material)
 	_mesh_box(Vector3(0.12, 3.0, 0.12),

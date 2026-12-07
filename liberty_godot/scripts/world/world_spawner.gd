@@ -1,9 +1,13 @@
 extends Node3D
 ## Pobla el distrito con tráfico civil y peatones al arrancar.
-## Mantiene un número fijo de cada entidad y las recicla cuando salen de rango.
+## Mantiene un número fijo de cada entidad, usa la cuadrícula compartida de
+## city_config.gd y las recicla cuando salen de rango. Las posiciones iniciales
+## se quedan en el núcleo 4 × 3, que es la parte que district_builder.gd
+## construye siempre; el streaming se encarga de la ciudad exterior.
 
 const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
 const StreetDestruction := preload("res://scripts/world/street_destruction.gd")
+const CityConfig := preload("res://scripts/world/city_config.gd")
 const PEDESTRIAN_SCENE := preload("res://scenes/pedestrian/pedestrian.tscn")
 
 ## Mezcla de clases: mayoría de sedanes, con SUV, deportivos y camiones.
@@ -14,9 +18,15 @@ const TRAFFIC_MIX: Array[String] = [
 const TRAFFIC_COUNT := 10
 const PEDESTRIAN_COUNT := 24
 
-const STREET_X: Array[float] = [-100.0, -50.0, 0.0, 50.0, 100.0]
-const STREET_Z: Array[float] = [-75.0, -25.0, 25.0, 75.0]
-const SIDEWALK_Y := 0.18
+## Margen de calle más allá de la última manzana del núcleo y desvío lateral
+## para no aparecer sobre la línea central.
+const STREET_MARGIN := 20.0
+const LANE_JITTER := 2.0
+## Distancia de la acera al borde de la manzana.
+const SIDEWALK_INSET := 1.5
+## Margen de seguridad alrededor de la lámina del puerto y reintentos.
+const HARBOR_MARGIN := 4.0
+const SPAWN_ATTEMPTS := 8
 
 var _rng := RandomNumberGenerator.new()
 
@@ -54,25 +64,62 @@ func _attach_roles(ped: Node) -> void:
 	ped.add_child(roles)
 
 
+## Calles del núcleo, derivadas de los índices de city_config.gd.
+func _core_streets(origin: float, first_index: int, last_index: int) -> Array[float]:
+	var out: Array[float] = []
+	for index in range(first_index, last_index + 1):
+		out.append(origin + float(index) * CityConfig.PITCH)
+	return out
+
+
 func _random_street_position() -> Vector3:
-	# Elegir una calle (x fijo, z variable) o (z fijo, x variable)
+	for _attempt in SPAWN_ATTEMPTS:
+		var candidate := _street_candidate()
+		if not _over_harbor_water(candidate):
+			return candidate
+	# Respaldo: esquina suroeste del núcleo, siempre sobre asfalto seco.
+	return Vector3(CityConfig.STREET_X0, 0.0, CityConfig.STREET_Z0)
+
+
+func _street_candidate() -> Vector3:
+	var x_streets := _core_streets(CityConfig.STREET_X0,
+		CityConfig.CORE_COL_MIN, CityConfig.CORE_COL_MAX + 1)
+	var z_streets := _core_streets(CityConfig.STREET_Z0,
+		CityConfig.CORE_ROW_MIN, CityConfig.CORE_ROW_MAX + 1)
+	# Elegir una calle (x fijo, z variable) o (z fijo, x variable).
 	if _rng.randf() < 0.5:
-		var sx: float = STREET_X[_rng.randi_range(0, STREET_X.size() - 1)]
-		var z := _rng.randf_range(-120.0, 120.0)
-		return Vector3(sx + _rng.randf_range(-2.0, 2.0), 0.0, z)
+		var sx: float = x_streets[_rng.randi_range(0, x_streets.size() - 1)]
+		var z := _rng.randf_range(z_streets.front() - STREET_MARGIN,
+			z_streets.back() + STREET_MARGIN)
+		return Vector3(sx + _rng.randf_range(-LANE_JITTER, LANE_JITTER), 0.0, z)
 	else:
-		var sz: float = STREET_Z[_rng.randi_range(0, STREET_Z.size() - 1)]
-		var x := _rng.randf_range(-120.0, 120.0)
-		return Vector3(x, 0.0, sz + _rng.randf_range(-2.0, 2.0))
+		var sz: float = z_streets[_rng.randi_range(0, z_streets.size() - 1)]
+		var x := _rng.randf_range(x_streets.front() - STREET_MARGIN,
+			x_streets.back() + STREET_MARGIN)
+		return Vector3(x, 0.0, sz + _rng.randf_range(-LANE_JITTER, LANE_JITTER))
 
 
 func _random_sidewalk_position() -> Vector3:
-	# Elegir una manzana y una posición en el perímetro de la acera
-	var col := _rng.randi_range(0, 3)
-	var row := _rng.randi_range(0, 2)
-	var center := Vector3(-75.0 + col * 50.0, SIDEWALK_Y, -50.0 + row * 50.0)
+	for _attempt in SPAWN_ATTEMPTS:
+		var candidate := _sidewalk_candidate()
+		if not _over_harbor_water(candidate):
+			return candidate
+	# Respaldo: acera sur de la primera manzana del núcleo.
+	var fallback := CityConfig.block_center(
+		CityConfig.CORE_COL_MIN, CityConfig.CORE_ROW_MIN)
+	fallback.y = CityConfig.SIDEWALK_HEIGHT
+	return fallback + Vector3(0.0, 0.0,
+		-CityConfig.BLOCK_SIZE * 0.5 + SIDEWALK_INSET)
+
+
+func _sidewalk_candidate() -> Vector3:
+	# Elegir una manzana del núcleo y una posición en el perímetro de la acera.
+	var col := _rng.randi_range(CityConfig.CORE_COL_MIN, CityConfig.CORE_COL_MAX)
+	var row := _rng.randi_range(CityConfig.CORE_ROW_MIN, CityConfig.CORE_ROW_MAX)
+	var center := CityConfig.block_center(col, row)
+	center.y = CityConfig.SIDEWALK_HEIGHT
 	var side := _rng.randi_range(0, 3)
-	var half := 16.5
+	var half := CityConfig.BLOCK_SIZE * 0.5 - SIDEWALK_INSET
 	match side:
 		0:
 			return center + Vector3(_rng.randf_range(-half, half), 0.0, -half)
@@ -82,6 +129,14 @@ func _random_sidewalk_position() -> Vector3:
 			return center + Vector3(-half, 0.0, _rng.randf_range(-half, half))
 		_:
 			return center + Vector3(half, 0.0, _rng.randf_range(-half, half))
+
+
+## La bahía del puerto no tiene suelo: ni coches ni peatones deben aparecer
+## sobre ella, con margen para no quedar al borde de la lámina.
+func _over_harbor_water(position3: Vector3) -> bool:
+	return position3.x >= CityConfig.HARBOR_WATER_X - HARBOR_MARGIN \
+		and position3.x <= CityConfig.HARBOR_MAX_X + HARBOR_MARGIN \
+		and absf(position3.z) <= CityConfig.HARBOR_HALF_Z + HARBOR_MARGIN
 
 
 func _random_cardinal_yaw() -> float:

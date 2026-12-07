@@ -128,7 +128,8 @@ func _stage_vehicle_classes() -> void:
 	var factory = load("res://scripts/vehicle/traffic_factory.gd")
 	for kind in factory.profile_names():
 		var vehicle = factory.create(kind)
-		vehicle.position = Vector3(300.0 + _vehicles.size() * 8.0, 1.0, 300.0)
+		# Fuera de la ciudad construida: las clases y la grúa no necesitan suelo.
+		vehicle.position = Vector3(700.0 + _vehicles.size() * 8.0, 1.0, 700.0)
 		_tree.root.add_child(vehicle)
 		vehicle.set_physics_process(false)
 		_vehicles.append(vehicle)
@@ -158,7 +159,7 @@ func _stage_radio_and_tow() -> void:
 		radio.cycle(1)
 		_check.call(radio.current_name() != first, "la rueda cambia de emisora")
 		radio.set_driving(false)
-	_tow.global_position = Vector3(310.0, 1.2, 310.0)
+	_tow.global_position = Vector3(710.0, 1.2, 710.0)
 	_tow.global_rotation = Vector3.ZERO
 	_target.global_position = _tow.global_position + Vector3(0.0, 0.0, 4.0)
 	_tow.get_node("TowHook").try_hook()

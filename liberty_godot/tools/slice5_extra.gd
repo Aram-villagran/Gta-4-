@@ -3,6 +3,10 @@ extends Node
 ## drive-by, eyección frontal, piezas desprendibles, fuego del Molotov y
 ## barra de bebidas del club. Se ejecutan desde tools/slice2_smoke.gd.
 
+## Zona de pruebas fuera de la ciudad construida: sin manzanas, muros ni tráfico.
+## Los vehículos de estas comprobaciones no necesitan suelo.
+const OPEN_GROUND := Vector3(700.0, 1.0, 700.0)
+
 var _tree: SceneTree = null
 var _district: Node = null
 var _check: Callable = Callable()
@@ -92,7 +96,7 @@ func _stage_vehicle() -> void:
 	_vehicle = factory.create("sedan")
 	_tree.root.add_child(_vehicle)
 	_vehicle.set_physics_process(false)
-	_vehicle.global_position = Vector3(320.0, 1.0, 320.0)
+	_vehicle.global_position = OPEN_GROUND
 	_check.call((_vehicle.collision_layer & 2) != 0,
 		"los vehículos ocupan la capa 2 (capa=%d)" % _vehicle.collision_layer)
 	_extras = _vehicle.get_node_or_null("VehicleExtras")
@@ -138,7 +142,7 @@ func _stage_place_car() -> void:
 	print("[22] Pulso sobre un auto real, fuego y barra")
 	_vehicle.freeze = false
 	# Aislado en el vacío: nada del entorno amortigua el impulso del pulso.
-	_vehicle.global_position = Vector3(320.0, 30.0, 320.0)
+	_vehicle.global_position = Vector3(OPEN_GROUND.x, 30.0, OPEN_GROUND.z)
 	_vehicle.linear_velocity = Vector3.ZERO
 	_vehicle.angular_velocity = Vector3.ZERO
 
@@ -194,7 +198,7 @@ func _stage_death_setup() -> void:
 	var factory = load("res://scripts/vehicle/traffic_factory.gd")
 	_death_car = factory.create("sedan")
 	_tree.root.add_child(_death_car)
-	_death_car.global_position = Vector3(330.0, 1.0, 320.0)
+	_death_car.global_position = OPEN_GROUND + Vector3(10.0, 0.0, 0.0)
 	_district._enter_vehicle(_death_car)
 	_barrel = load("res://scripts/world/explosive_prop.gd").new()
 	_tree.root.add_child(_barrel)

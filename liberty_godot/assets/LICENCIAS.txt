@@ -1,0 +1,19 @@
+LIBERTY — licencias de assets externos
+Todos los paquetes son CC0 1.0 (dominio público). Se descargaron el 2026-12-07
+en resolución 1K y se conservan los mapas usados (color, normal, rugosidad,
+oclusión/ARM y emisión cuando el paquete la trae).
+
+POLY HAVEN — https://polyhaven.com — licencia CC0
+  asphalt_02              Asfalto. Autor: Rob Tuytel. https://polyhaven.com/a/asphalt_02
+  concrete                Concreto. Autor: Rob Tuytel. https://polyhaven.com/a/concrete
+  brick_4                 Ladrillo. Autor: Rob Tuytel. https://polyhaven.com/a/brick_4
+  concrete_block_wall_02  Muro de bloques. Autor: Charlotte Baglioni. https://polyhaven.com/a/concrete_block_wall_02
+  grey_plaster_02         Yeso gris. Autor: Rob Tuytel. https://polyhaven.com/a/grey_plaster_02
+  metal_plate_02          Placa metálica. Autor: Rob Tuytel. https://polyhaven.com/a/metal_plate_02
+  fine_grained_wood       Madera de grano fino. Autor: Rob Tuytel. https://polyhaven.com/a/fine_grained_wood
+  rectangular_paving      Banqueta de losas. Autor: Dimitrios Savva. https://polyhaven.com/a/rectangular_paving
+
+AMBIENTCG — https://ambientcg.com — licencia CC0
+  Facade009               Fachada con ventanas. Autor: ambientCG. https://ambientcg.com/view?id=Facade009
+  Facade012               Fachada con ventanas y emisión nocturna. Autor: ambientCG. https://ambientcg.com/view?id=Facade012
+  Facade014               Fachada con ventanas y emisión nocturna. Autor: ambientCG. https://ambientcg.com/view?id=Facade014

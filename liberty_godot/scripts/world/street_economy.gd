@@ -30,18 +30,23 @@ class HotDogCart extends StaticBody3D:
 		add_to_group("interactables")
 		_build()
 	func _build() -> void:
-		var red := _mat(Color(0.80, 0.10, 0.08), 0.45, 0.25)
-		var silver := _mat(Color(0.72, 0.74, 0.78), 0.3, 0.7)
-		var yellow := _mat(Color(1.0, 0.78, 0.10), 0.4, 0.1)
-		var rubber := _mat(Color(0.06, 0.06, 0.07), 0.8)
+		# El carrito se desplaza; UV de malla para que la textura no resbale.
+		var metal := PbrMaterials.metal_uv(1.5)
+		var wood := PbrMaterials.wood_uv(1.5)
+		var red := metal.duplicate() as StandardMaterial3D
+		red.albedo_color = Color(0.80, 0.10, 0.08)
+		var yellow := wood.duplicate() as StandardMaterial3D
+		yellow.albedo_color = Color(1.0, 0.78, 0.10)
+		var rubber := wood.duplicate() as StandardMaterial3D
+		rubber.albedo_color = Color(0.06, 0.06, 0.07)
 		_box(Vector3(1.4, 0.6, 0.75), Vector3(0.0, 0.62, 0.0), red)
-		_box(Vector3(1.5, 0.08, 0.85), Vector3(0.0, 0.96, 0.0), silver)
+		_box(Vector3(1.5, 0.08, 0.85), Vector3(0.0, 0.96, 0.0), wood)
 		for side in [-1.0, 1.0]:
 			for end in [-1.0, 1.0]:
 				var wheel := _cyl(0.22, 0.12,
 					Vector3(side * 0.62, 0.24, end * 0.3), rubber)
 				wheel.rotation = Vector3(0.0, 0.0, PI * 0.5)
-		_cyl(0.035, 1.6, Vector3(0.0, 1.8, 0.0), silver)
+		_cyl(0.035, 1.6, Vector3(0.0, 1.8, 0.0), metal)
 		_cyl(1.1, 0.45, Vector3(0.0, 2.45, 0.0), yellow, 0.02)
 		var label := Label3D.new()
 		label.text = "HOT DOGS $10"
@@ -64,12 +69,6 @@ class HotDogCart extends StaticBody3D:
 			return false
 		player.heal(HEAL)
 		return true
-	func _mat(color: Color, rough: float, metal := 0.0) -> StandardMaterial3D:
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.roughness = rough
-		material.metallic = metal
-		return material
 	func _box(size: Vector3, pos: Vector3, material: Material) -> void:
 		var mesh := BoxMesh.new()
 		mesh.size = size
@@ -110,8 +109,9 @@ class CashMachine extends StaticBody3D:
 		collision_mask = 0
 		_build()
 	func _build() -> void:
-		var frame := _mat(Color(0.10, 0.11, 0.12), 0.5, 0.7)
-		_shell = _mat(Color(0.12, 0.52, 0.26), 0.4, 0.35)
+		var frame := PbrMaterials.metal()
+		_shell = PbrMaterials.metal().duplicate() as StandardMaterial3D
+		_shell.albedo_color = Color(0.12, 0.52, 0.26)
 		_screen = _mat(Color(0.05, 0.2, 0.10), 0.15)
 		_screen.emission_enabled = true
 		_screen.emission = Color(0.25, 1.0, 0.45)

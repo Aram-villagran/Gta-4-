@@ -5,7 +5,9 @@ extends Node
 
 const SEDAN_SCENE := "res://scenes/vehicle/sedan.tscn"
 const EXPLOSIVE_SCRIPT := "res://scripts/world/explosive_prop.gd"
-const CAR_START := Vector3(20.0, 1.0, 100.0)
+## Calle x = 0 al norte del núcleo: el streaming no levanta manzanas sobre las
+## calles, así que el sedán arranca sobre asfalto libre y solo mide la marcha.
+const CAR_START := Vector3(0.0, 1.0, 250.0)
 
 var _tree: SceneTree = null
 var _district: Node = null
