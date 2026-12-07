@@ -70,7 +70,7 @@ damping_relaxation = 0.3
 wheel_friction_slip = 1.1
 
 [node name="Tire" type="MeshInstance3D" parent="WheelFrontLeft"]
-position = Vector3(0, -0.3, 0)
+position = Vector3(0, 0, 0)
 rotation = Vector3(0, 0, 1.5707964)
 mesh = SubResource("Mesh_tire")
 
@@ -87,7 +87,7 @@ damping_relaxation = 0.3
 wheel_friction_slip = 1.1
 
 [node name="Tire" type="MeshInstance3D" parent="WheelFrontRight"]
-position = Vector3(0, -0.3, 0)
+position = Vector3(0, 0, 0)
 rotation = Vector3(0, 0, 1.5707964)
 mesh = SubResource("Mesh_tire")
 
@@ -104,7 +104,7 @@ damping_relaxation = 0.3
 wheel_friction_slip = 1.0
 
 [node name="Tire" type="MeshInstance3D" parent="WheelRearLeft"]
-position = Vector3(0, -0.3, 0)
+position = Vector3(0, 0, 0)
 rotation = Vector3(0, 0, 1.5707964)
 mesh = SubResource("Mesh_tire")
 
@@ -121,7 +121,7 @@ damping_relaxation = 0.3
 wheel_friction_slip = 1.0
 
 [node name="Tire" type="MeshInstance3D" parent="WheelRearRight"]
-position = Vector3(0, -0.3, 0)
+position = Vector3(0, 0, 0)
 rotation = Vector3(0, 0, 1.5707964)
 mesh = SubResource("Mesh_tire")
 

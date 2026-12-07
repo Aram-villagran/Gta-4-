@@ -179,7 +179,7 @@ static func _add_wheels(body: VehicleBody3D, profile: Dictionary) -> void:
 		var tire := MeshInstance3D.new()
 		tire.name = "Tire"
 		tire.mesh = cylinder
-		tire.position = Vector3(0, -float(profile["rest"]), 0)
+		tire.position = Vector3.ZERO
 		tire.rotation = Vector3(0, 0, PI * 0.5)
 		wheel.add_child(tire)
 
