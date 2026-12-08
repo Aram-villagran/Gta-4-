@@ -1,11 +1,10 @@
 extends Node3D
 ## Piso franco del distrito: edificio bajo de fachada con puerta de entrada,
-## cochera lateral abierta y rótulo de neón. Al entrar guarda el coche del
-## jugador en el garaje, restaura la salud, adelanta seis horas el ciclo
-## día/noche y limpia la búsqueda policial. Sin esperas ni temporizadores.
+## cochera lateral abierta, rótulo de neón y una cama para descansar. Al entrar
+## guarda el coche del jugador, restaura la salud y limpia la búsqueda policial;
+## dormir en la cama adelanta seis horas el ciclo. Sin esperas ni temporizadores.
 
 const PROMPT_RANGE := 3.0
-const ADVANCE_SECONDS := 120.0
 const HOURS_ADVANCED := 6.0
 
 const GLASS := Color(0.07, 0.10, 0.14)
@@ -16,7 +15,9 @@ const DOOR_OFFSET := Vector3(0.0, 0.0, 4.0)
 const GARAGE_OFFSET := Vector3(7.4, 0.05, 1.0)
 const GARAGE_EXIT_OFFSET := Vector3(7.4, 0.05, 6.6)
 const FOOT_OFFSET := Vector3(1.6, 0.92, 0.9)
-const ENTER_MESSAGE := "Piso franco: salud al 100 %, 6 horas después y sin estrellas"
+const BED_SCRIPT := preload("res://scripts/world/safehouse_bed.gd")
+const BED_OFFSET := Vector3(5.8, 0.12, -0.45)
+const ENTER_MESSAGE := "Piso franco: salud al 100 % y sin estrellas"
 
 var _anchor := Vector3(-25.0, 0.18, 50.0)
 var _built := false
@@ -68,8 +69,8 @@ func interact(player = null) -> String:
 	return enter(player)
 
 
-## Entra al piso franco: aparca el coche, cura, adelanta la hora y limpia
-## las estrellas de búsqueda. Devuelve el mensaje que muestra el HUD.
+## Entra al piso franco: aparca el coche, cura y limpia las estrellas de
+## búsqueda. La hora solo cambia al dormir en la cama. Devuelve el mensaje.
 func enter(player) -> String:
 	var actor = _resolve_player(player)
 	var vehicle = _driven_vehicle()
@@ -80,7 +81,6 @@ func enter(player) -> String:
 			_place_on_foot(actor)
 	if actor != null and actor.has_method("heal"):
 		actor.heal(100.0)
-	DayNight.set_time(DayNight.time_of_day + ADVANCE_SECONDS)
 	WantedManager.set_stars(0)
 	_open = true
 	_last_message = ENTER_MESSAGE
@@ -128,6 +128,7 @@ func is_open() -> bool:
 	return _open
 
 
+## Seis horas de descanso en la cama del piso franco.
 func hours_advanced() -> float:
 	return HOURS_ADVANCED
 
@@ -199,6 +200,11 @@ func _build() -> void:
 	_build_door()
 	_build_garage()
 	_build_sign()
+	# La cama vive en la cochera abierta, al alcance del jugador a pie.
+	var bed := BED_SCRIPT.new()
+	bed.name = "Bed"
+	bed.position = BED_OFFSET
+	add_child(bed)
 	DayNight.register_emissive(_neon, 3.5)
 
 

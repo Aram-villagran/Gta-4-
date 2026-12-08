@@ -13,6 +13,7 @@ const SCRAP_META := "liberty_scrap"
 const VEST_ARMOR := 100.0
 const MAX_ARMOR := 100.0
 const INTERIOR_Y := -200.0
+const ThresholdSlab := preload("res://scripts/world/threshold_slab.gd")
 const DOOR_OFFSET := Vector3(0.0, 0.0, 0.6)
 const ENTRY_OFFSET := Vector3(0.0, 1.2, 1.3)
 const STATIONS := {
@@ -72,7 +73,6 @@ func interact(player = null) -> String:
 	return _enter(actor)
 
 func inside() -> bool: return _inside
-
 func interior() -> Node3D: return _interior
 
 func door_position() -> Vector3: return to_global(DOOR_OFFSET)
@@ -217,6 +217,7 @@ func _build_facade() -> void:
 		_metal)
 	_add_label(self, "EMPEÑOS\nCOMPRA · VENTA", Vector3(0.0, 3.35, 0.46), 64)
 	_add_light(self, Vector3(0.0, 3.2, 1.1), Color(1.0, 0.66, 0.25), 3.2, 8.0)
+	ThresholdSlab.build(self, Vector3(0.9, -0.17, 1.4), Vector3(4.0, 0.3, 2.8))
 
 func _build_interior() -> void:
 	_interior = Node3D.new()

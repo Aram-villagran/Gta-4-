@@ -234,11 +234,17 @@ func _update_crosshair(delta: float) -> void:
 		_halos[i].position = center + offset - Vector2(1, 1)
 
 
+## Con las manos vacías no hay mira: no se puede apuntar ni disparar.
+func _armed() -> bool:
+	return _weapon_system == null or not _weapon_system.has_method("is_armed") \
+		or bool(_weapon_system.is_armed())
+
+
 func _process(delta: float) -> void:
 	_update_bullet_time()
 	_update_crosshair(delta)
 	_crosshair.visible = not GlobalSignals.ui_blocking \
-		and not GlobalSignals.is_player_dead
+		and not GlobalSignals.is_player_dead and _armed()
 	if _hitmarker != null:
 		_hit_timer = maxf(_hit_timer - delta, 0.0)
 		_hitmarker.visible = _hit_timer > 0.0 and not GlobalSignals.is_player_dead

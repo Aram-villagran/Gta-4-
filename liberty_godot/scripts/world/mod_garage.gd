@@ -3,6 +3,7 @@ extends Node3D
 ## mejoras de $200 por coche (motor, goma y blindaje) sobre el player_vehicle.
 
 const PROMPT_RANGE := 3.0; const COST := 200; const INTERIOR_Y := -200.0
+const ThresholdSlab := preload("res://scripts/world/threshold_slab.gd")
 const TORQUE_BOOST := 1.15; const GRIP_BOOST := 1.10; const ARMOR_HEALTH := 200.0
 const BASE_GRIP_META := "liberty_base_grip"
 const DOOR_OFFSET := Vector3(0.0, 1.0, 1.2); const ENTRY_OFFSET := Vector3(0.0, 1.0, 5.0)
@@ -34,7 +35,6 @@ func _enter_tree() -> void:
 
 func _on_node_added(_node: Node) -> void:
 	_apply_pending_armor()
-
 func _ready() -> void:
 	if _has_anchor:
 		_build()
@@ -226,6 +226,7 @@ func _build_facade() -> void:
 	_add_static("DoorGlow", Vector3(2.4, 2.9, 0.08),
 		Vector3(0.0, 1.45, 0.34), _neon, self)
 	_add_label("TALLER CLANDESTINO", Vector3(0.0, 3.4, 0.34), 64, self)
+	ThresholdSlab.build(self, Vector3(0.0, -0.17, 1.6), Vector3(5.5, 0.3, 3.4))
 	_add_light(self, Vector3(0.0, 3.2, 1.4), NEON, 2.6)
 
 func _build_interior() -> void:

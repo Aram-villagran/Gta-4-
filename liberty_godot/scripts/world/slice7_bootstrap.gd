@@ -19,7 +19,7 @@ const MODULES := [
 	["ModGarage", "res://scripts/world/mod_garage.gd", Vector3(75.0, 0.18, -17.0)],
 	["LibertyDiner", "res://scripts/world/liberty_diner.gd", Vector3(-25.0, 0.18, 67.0)],
 	["PawnShop", "res://scripts/world/pawn_shop.gd", Vector3(75.0, 0.18, 67.0)],
-	["Wardrobe", "res://scripts/world/wardrobe.gd", Vector3(-22.8, 0.38, 13.65)],
+	["Wardrobe", "res://scripts/world/wardrobe.gd", Vector3(-12.0, 0.18, 17.0)],
 ]
 
 ## Locales con marca propia en el radar: color del punto en el minimapa.

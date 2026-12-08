@@ -5,6 +5,7 @@ extends Node3D
 ## dentro. Los autoloads se buscan en el árbol para compilar en herramientas.
 
 const PROMPT_RANGE := 3.0
+const ThresholdSlab := preload("res://scripts/world/threshold_slab.gd")
 const COST_SNACK := 15
 const SNACK_HEALTH := 35.0
 const SHELF_COUNT := 4
@@ -37,7 +38,6 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	if _anchored:
 		_build()
-
 func setup(anchor: Vector3) -> void:
 	_anchor = anchor
 	_anchored = true
@@ -177,6 +177,7 @@ func _build_facade() -> void:
 	_add_mesh(self, "NeonStrip", Vector3(7.4, 0.09, 0.09),
 		Vector3(0.0, 3.02, -0.42), _neon)
 	_add_label(self, "24/7", Vector3(0.0, 3.4, -0.5), NEON, 0.02)
+	ThresholdSlab.build(self, Vector3(0.0, -0.17, -1.6), Vector3(5.0, 0.3, 3.4))
 	var light := OmniLight3D.new()
 	light.name = "SignLight"
 	light.light_color = NEON
@@ -218,8 +219,8 @@ func _build_interior() -> void:
 		Vector3(2.1, 1.6, -3.9), _neon)
 	for i in SHELF_COUNT:
 		_build_shelf(i)
-	_add_label(_interior, "ABIERTO 24 H", Vector3(0.0, 2.55, -4.62), NEON, 0.012)
-	_add_label(_interior, "SALIDA", Vector3(0.0, 2.55, 4.66), NEON, 0.01)
+	_add_label(_interior, "ABIERTO 24 H", Vector3(0.0, 2.1, -3.9), NEON, 0.006, 56)
+	_add_label(_interior, "SALIDA", Vector3(0.0, 2.55, 4.55), NEON, 0.006, 56)
 	for i in 3:
 		var lamp := OmniLight3D.new()
 		lamp.name = "Lamp%d" % i
@@ -236,7 +237,7 @@ func _build_shelf(index: int) -> void:
 		Vector3(2.2, 1.8, 0.7), Vector3(x, 0.9, -0.9), PbrMaterials.metal())
 	_shelf_meshes.append(shelf.get_child(0) as MeshInstance3D)
 	_shelf_shapes.append(shelf.get_child(1) as CollisionShape3D)
-	_add_label(_interior, "OFERTA", Vector3(x, 1.95, -1.26), NEON, 0.008)
+	_add_label(_interior, "OFERTA", Vector3(x, 2.1, -0.9), NEON, 0.006, 56)
 
 func _material(color: Color, energy: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -249,11 +250,11 @@ func _material(color: Color, energy: float) -> StandardMaterial3D:
 	return material
 
 func _add_label(parent: Node3D, text: String, pos: Vector3, color: Color,
-		pixel: float) -> void:
+		pixel: float, font_size := 96) -> void:
 	var label := Label3D.new()
 	label.text = text
 	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	label.font_size = 96
+	label.font_size = font_size
 	label.pixel_size = pixel
 	label.modulate = color
 	label.outline_size = 10

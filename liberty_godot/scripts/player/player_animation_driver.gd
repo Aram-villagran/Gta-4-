@@ -74,7 +74,10 @@ func _physics_process(delta: float) -> void:
 		_cancelar_recarga()
 	var velocidad := Vector2(_jugador.velocity.x, _jugador.velocity.z).length()
 	var en_zancada := velocidad > UMBRAL_ZANCADA
-	_rig("set_locomotion", velocidad)
+	# El controlador decide si corre (Shift sin apuntar): el rig alterna entre el
+	# clip Walk puro del paseo y la tabla Jog→Sprint de la carrera.
+	var corriendo := _jugador.has_method("sprinting") and bool(_jugador.call("sprinting"))
+	_rig("set_locomotion", velocidad, corriendo)
 	_rig("set_aiming", MouseLook.aiming)
 	var en_suelo := _jugador.is_on_floor()
 	_actualizar_ik(en_suelo, en_zancada)

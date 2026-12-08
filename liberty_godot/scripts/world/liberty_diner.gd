@@ -8,6 +8,7 @@ const INTERIOR_DEPTH := -200.0
 const MENU_PRICE := 25
 const BUFF_SECONDS := 60.0
 const BUFF_FRACTION := 0.2
+const ThresholdSlab := preload("res://scripts/world/threshold_slab.gd")
 
 const SIGN_COLOR := Color(1.0, 0.42, 0.62)
 const LAMP_COLOR := Color(1.0, 0.74, 0.48)
@@ -29,7 +30,6 @@ var _buff_ends_ms := 0
 var _wood: StandardMaterial3D
 var _metal: StandardMaterial3D
 var _cream: StandardMaterial3D
-
 
 func _enter_tree() -> void:
 	add_to_group("interactables")
@@ -78,6 +78,7 @@ func _build_facade() -> void:
 	label.pixel_size = 0.012
 	label.outline_size = 12
 	_build_light(self, Vector3(0.0, 3.0, 1.2), SIGN_COLOR, 2.4, 8.0)
+	ThresholdSlab.build(self, Vector3(0.0, -0.17, 1.4), Vector3(4.4, 0.3, 2.8))
 
 
 func _build_interior() -> void:

@@ -158,16 +158,16 @@ func _store_buy() -> void:
 	_check.call(_store.prices()["sniper"] == 900, "el escaparate anuncia los precios")
 
 func _safehouse_enter() -> void:
-	print("[35] Piso franco: salud, hora y estrellas")
+	print("[35] Piso franco: salud, descanso y estrellas")
 	_player.health = 40.0; _wanted.set_stars(3)
 	_days_before = _tree.root.get_node("DayNight").time_of_day
 	var msg: String = _safehouse.enter(_player)
-	var arrived: float = _tree.root.get_node("DayNight").time_of_day
+	_check.call(is_equal_approx(_days_before, _tree.root.get_node("DayNight").time_of_day), "entrar no adelanta el ciclo")
 	_check.call(_player.health >= 99.0, "el piso franco restaura la salud al 100 %")
-	_check.call(is_equal_approx(fmod(_days_before + 120.0, 480.0), arrived),
-		"el ciclo avanza 6 horas")
-	_check.call(_wanted.stars == 0, "el piso franco limpia las estrellas")
-	_check.call(msg.contains("Piso franco"), "el mensaje resume la estancia")
+	_check.call(_wanted.stars == 0 and msg.contains("Piso franco"), "el piso franco limpia las estrellas y resume la estancia")
+	_safehouse.get_node("Bed").rest(_player)
+	_check.call(is_equal_approx(fmod(_days_before + 120.0, 480.0),
+		_tree.root.get_node("DayNight").time_of_day), "la cama adelanta 6 horas")
 
 func _safehouse_car() -> void:
 	var car = _make_car("sedan", _safehouse.garage_position())

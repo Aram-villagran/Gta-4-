@@ -6,6 +6,7 @@ extends Node3D
 ## crea al primer uso para no depender de otro cableado.
 
 const Customization := preload("res://scripts/player/player_customization.gd")
+const ThresholdSlab := preload("res://scripts/world/threshold_slab.gd")
 
 const GROUP := "wardrobe"
 const RANGE := 2.5
@@ -92,6 +93,8 @@ func _build() -> void:
 	_build_rack()
 	_add_label()
 	_build_collision()
+	# Losa de acera bajo el armario y el tramo de calle donde se planta el jugador.
+	ThresholdSlab.build(self, Vector3(0.0, -0.17, 1.0), Vector3(3.2, 0.3, 2.2))
 
 
 func _build_doors() -> void:

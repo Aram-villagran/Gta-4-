@@ -48,6 +48,7 @@ var _skeleton: Skeleton3D = null
 var _body_material: Material = null
 var _blend := -1.0
 var _speed := 0.0
+var _sprinting := false
 var _forced := false
 var _forced_blend := -1.0
 var _external_speed := 0.0
@@ -84,9 +85,11 @@ func play_state(nombre: String) -> void:
 	if state.is_empty():
 		return
 	_start_action(state, 0.0 if state in HOLD_STATES else _clip_length(state))
-func set_locomotion(speed_ms: float) -> void:
+## El controlador dice si corre: el paseo va con el clip Walk exacto y el
+## esprint con la tabla medida (Jog → Sprint).
+func set_locomotion(speed_ms: float, sprinting := false) -> void:
 	_external_speed = maxf(speed_ms, 0.0)
-	_has_external = true; _forced = false
+	_has_external = true; _forced = false; _sprinting = sprinting
 
 ## Los tres estados de acción con mantener/liberar comparten esta ayuda.
 func _toggle(state: String, activo: bool) -> void:
@@ -138,8 +141,7 @@ func _fit_model() -> void:
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh == null: continue
 		var local: AABB = (inverse * mesh_node.global_transform) * mesh_node.get_aabb()
-		box = local if not found else box.merge(local)
-		found = true
+		box = local if not found else box.merge(local); found = true
 	if not found: return
 	var factor := TARGET_HEIGHT / maxf(box.size.y, 0.01)
 	_model.scale = Vector3.ONE * factor
@@ -148,17 +150,14 @@ func _fit_model() -> void:
 
 ## Duplica los materiales de cada malla por personaje y los tiñe según el rol.
 func _apply_tint() -> void:
-	var tint := _role_tint()
-	var largest := -1.0
-	var fallback: Material = null
+	var tint := _role_tint(); var largest := -1.0; var fallback: Material = null
 	for node in _model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh == null: continue
 		for surface in mesh_node.mesh.get_surface_count():
 			var source := mesh_node.get_active_material(surface)
 			if source == null: source = mesh_node.mesh.surface_get_material(surface)
-			if source == null:
-				continue
+			if source == null: continue
 			var material := source.duplicate() as Material
 			if material is StandardMaterial3D: (material as StandardMaterial3D).albedo_color *= tint
 			mesh_node.set_surface_override_material(surface, material)
@@ -179,8 +178,7 @@ func _build_nodes() -> void:
 	_tree = AnimationTree.new(); _tree.name = "AnimationTree"; add_child(_tree)
 	_tree.root_node = NodePath("../Model"); _tree.add_animation_library(LIBRARY_NAME, _library())
 	var space := AnimationNodeBlendSpace1D.new(); space.resource_name = "locomotion"
-	var points := [["Idle", -1.0], ["Walk", 0.0], ["Jog_Fwd", 1.0], ["Sprint", 2.0]]
-	for point in points:
+	for point in [["Idle", -1.0], ["Walk", 0.0], ["Jog_Fwd", 1.0], ["Sprint", 2.0]]:
 		var blend := AnimationNodeAnimation.new()
 		blend.animation = "%s/%s" % [LIBRARY_NAME, point[0]]
 		space.add_blend_point(blend, point[1], -1, point[0])
@@ -214,13 +212,11 @@ func _state_for(nombre: String) -> String:
 	if STATE_CLIPS.has(nombre): return nombre
 	return "reload" if nombre.begins_with("reload_") else ""
 func _start_action(state: String, seconds: float) -> void:
-	_action = state; _action_left = seconds
-	_forced = false
+	_action = state; _action_left = seconds; _forced = false
 	_player.speed_scale = 1.0
 	_player.play("%s/%s" % [LIBRARY_NAME, STATE_CLIPS[state]], 0.15)
 	_tree.active = false
-	if _tree_off:
-		_player.pause()
+	if _tree_off: _player.pause()
 func _release_action() -> void:
 	if _action.is_empty(): return
 	_action = ""; _action_left = 0.0
@@ -233,6 +229,12 @@ func _clip_length(state: String) -> float:
 ## Posición de mezcla para una rapidez real: inversa de la curva medida.
 func _speed_blend(speed: float) -> float:
 	return _tabla(BLEND_SPEEDS, BLEND_POSITIONS, clampf(speed, 0.0, SPRINT_NATURAL))
+## Mezcla objetivo: el paseo fija el Walk (0) y solo el reposo baja al Idle (-1);
+## con esprint manda la tabla medida para repartir Jog y Sprint.
+func _blend_objetivo() -> float:
+	if _forced: return _forced_blend
+	if _sprinting: return _speed_blend(_speed)
+	return lerpf(-1.0, 0.0, clampf(_speed / WALK_NATURAL, 0.0, 1.0))
 ## m/s que implica la pose mezclada actual; escala su reproducción sin patinar.
 func _natural_speed(blend: float) -> float:
 	return _tabla(BLEND_POSITIONS, BLEND_SPEEDS, clampf(blend, -1.0, 2.0))
@@ -274,16 +276,14 @@ func _process(delta: float) -> void:
 		return
 	if _tree_off:
 		_tree_off = false
-		if _action.is_empty():
-			_tree.active = true
-		else:
-			_player.play()
+		if _action.is_empty(): _tree.active = true
+		else: _player.play()
 	if body is CharacterBody3D:
 		var velocity := (body as CharacterBody3D).velocity
 		_speed = Vector2(velocity.x, velocity.z).length()
 	if _has_external:
 		_speed = maxf(_speed, _external_speed)
-	var target := _forced_blend if _forced else _speed_blend(_speed)
+	var target := _blend_objetivo()
 	_blend = lerpf(_blend, target, 1.0 - exp(-BLEND_SMOOTH * delta))
 	_tree.set(BLEND_PATH, _blend)
 	# El ciclo se escala con la velocidad que implica la pose mezclada: la planta

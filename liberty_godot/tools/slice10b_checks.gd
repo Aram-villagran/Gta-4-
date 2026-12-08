@@ -7,7 +7,8 @@ const ENTRADA_MIN := 0.85
 const ENTRADA_MAX := 1.30
 const SALIDA_MIN := 0.75
 const SALIDA_MAX := 1.20
-const VELOCIDAD_AGACHADO := 2.475
+## El agachado camina al 45 % de WALK_SPEED (1,84 m/s en el controlador).
+const VELOCIDAD_AGACHADO := 1.84 * 0.45
 const TICKS_MAX := 150
 
 var _tree: SceneTree = null

@@ -1,7 +1,5 @@
 extends Node
-## Sistema de armas del jugador: pistola, rifle, lanzacohetes, escopeta,
-## francotirador, granadas, molotov y pulso gravitacional. Se adjunta al
-## Player (CharacterBody3D) y maneja input de disparo, recarga y zoom.
+## Armas del jugador (pistola a pulso): disparo, recarga, zoom y manos vacías.
 
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
 const WeaponADS := preload("res://scripts/combat/weapon_ads.gd")
@@ -10,20 +8,20 @@ const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
 const MuzzleFlash := preload("res://scripts/combat/muzzle_flash.gd")
 const TracerFX := preload("res://scripts/visual/tracer_fx.gd")
-
+const WeaponProp := preload("res://scripts/combat/weapon_prop.gd")
 const KEY_SLOTS := {
-	KEY_1: WeaponDefs.PISTOL, KEY_2: WeaponDefs.RIFLE, KEY_3: WeaponDefs.ROCKET,
-	KEY_4: WeaponDefs.SHOTGUN, KEY_5: WeaponDefs.SNIPER, KEY_6: WeaponDefs.GRENADE,
-	KEY_7: WeaponDefs.MOLOTOV, KEY_8: WeaponDefs.GRAVITY,
+	KEY_1: WeaponDefs.PISTOL, KEY_2: WeaponDefs.RIFLE, KEY_3: WeaponDefs.ROCKET, KEY_4: WeaponDefs.SHOTGUN,
+	KEY_5: WeaponDefs.SNIPER, KEY_6: WeaponDefs.GRENADE, KEY_7: WeaponDefs.MOLOTOV, KEY_8: WeaponDefs.GRAVITY,
 }
 const HEADSHOT_MULT := 2.4
-
 var _weapons: Array[Dictionary] = []
 var _current_weapon := WeaponDefs.PISTOL
 var _fire_timer := 0.0
 var _reloading := false
 var _reload_timer := 0.0
 var _aiming := false
+var _holstered := false
+var _toggle_prev := false
 var _gravity_unlocked := false
 var _ads = WeaponADS.new()
 var _player_ref = null
@@ -33,25 +31,22 @@ var _muzzle_flash: GPUParticles3D = null
 func _ready() -> void:
 	_player_ref = get_parent()
 	_weapons = WeaponDefs.build()
+	if _player_ref != null and _player_ref.is_in_group("player"):
+		add_child(WeaponProp.new())
 
 func _get_camera():
-	if _camera_ref != null and is_instance_valid(_camera_ref):
-		return _camera_ref
+	if _camera_ref != null and is_instance_valid(_camera_ref): return _camera_ref
 	var rig = get_tree().get_first_node_in_group("camera")
-	if rig != null:
-		_camera_ref = rig.get_node_or_null("SpringArm3D/Camera3D")
+	if rig != null: _camera_ref = rig.get_node_or_null("SpringArm3D/Camera3D")
 	return _camera_ref
 
 func _player_vehicle():
-	var list := get_tree().get_nodes_in_group("player_vehicle")
-	for node in list:
-		if is_instance_valid(node):
-			return node
+	for node in get_tree().get_nodes_in_group("player_vehicle"):
+		if is_instance_valid(node): return node
 	return null
 
 func _process(delta: float) -> void:
-	if _fire_timer > 0.0:
-		_fire_timer -= delta
+	if _fire_timer > 0.0: _fire_timer -= delta
 	if _reloading:
 		_reload_timer -= delta
 		if _reload_timer <= 0.0:
@@ -63,10 +58,13 @@ func _process(delta: float) -> void:
 
 func _handle_input() -> void:
 	if GlobalSignals.ui_blocking or GlobalSignals.is_player_dead: return
+	if Input.is_key_pressed(KEY_0) and not _toggle_prev: _toggle_holster()
+	_toggle_prev = Input.is_key_pressed(KEY_0)
 	for key in KEY_SLOTS:
 		if Input.is_key_pressed(key):
 			_switch_weapon(KEY_SLOTS[key])
-	_aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	_aiming = not _holstered and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if _holstered: return
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 			and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) \
 			and _fire_timer <= 0.0 and not _reloading:
@@ -75,16 +73,13 @@ func _handle_input() -> void:
 		_start_reload()
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Al conducir la rueda pertenece a la radio; y un jugador inactivo (muerto
-	# o dentro del coche) no hace zoom.
+	# Al conducir la rueda pertenece a la radio; inactivo (muerto o en coche) no hay zoom.
 	if _player_vehicle() != null or _player_ref == null \
 			or not bool(_player_ref.get("active")):
 		return
-	if not event is InputEventMouseButton:
-		return
+	if not event is InputEventMouseButton: return
 	var button := event as InputEventMouseButton
-	if not button.pressed:
-		return
+	if not button.pressed: return
 	if not _aiming or not _weapons[_current_weapon].has("zoom"):
 		return
 	if button.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -92,7 +87,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 		_ads.adjust_zoom(-0.8)
 	get_viewport().set_input_as_handled()
-
 
 ## FOV que pide a la cámara; 0 significa que no manda (en coche).
 func fov_target(base_fov: float) -> float:
@@ -104,11 +98,19 @@ func effective_spread() -> float:
 	return _ads.effective_spread(_weapons[_current_weapon])
 
 func _switch_weapon(index: int) -> void:
-	if index < 0 or index >= _weapons.size() or index == _current_weapon or _reloading:
+	if index < 0 or index >= _weapons.size() or _reloading \
+			or (index == _current_weapon and not _holstered):
 		return
 	if index == WeaponDefs.GRAVITY and not _gravity_unlocked:
 		return
 	_current_weapon = index
+	_reloading = false
+	_holstered = false
+	_emit_weapon()
+
+## Tecla 0: enfunda (sin apuntar, sin disparar ni recargar) o desenfundar.
+func _toggle_holster() -> void:
+	_holstered = not _holstered
 	_reloading = false
 	_emit_weapon()
 
@@ -120,17 +122,20 @@ func is_gravity_unlocked() -> bool: return _gravity_unlocked
 
 func _emit_weapon() -> void:
 	var data := _weapons[_current_weapon]
+	if _holstered: data = {"name": "Manos vacías", "ammo_current": 0, "ammo_max": 0}
 	emit_signal("weapon_changed", _current_weapon, data["name"],
 		data["ammo_current"], data["ammo_max"])
 
 func _emit_ammo() -> void:
+	if _holstered: return
 	var data := _weapons[_current_weapon]
 	emit_signal("ammo_changed", _current_weapon, data["ammo_current"], data["ammo_max"])
 
 func _try_fire() -> void:
 	var data := _weapons[_current_weapon]
 	var vehicle = _player_vehicle()
-	if GlobalSignals.is_player_dead or (vehicle != null and not bool(data.get("drive_by", false))):
+	if GlobalSignals.is_player_dead or _holstered \
+			or (vehicle != null and not bool(data.get("drive_by", false))):
 		return
 	if data["ammo_current"] <= 0:
 		_start_reload()
@@ -159,24 +164,20 @@ func _center_ray(camera) -> Dictionary:
 	var center: Vector2 = camera.get_viewport().get_visible_rect().size * 0.5
 	var origin: Vector3 = camera.project_ray_origin(center)
 	var vehicle = _player_vehicle()
-	if vehicle != null:
-		origin = vehicle.global_position \
-			+ vehicle.global_transform.basis * Vector3(0.7, 0.9, 0.0)
+	if vehicle != null: origin = vehicle.global_position \
+		+ vehicle.global_transform.basis * Vector3(0.7, 0.9, 0.0)
 	return {"origin": origin, "direction": camera.project_ray_normal(center)}
 
 func _ray_exclude() -> Array:
 	var excluded: Array = []
-	if _player_ref != null:
-		excluded.append(_player_ref.get_rid())
+	if _player_ref != null: excluded.append(_player_ref.get_rid())
 	var vehicle = _player_vehicle()
-	if vehicle != null:
-		excluded.append(vehicle.get_rid())
+	if vehicle != null: excluded.append(vehicle.get_rid())
 	return excluded
 
 func _fire_bullet(data: Dictionary) -> void:
 	var camera = _get_camera()
-	if not camera:
-		return
+	if not camera: return
 	var ray := _center_ray(camera)
 	var from: Vector3 = ray["origin"]
 	var direction: Vector3 = ray["direction"]
@@ -222,13 +223,11 @@ func _hit_target(collider, hit_pos: Vector3, normal: Vector3,
 ## Un disparo que pasa cerca de una llanta la revienta.
 func _hit_tire(collider, hit_pos: Vector3) -> void:
 	var extras = collider.get_node_or_null("VehicleExtras")
-	if extras != null and extras.has_method("hit_at"):
-		extras.hit_at(hit_pos)
+	if extras != null and extras.has_method("hit_at"): extras.hit_at(hit_pos)
 
 func _fire_rocket(data: Dictionary) -> void:
 	var camera = _get_camera()
-	if not camera:
-		return
+	if not camera: return
 	var rocket_scene := preload("res://scenes/combat/rocket_projectile.tscn")
 	var rocket := rocket_scene.instantiate()
 	get_tree().root.add_child(rocket)
@@ -243,8 +242,7 @@ func _fire_rocket(data: Dictionary) -> void:
 
 func _throw_projectile(data: Dictionary) -> void:
 	var camera = _get_camera()
-	if not camera:
-		return
+	if not camera: return
 	var ray := _center_ray(camera)
 	var direction: Vector3 = ray["direction"]
 	var origin: Vector3 = ray["origin"] + direction * 1.0
@@ -257,14 +255,12 @@ func _throw_projectile(data: Dictionary) -> void:
 
 func _fire_gravity(data: Dictionary) -> void:
 	var camera = _get_camera()
-	if not camera:
-		return
+	if not camera: return
 	var ray := _center_ray(camera)
 	WeaponEffects.gravity_pulse(_player_ref, ray["origin"], ray["direction"],
 		data["explosion_radius"], _player_ref)
 
-func _spawn_muzzle_flash() -> void:
-	_muzzle_flash = MuzzleFlash.update(_muzzle_flash, _get_camera())
+func _spawn_muzzle_flash() -> void: _muzzle_flash = MuzzleFlash.update(_muzzle_flash, _get_camera())
 
 func _apply_recoil(data: Dictionary) -> void:
 	_ads.apply_recoil(data, get_tree().get_first_node_in_group("camera"),
@@ -272,8 +268,7 @@ func _apply_recoil(data: Dictionary) -> void:
 
 func _start_reload() -> void:
 	var data := _weapons[_current_weapon]
-	if data["projectile_type"] == "gravity" or data["ammo_current"] >= data["ammo_max"]:
-		return
+	if _holstered or data["projectile_type"] == "gravity" or data["ammo_current"] >= data["ammo_max"]: return
 	_reloading = true
 	_reload_timer = data["reload_time"]
 	emit_signal("reloading", _current_weapon, data["reload_time"])
@@ -288,6 +283,11 @@ func get_current_weapon_data() -> Dictionary:
 	return _weapons[_current_weapon].duplicate(true)
 
 func get_weapon_name() -> String: return _weapons[_current_weapon]["name"]
+
+func current_index() -> int: return _current_weapon
+
+## Arma en la mano: con las manos vacías no hay mira ni disparo (HUD lo lee).
+func is_armed() -> bool: return not _holstered
 
 signal weapon_changed(weapon_index: int, name: String, ammo: int, ammo_max: int)
 signal ammo_changed(weapon_index: int, ammo: int, ammo_max: int)

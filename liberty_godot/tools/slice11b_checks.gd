@@ -36,6 +36,7 @@ func _run() -> void:
 	_footsteps()
 	await _running_legs()
 	_stride_calibration()
+	_walk_vs_sprint()
 	_traffic_merge()
 	_done = true
 
@@ -215,6 +216,28 @@ func _stride_calibration() -> void:
 	_check.call(walk != null and ((walk as AnimationTree).tree_root as AnimationNodeBlendSpace1D) \
 		.sync_mode == AnimationNodeBlendSpace1D.SYNC_MODE_CYCLIC_MUTABLE,
 		"las tres marchas comparten un solo ciclo")
+
+
+## [119] Sin Shift el rig fija el Walk exacto; con Shift la tabla reparte
+## Jog y Sprint. El reposo vuelve al Idle.
+func _walk_vs_sprint() -> void:
+	print("[119] 4C: paseo con Walk y carrera solo con Shift")
+	var rig = load("res://scripts/visual/character_rig_visual.gd").new()
+	rig.set("_speed", 0.0)
+	var quieto: float = rig.call("_blend_objetivo")
+	rig.set("_speed", 1.84)
+	var paseo: float = rig.call("_blend_objetivo")
+	rig.set("_sprinting", true)
+	rig.set("_speed", 5.77)
+	var trote: float = rig.call("_blend_objetivo")
+	rig.set("_speed", 9.0)
+	var esprint: float = rig.call("_blend_objetivo")
+	rig.free()
+	_check.call(absf(paseo) < 0.01 and quieto < -0.99,
+		"caminar deja el Walk exacto (%.2f) y parado vuelve al Idle (%.2f)"
+			% [paseo, quieto])
+	_check.call(absf(trote - 1.0) < 0.03 and esprint > 1.99,
+		"con Shift la tabla da Jog a %.2f y Sprint a %.2f" % [trote, esprint])
 
 
 func _esperar_suelo() -> bool:
