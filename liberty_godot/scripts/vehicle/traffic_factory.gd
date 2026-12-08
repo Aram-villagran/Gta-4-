@@ -8,6 +8,7 @@ const HealthScript := preload("res://scripts/combat/vehicle_health.gd")
 const TowHookScript := preload("res://scripts/vehicle/tow_hook.gd")
 const VehicleBodyBuilder := preload("res://scripts/vehicle/vehicle_body_builder.gd")
 const VehicleProfiles := preload("res://scripts/vehicle/vehicle_profiles.gd")
+const VehicleCatalog := preload("res://scripts/vehicle/vehicle_catalog.gd")
 
 const PROFILES := {
 	"sedan": {
@@ -67,9 +68,12 @@ static func profile_names() -> Array:
 	return PROFILES.keys()
 
 
-static func create(kind: String) -> VehicleBody3D:
-	var key := kind if PROFILES.has(kind) else "sedan"
-	var profile: Dictionary = PROFILES[key]
+static func create(kind: String, finish: float = 1.0) -> VehicleBody3D:
+	var key := kind
+	if not PROFILES.has(key):
+		var resolved := VehicleCatalog.resolve(key)
+		key = resolved if not resolved.is_empty() else "sedan"
+	var profile := _profile_for(key, finish)
 	var body := VehicleBody3D.new()
 	body.set_script(TrafficScript)
 	body.name = profile["name"]
@@ -79,16 +83,20 @@ static func create(kind: String) -> VehicleBody3D:
 	body.collision_mask = 3
 	body.mass = profile["mass"]
 	body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
-	body.linear_damp = 0.02
+	body.linear_damp = float(profile.get("linear_damp", 0.02))
 	body.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	body.angular_damp = 0.6
 	body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	body.center_of_mass = Vector3(0.0, profile["com_y"], 0.02)
+	body.center_of_mass = Vector3(0.0, profile["com_y"],
+		float(profile.get("com_z", 0.02)))
 	body.set("vehicle_class", key)
 	body.set("engine_factor", profile["engine"])
 	body.set("max_engine_force", profile["engine_max"])
 	body.set("max_brake_force", profile["brake"])
 	body.set("ai_target_speed", profile["speed"])
+	body.set("wheel_radius", profile["wheel_radius"])
+	body.set("wheelbase", float(profile["axle"]) * 2.0)
+	body.set("track_width", float(profile["track"]) * 2.0)
 
 	VehicleBodyBuilder.build(body, profile)
 	_add_collision(body, profile["body_size"],
@@ -98,6 +106,9 @@ static func create(kind: String) -> VehicleBody3D:
 	var health := Node3D.new()
 	health.name = "VehicleHealth"
 	health.set_script(HealthScript)
+	var durability := 100.0 * float(profile.get("durability", 1.0))
+	health.set("max_health", durability)
+	health.set("health", durability)
 	body.add_child(health)
 	# El conductor civil reacciona si le roban el coche (huye o baja a pelear).
 	var theft := Node.new()
@@ -110,7 +121,62 @@ static func create(kind: String) -> VehicleBody3D:
 		hook.set_script(TowHookScript)
 		body.add_child(hook)
 	VehicleProfiles.apply_drivetrain(body, key)
+	if profile.has("tier"):
+		body.set_meta("tier", profile["tier"])
+		body.set_meta("price", profile["price"])
+		body.set_meta("palette", profile["palette"])
 	return body
+
+
+## Perfil de fábrica heredado o derivado del catálogo paramétrico.
+static func _profile_for(key: String, finish: float = 1.0) -> Dictionary:
+	if PROFILES.has(key):
+		return PROFILES[key]
+	var model := VehicleCatalog.model(key)
+	if model.is_empty():
+		return PROFILES["sedan"]
+	return _from_catalog(key, model, finish)
+
+
+## Traduce los campos del catálogo a la geometría y física de la fábrica.
+static func _from_catalog(key: String, model: Dictionary,
+		finish: float = 1.0) -> Dictionary:
+	var mass: float = model["masa_kg"]
+	var width: float = model["ancho_m"]
+	var height: float = model["alto_m"]
+	var length: float = model["largo_m"]
+	var wheelbase: float = model["batalla_m"]
+	var radius: float = model["radio_rueda_m"]
+	var damping: Dictionary = model["amortiguacion"]
+	var half_base := wheelbase * 0.5
+	return {
+		"name": String(model["label"]), "mass": mass,
+		"size": Vector3(width, height * 0.35, length),
+		"cabin": Vector3(width * 0.86, height * 0.34, length * 0.46),
+		"cabin_y": height * 0.31, "cabin_z": 0.15,
+		"body_size": Vector3(width, height * 0.72, length), "body_y": 0.1,
+		"com_y": height * 0.11,
+		"com_z": (0.5 - float(model["reparto_peso_delantero"])) * half_base,
+		"wheel_radius": radius, "wheel_y": -radius * 0.9,
+		"track": float(model["via_m"]) * 0.5, "axle": half_base,
+		"rest": radius * 0.9, "travel": radius * 0.75,
+		"stiffness": clampf(float(model["rigidez_suspension"]) * 0.7, 24.0, 52.0),
+		"max_force": clampf(mass * 13.0, 12000.0, 65000.0),
+		"compression": float(damping["compression"]),
+		"relaxation": float(damping["relaxation"]),
+		"grip": float(model["agarre_lateral"]),
+		"engine": 0.55,
+		"engine_max": clampf(float(model["par_max_nm"]) * 20.0, 6000.0, 18000.0),
+		"brake": float(model["frenada_max"]),
+		"speed": clampf(float(model["velocidad_max_kmh"]) / 3.6 * 0.38, 8.0, 14.0),
+		"color": model["color_principal"], "tow": false,
+		"finish": clampf(finish, 0.35, 1.0),
+		"linear_damp": 0.01 + float(model["drag_cd"]) * 0.06,
+		"durability": float(model["durabilidad_motor"]),
+		"tier": String(model["tier_economico"]),
+		"price": float(model["precio_estimado"]),
+		"palette": model["paleta_colores"],
+	}
 
 
 static func _add_collision(parent: Node3D, size: Vector3, position3: Vector3) -> void:

@@ -256,12 +256,11 @@ func _build_racers() -> void:
 func _paint_racer(racer: VehicleBody3D, color: Color) -> void:
 	var chassis := racer.get_node_or_null("Chassis") as MeshInstance3D
 	if chassis != null and chassis.mesh is BoxMesh:
-		var box := chassis.mesh as BoxMesh
-		var material := (box.material as StandardMaterial3D).duplicate() \
-			as StandardMaterial3D
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
 		material.emission_enabled = true; material.emission = color
 		material.emission_energy_multiplier = 2.4
-		box.material = material
+		chassis.material_override = material
 		DayNight.register_emissive(material, 2.4)
 	_add_box(racer, "NeonStripe", Vector3(0.6, 0.05, 3.2),
 		Vector3(0.0, 0.62, 0.1), _neon_material(color, 3.0))

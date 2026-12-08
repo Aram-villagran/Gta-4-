@@ -3,6 +3,8 @@ extends RefCounted
 ## techo de velocidad. La fábrica de tráfico y la patrulla los consultan para
 ## que cada clase se comporte distinto sin duplicar escenas.
 
+const VehicleCatalog := preload("res://scripts/vehicle/vehicle_catalog.gd")
+
 const PROFILES := {
 	"sedan": {
 		"label": "Sedán clásico", "mass": 1400.0, "awd": false,
@@ -41,18 +43,38 @@ static func names() -> Array:
 	return PROFILES.keys()
 
 
+## Perfil heredado o, si no existe, uno derivado del catálogo paramétrico.
 static func profile_for(key: String) -> Dictionary:
-	return PROFILES.get(key, PROFILES["sedan"])
+	if PROFILES.has(key):
+		return PROFILES[key]
+	var model := VehicleCatalog.model(key)
+	if model.is_empty():
+		return PROFILES["sedan"]
+	return {
+		"label": model["label"], "mass": model["masa_kg"],
+		"awd": String(model["traccion"]) == "AWD",
+		"gears": model["relaciones_marcha"], "final": model["caja_final"],
+		"torque": model["par_max_nm"], "peak_rpm": float(model["rpm_max"]) * 0.65,
+		"max_rpm": model["rpm_max"], "upshift": model["rpm_upshift"],
+		"downshift": model["rpm_downshift"],
+		"top_kmh": model["velocidad_max_kmh"],
+		"suspension": "%d/%d" % [int(model["rigidez_suspension"]),
+			int(model["amortiguacion"]["compression"] * 100.0)],
+	}
 
 
 ## Datos que el drivetrain sabe aplicar (relaciones, grupo, par y cortes).
 static func drivetrain_data(key: String) -> Dictionary:
 	var p := profile_for(key)
-	return {
+	var data := {
 		"gears": p["gears"], "final": p["final"], "torque": p["torque"],
 		"max_rpm": p["max_rpm"], "upshift": p["upshift"],
 		"downshift": p["downshift"],
 	}
+	# Solo el catálogo aporta peak_rpm; los perfiles heredados no cambian.
+	if p.has("peak_rpm"):
+		data["peak_rpm"] = p["peak_rpm"]
+	return data
 
 
 ## Aplica el perfil al drivetrain del vehículo si lo expone como propiedad.

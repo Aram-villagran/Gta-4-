@@ -8,12 +8,19 @@ extends Node3D
 const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
 const StreetDestruction := preload("res://scripts/world/street_destruction.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const DistrictEconomy := preload("res://scripts/world/district_economy.gd")
 const PEDESTRIAN_SCENE := preload("res://scenes/pedestrian/pedestrian.tscn")
+const VehicleCliScript := preload("res://scripts/vehicle/vehicle_cli.gd")
 
 ## Mezcla de clases: mayoría de sedanes, con SUV, deportivos y camiones.
 const TRAFFIC_MIX: Array[String] = [
 	"sedan", "sedan", "suv", "sports", "truck",
 	"sedan", "suv", "sports", "truck", "sedan"]
+
+## Reparto inicial: mayoría en el núcleo (centro) y una muestra por barrio.
+const TRAFFIC_PLAN: Array[StringName] = [
+	&"centro", &"centro", &"centro", &"centro", &"centro", &"centro",
+	&"residencial", &"residencial", &"industrial", &"puerto"]
 
 const TRAFFIC_COUNT := 10
 const PEDESTRIAN_COUNT := 24
@@ -29,22 +36,77 @@ const HARBOR_MARGIN := 4.0
 const SPAWN_ATTEMPTS := 8
 
 var _rng := RandomNumberGenerator.new()
+## RNG independientes: reparto por barrio y posiciones exteriores no deben
+## desplazar la secuencia de peatones del _rng original.
+var _traffic_rng := RandomNumberGenerator.new()
+var _economy_rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	_rng.seed = 987654321
+	_traffic_rng.seed = 20261205
+	_economy_rng.seed = 20261205
 	_spawn_traffic()
 	_spawn_pedestrians()
 	StreetDestruction.populate(self)
+	_mount_vehicle_cli()
+
+
+## Arranque diferido de la CLI de vehículos: el jugador y los sedanes ya
+## estarán en el árbol cuando corra `call_deferred`.
+func _mount_vehicle_cli() -> void:
+	var cli := VehicleCliScript.new()
+	cli.name = "VehicleCli"
+	add_child(cli)
+	cli.apply_deferred_startup()
 
 
 func _spawn_traffic() -> void:
+	var report := {}
 	for i in TRAFFIC_COUNT:
-		var vehicle := TrafficFactory.create(TRAFFIC_MIX[i % TRAFFIC_MIX.size()])
-		var pos := _random_street_position()
+		# Las dos llamadas al _rng original se conservan en orden para no
+		# alterar la secuencia determinista de los peatones.
+		var core := _random_street_position()
+		var yaw := _random_cardinal_yaw()
+		var hood: StringName = TRAFFIC_PLAN[i % TRAFFIC_PLAN.size()]
+		var pos := core if hood == &"centro" else _neighborhood_position(hood)
+		var model := DistrictEconomy.pick_model(hood, _economy_rng.randf())
+		if model.is_empty():
+			model = TRAFFIC_MIX[i % TRAFFIC_MIX.size()]
+		var finish := DistrictEconomy.finish_factor(hood)
+		var vehicle := TrafficFactory.create(model, finish)
 		vehicle.position = pos + Vector3(0.0, 1.0, 0.0)
-		vehicle.rotation = Vector3(0.0, _random_cardinal_yaw(), 0.0)
+		vehicle.rotation = Vector3(0.0, yaw, 0.0)
+		vehicle.set_meta("neighborhood", hood)
 		add_child(vehicle)
+		var key := "%s:%s" % [String(hood), model]
+		report[key] = int(report.get(key, 0)) + 1
+	print("[LIBERTY] tráfico: %s" % str(report))
+
+
+## Posición sobre una calle que bordea una manzana del barrio pedido.
+func _neighborhood_position(neighborhood: StringName) -> Vector3:
+	for _attempt in 64:
+		var col := _traffic_rng.randi_range(CityConfig.COLS_MIN, CityConfig.COLS_MAX)
+		var row := _traffic_rng.randi_range(CityConfig.ROWS_MIN, CityConfig.ROWS_MAX)
+		if CityConfig.neighborhood(col, row) != neighborhood \
+				or CityConfig.is_harbor(col, row):
+			continue
+		var center := CityConfig.block_center(col, row)
+		var along := _traffic_rng.randf_range(
+			-CityConfig.BLOCK_SIZE * 0.5, CityConfig.BLOCK_SIZE * 0.5)
+		var side := CityConfig.PITCH * 0.5 \
+			* (1.0 if _traffic_rng.randf() < 0.5 else -1.0)
+		var pos: Vector3
+		if _traffic_rng.randf() < 0.5:
+			pos = Vector3(center.x + side, 0.0, center.z + along)
+		else:
+			pos = Vector3(center.x + along, 0.0, center.z + side)
+		pos.x += _traffic_rng.randf_range(-LANE_JITTER, LANE_JITTER)
+		pos.z += _traffic_rng.randf_range(-LANE_JITTER, LANE_JITTER)
+		if not _over_harbor_water(pos):
+			return pos
+	return Vector3(CityConfig.STREET_X0, 0.0, CityConfig.STREET_Z0)
 
 
 func _spawn_pedestrians() -> void:

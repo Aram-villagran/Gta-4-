@@ -9,9 +9,12 @@ extends RefCounted
 
 const VehicleVisuals := preload("res://scripts/vehicle/vehicle_visuals.gd")
 const MeshKit := preload("res://scripts/vehicle/vehicle_mesh_kit.gd")
+const VehicleSilhouette := preload("res://scripts/vehicle/vehicle_silhouette.gd")
 
 const CLASS_METALLIC := {
 	"sedan": 0.5, "suv": 0.55, "sports": 0.78, "truck": 0.32, "tow": 0.4,
+	"aston_gt": 0.82, "ls400": 0.55, "corolla": 0.5, "hatch_econ": 0.45,
+	"suv_family": 0.55, "van_cargo": 0.32, "super_exotic": 0.9,
 }
 const GLASS_COLOR := Color(0.05, 0.07, 0.1, 0.42)
 const TRIM_COLOR := Color(0.055, 0.06, 0.065)
@@ -33,13 +36,16 @@ const SPOKES := 5
 
 ## Construye la carrocería completa sobre un cuerpo ya configurado.
 static func build(body: VehicleBody3D, profile: Dictionary) -> void:
+	var model := str(body.get("vehicle_class"))
+	profile = VehicleSilhouette.shape(profile, model)
 	var size: Vector3 = profile["size"]
-	var mats := _materials(profile, str(body.get("vehicle_class")))
+	var mats := _materials(profile, model)
 	MeshKit.box(body, "Chassis", Vector3(0.0, BODY_CENTER_Y, 0.0), size, mats["paint"])
 	_build_cabin(body, profile, mats)
 	_build_front(body, profile, mats)
 	_build_rear(body, profile, mats)
 	_build_sides(body, profile, mats)
+	VehicleSilhouette.decorate(body, profile, model, mats)
 	MeshKit.merge_all(body, ["Chassis", "HeadlightLeft", "HeadlightRight"],
 		"BodyShell")
 	var visuals := VehicleVisuals.new()
@@ -130,7 +136,8 @@ static func _build_rear(body: VehicleBody3D, profile: Dictionary,
 		MeshKit.cylinder(body, "Exhaust" + suffix,
 			Vector3(size.x * 0.29 * side, bottom + size.y * 0.1, rear + 0.1),
 			exhaust_radius, 0.2, mats["chrome"], PI * 0.5)
-	if str(body.get("vehicle_class")) == "sports":
+	var cls := str(body.get("vehicle_class"))
+	if cls == "sports" or cls == "super_exotic" or cls == "aston_gt":
 		MeshKit.box(body, "Spoiler", Vector3(0.0, top + size.y * 0.16, rear - 0.28),
 			Vector3(size.x * 0.82, 0.045, 0.22), mats["trim"])
 		for side in [-1.0, 1.0]:
@@ -203,20 +210,16 @@ static func build_wheel(wheel: VehicleWheel3D, radius: float) -> void:
 
 
 static func _materials(profile: Dictionary, vehicle_class: String) -> Dictionary:
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = profile["color"]
-	paint.metallic = float(CLASS_METALLIC.get(vehicle_class, 0.5))
-	paint.roughness = 0.32
-	_try_set(paint, "clearcoat_enabled", true)
-	_try_set(paint, "clearcoat", 1.0)
-	_try_set(paint, "clearcoat_roughness", 0.08)
+	var finish := clampf(float(profile.get("finish", 1.0)), 0.35, 1.0)
+	var wear := 1.0 - finish
+	var paint := VehicleSilhouette.paint(profile, vehicle_class)
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = GLASS_COLOR
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.metallic = 0.3
 	glass.roughness = 0.05
-	var trim := _metal(TRIM_COLOR, 0.25, 0.62)
-	var chrome := _metal(CHROME_COLOR, 1.0, 0.16)
+	var trim := _metal(TRIM_COLOR, 0.25 * finish, 0.62 + 0.2 * wear)
+	var chrome := _metal(CHROME_COLOR, finish, lerpf(0.16, 0.5, wear))
 	return {
 		"paint": paint, "glass": glass, "trim": trim, "chrome": chrome,
 		"head": _emissive(HEADLIGHT_COLOR, HEADLIGHT_ENERGY),

@@ -12,9 +12,9 @@ const DriveControls := preload("res://scripts/vehicle/drive_controls.gd")
 const TrafficAI := preload("res://scripts/traffic/traffic_ai.gd")
 const TrafficRespawn := preload("res://scripts/traffic/traffic_respawn.gd")
 
-const WHEEL_RADIUS := 0.33
-const WHEELBASE := 2.60
-const TRACK_WIDTH := 1.55
+@export var wheel_radius := 0.33
+@export var wheelbase := 2.60
+@export var track_width := 1.55
 const MAX_STEER := 0.60
 const STEER_RATE := 2.50
 const STEER_FADE_SPEED := 55.0
@@ -92,7 +92,7 @@ func _physics_process(delta: float) -> void:
 	var forward_speed := linear_velocity.dot(-global_transform.basis.z)
 	if controlled:
 		_drive_player(forward_speed, delta)
-		VehicleMotion.spin_tires(_tires, forward_speed, WHEEL_RADIUS, delta)
+		VehicleMotion.spin_tires(_tires, forward_speed, wheel_radius, delta)
 		_update_radio(true)
 		return
 	_update_radio(false)
@@ -107,7 +107,7 @@ func _physics_process(delta: float) -> void:
 	_update_state(delta)
 	_execute_state(forward_speed, delta)
 	_apply_steering(delta)
-	VehicleMotion.spin_tires(_tires, forward_speed, WHEEL_RADIUS, delta)
+	VehicleMotion.spin_tires(_tires, forward_speed, wheel_radius, delta)
 
 func _update_radio(active: bool) -> void:
 	if _radio != null and active != _radio_active:
@@ -135,7 +135,7 @@ func _drive_player(forward_speed: float, delta: float) -> void:
 		else:
 			brake_force = PARK_BRAKE
 	elif throttle > 0.0:
-		engine_force = -VehicleMotion.engine_force(drivetrain, WHEEL_RADIUS,
+		engine_force = -VehicleMotion.engine_force(drivetrain, wheel_radius,
 			engine_factor, max_engine_force)
 	elif absf(forward_speed) < 1.0:
 		brake_force = PARK_BRAKE
@@ -149,7 +149,7 @@ func _drive_player(forward_speed: float, delta: float) -> void:
 	_steer = move_toward(_steer,
 		DriveControls.steer() * MAX_STEER * fade + bias * 0.25, STEER_RATE * delta)
 	VehicleMotion.apply_ackermann(_front_left, _front_right,
-		_steer + bias, WHEELBASE, TRACK_WIDTH)
+		_steer + bias, wheelbase, track_width)
 
 func _check_recycle() -> void:
 	if _player_reference == null:
@@ -224,7 +224,7 @@ func _drive_normal(forward_speed: float, delta: float) -> void:
 		_throttle = clampf(speed_error * 0.08, 0.0, 1.0)
 		if _throttle > 0.0:
 			# Jolt empuja +Z con fuerza positiva; se niega para avanzar hacia -Z.
-			engine_force = -VehicleMotion.engine_force(drivetrain, WHEEL_RADIUS,
+			engine_force = -VehicleMotion.engine_force(drivetrain, wheel_radius,
 				engine_factor, max_engine_force)
 		elif absf(forward_speed) < 1.0:
 			brake_force = PARK_BRAKE
@@ -240,7 +240,7 @@ func _drive_panic(forward_speed: float, delta: float) -> void:
 	var panic_speed := ai_target_speed * PANIC_SPEED_MULT
 	var speed_error := panic_speed - forward_speed
 	_throttle = clampf(speed_error * 0.12, 0.7, 1.0)
-	engine_force = -VehicleMotion.engine_force(drivetrain, WHEEL_RADIUS,
+	engine_force = -VehicleMotion.engine_force(drivetrain, wheel_radius,
 		engine_factor, max_engine_force)
 
 	var jitter := sin(_state_timer * 15.0) * 0.4
@@ -280,7 +280,7 @@ func _apply_steering(delta: float) -> void:
 		bias = _extras.steer_bias()
 	_steer = move_toward(_steer, _steer_input * MAX_STEER * fade, STEER_RATE * delta)
 	VehicleMotion.apply_ackermann(_front_left, _front_right,
-		_steer + bias, WHEELBASE, TRACK_WIDTH)
+		_steer + bias, wheelbase, track_width)
 
 func trigger_panic() -> void:
 	_panic_timer = PANIC_DURATION

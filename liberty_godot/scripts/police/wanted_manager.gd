@@ -4,6 +4,7 @@ extends Node
 ## Autoload: Project Settings → Autoload → WantedManager
 
 const ThreatRules := preload("res://scripts/police/threat_rules.gd")
+const DistrictEconomy := preload("res://scripts/world/district_economy.gd")
 const MAX_STARS := 6
 ## Avistamientos separados por menos de esto consolidan la firma vista.
 const LEARN_WINDOW := 1.5
@@ -81,12 +82,17 @@ func get_stars() -> int:
 	return stars
 
 
-func add_crime(crime_type: String) -> void:
+func add_crime(crime_type: String, model_id := "") -> void:
 	# Herir o disparar a un policía comparte la regla de reincidencia.
 	if crime_type == "police_shot" or crime_type == "police_injured":
 		add_police_hit()
 		return
-	_apply_delta(ThreatRules.crime_delta(crime_type), _player_pos())
+	var delta := ThreatRules.crime_delta(crime_type)
+	# El robo escala por el valor del modelo; sin modelo queda la base 10.0.
+	if not model_id.is_empty() \
+			and (crime_type == "vehicle_stolen" or crime_type == "car_theft"):
+		delta *= DistrictEconomy.alert_multiplier(model_id)
+	_apply_delta(delta, _player_pos())
 
 
 ## Disparo según el arma, con un presupuesto de 10 puntos por segundo.

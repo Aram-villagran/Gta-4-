@@ -62,7 +62,7 @@ func _create_effects() -> void:
 	smoke_ramp.set_color(1, Color(0.2, 0.2, 0.2, 0.0))
 	(_smoke_particles.process_material as ParticleProcessMaterial).color_ramp = _ramp_texture(smoke_ramp)
 	ParticleFX.apply(_smoke_particles, 0.8)
-	_vehicle_ref.add_child.call_deferred(_smoke_particles)
+	add_child(_smoke_particles)
 
 	# Fuego
 	_fire_particles = GPUParticles3D.new()
@@ -80,7 +80,7 @@ func _create_effects() -> void:
 	fire_ramp.set_color(1, Color(0.3, 0.1, 0.05, 0.0))
 	(_fire_particles.process_material as ParticleProcessMaterial).color_ramp = _ramp_texture(fire_ramp)
 	ParticleFX.apply(_fire_particles, 0.65)
-	_vehicle_ref.add_child.call_deferred(_fire_particles)
+	add_child(_fire_particles)
 
 
 func _make_material(direction: Vector3, spread_deg: float, speed: float,

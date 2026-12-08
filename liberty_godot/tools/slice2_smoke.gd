@@ -274,6 +274,8 @@ func _stage_audio_and_console() -> void:
 ## cobre gastos médicos durante la prueba del taller.
 func _isolate_player() -> void:
 	_wanted.clear_wanted()
+	var witness = _district.get_node_or_null("WitnessSystem")
+	if witness != null: witness.cancel()
 	for node in get_nodes_in_group("police") + get_nodes_in_group("police_officers"): node.queue_free()
 	var spawner = _district.get_node_or_null("PoliceSpawner")
 	if spawner != null: spawner.set_process(false)

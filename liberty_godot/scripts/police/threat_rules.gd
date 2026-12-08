@@ -40,6 +40,7 @@ const CRIME_DELTAS := {
 	"police_killed": 40.0,
 	"vehicle_destroyed": 15.0,
 	"vehicle_stolen": 10.0,
+	"car_theft": 10.0,
 	"run_over": 15.0,
 	"shots_fired": 3.0,
 }

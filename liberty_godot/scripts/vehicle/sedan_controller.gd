@@ -14,14 +14,14 @@ const VehicleRadio := preload("res://scripts/vehicle/vehicle_radio.gd")
 const CarHandling := preload("res://scripts/vehicle/car_handling.gd")
 const TirePhysics := preload("res://scripts/vehicle/tire_physics.gd")
 
-const WHEEL_RADIUS := 0.33
-const WHEELBASE := 2.60
-const TRACK_WIDTH := 1.55
+@export var wheel_radius := 0.33
+@export var wheelbase := 2.60
+@export var track_width := 1.55
 ## Godot reparte engine_force por rueda tractora; el factor ajusta la escala
 ## respecto a la fuerza física (par de rueda dividido por el radio).
-const ENGINE_FORCE_FACTOR := 0.65
-const MAX_ENGINE_FORCE := 9000.0
-const MAX_BRAKE_FORCE := 300.0
+@export var engine_force_factor := 0.65
+@export var max_engine_force := 9000.0
+@export var max_brake_force := 300.0
 const REVERSE_FORCE := 3000.0
 const REVERSE_SPEED_LIMIT := 8.0
 const PARK_BRAKE := 900.0
@@ -146,11 +146,11 @@ func _drive(forward_speed: float, delta: float) -> void:
 	var brake_force := 0.0
 
 	if _handbrake:
-		brake_force = MAX_BRAKE_FORCE
+		brake_force = max_brake_force
 	## forward_speed = velocidad en dirección -Z (hacia adelante).
 	## Positivo = avanza, negativo = retrocede.
 	elif _braking and forward_speed > 0.6:
-		brake_force = MAX_BRAKE_FORCE
+		brake_force = max_brake_force
 	elif _braking:
 		reversing = forward_speed > -REVERSE_SPEED_LIMIT
 		if reversing:
@@ -171,7 +171,7 @@ func _drive(forward_speed: float, delta: float) -> void:
 	_tire_physics.handbrake(_rear_left, _rear_right, _handbrake, delta)
 	if _handbrake:
 		CarHandling.apply_handbrake(_front_left, _front_right, _rear_left,
-			_rear_right, MAX_BRAKE_FORCE)
+			_rear_right, max_brake_force)
 	else:
 		_apply_brakes(brake_force, absf(forward_speed) * 3.6, _braking)
 	_kick_timer = maxf(_kick_timer - delta, 0.0)
@@ -195,8 +195,8 @@ func _apply_brakes(force: float, kmh: float = 0.0, braking: bool = false) -> voi
 
 
 func _engine_force() -> float:
-	var force: float = drivetrain.wheel_torque / (WHEEL_RADIUS * 2.0) * ENGINE_FORCE_FACTOR
-	return clampf(force, 0.0, MAX_ENGINE_FORCE)
+	var force: float = drivetrain.wheel_torque / (wheel_radius * 2.0) * engine_force_factor
+	return clampf(force, 0.0, max_engine_force)
 
 
 func _apply_ackermann(angle: float) -> void:
@@ -204,9 +204,9 @@ func _apply_ackermann(angle: float) -> void:
 		_front_left.steering = 0.0
 		_front_right.steering = 0.0
 		return
-	var radius := WHEELBASE / tan(absf(angle))
-	var inner := atan(WHEELBASE / maxf(radius - TRACK_WIDTH * 0.5, 0.5))
-	var outer := atan(WHEELBASE / (radius + TRACK_WIDTH * 0.5))
+	var radius := wheelbase / tan(absf(angle))
+	var inner := atan(wheelbase / maxf(radius - track_width * 0.5, 0.5))
+	var outer := atan(wheelbase / (radius + track_width * 0.5))
 	if angle > 0.0:
 		_front_left.steering = inner
 		_front_right.steering = outer
@@ -216,7 +216,7 @@ func _apply_ackermann(angle: float) -> void:
 
 
 func _spin_tires(forward_speed: float, delta: float) -> void:
-	var spin := forward_speed / WHEEL_RADIUS * delta
+	var spin := forward_speed / wheel_radius * delta
 	for tire in _tires:
 		tire.rotate_object_local(Vector3.UP, spin)
 

@@ -103,6 +103,9 @@ func spawn_roadblock_ahead() -> Node:
 	var forward := _player_forward(player)
 	var center: Vector3 = RoadGraph.blockade_point(WantedManager.search_center(), forward)
 	var ground = _find_ground_across(center, _side_of(forward))
+	if ground == null and player is Node3D:
+		center = RoadGraph.blockade_point(player.global_position, forward)
+		ground = _find_ground_across(center, _side_of(forward))
 	if ground == null:
 		return null
 	var roadblock = RoadblockScript.new()
@@ -160,6 +163,7 @@ func spawn_dog() -> Node:
 	if player == null:
 		return null
 	var ground = _find_dog_ground(WantedManager.search_center())
+	if ground == null and player is Node3D: ground = _find_dog_ground(player.global_position)
 	if ground == null:
 		return null
 	var dog = DogScript.new()
