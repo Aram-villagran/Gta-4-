@@ -202,3 +202,88 @@ static func money() -> AudioStreamWAV:
 		var env := exp(-local * 14.0)
 		samples[i] = sin(TAU * freq * local) * env * 0.5
 	return _wav(samples)
+
+
+## Golpe de suela reutilizable: cuerpo grave más roce de ruido filtrado.
+static func _thud(body_hz: float, decay: float, grit_gain: float,
+		duration: float, gain: float) -> AudioStreamWAV:
+	var count := int(RATE * duration)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var previous := 0.0
+	var phase := 0.0
+	for i in count:
+		var t := float(i) / RATE
+		var raw := randf_range(-1.0, 1.0)
+		var grit := raw - previous * 0.8
+		previous = raw
+		phase += TAU * body_hz / RATE
+		var env := exp(-t * decay)
+		var fade := clampf((duration - t) / 0.02, 0.0, 1.0)
+		samples[i] = (sin(phase) * 0.7 + grit * grit_gain) * env * fade * gain
+	return _wav(samples)
+
+
+## Paso a pie: más seco al correr y más sordo agachado.
+static func footstep(kind: String) -> AudioStreamWAV:
+	match kind:
+		"run":
+			return _thud(150.0, 26.0, 0.45, 0.14, 0.7)
+		"crouch":
+			return _thud(85.0, 34.0, 0.3, 0.20, 0.35)
+	return _thud(120.0, 30.0, 0.45, 0.16, 0.55)
+
+
+## Aterrizaje: el golpe de suela, más grave y con cola.
+static func landing() -> AudioStreamWAV:
+	return _thud(62.0, 12.0, 0.5, 0.34, 0.62)
+
+
+## Daño recibido: chasquido seco y corto.
+static func hurt() -> AudioStreamWAV:
+	return _thud(110.0, 30.0, 0.65, 0.18, 0.55)
+
+
+## Salto: soplo de aire y ropa con un tono corto que sube.
+static func jump() -> AudioStreamWAV:
+	var duration := 0.26
+	var count := int(RATE * duration)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var previous := 0.0
+	var phase := 0.0
+	for i in count:
+		var t := float(i) / RATE
+		var raw := randf_range(-1.0, 1.0)
+		var filtered := raw - previous * 0.75
+		previous = raw
+		phase += TAU * (420.0 + 900.0 * t) / RATE
+		var env := minf(t * 18.0, 1.0) * exp(-t * 6.5)
+		# Fundido de salida: sin él la última muestra corta en seco (clic).
+		var fade := clampf((duration - t) / 0.02, 0.0, 1.0)
+		samples[i] = (filtered * 0.3 + sin(phase) * 0.25) * env * fade * 0.6
+	return _wav(samples)
+
+
+## Recarga: tres golpes mecánicos (soltar, meter y cerrar el cargador).
+static func reload_clicks() -> AudioStreamWAV:
+	var duration := 0.42
+	var clicks := [0.0, 0.18, 0.33]
+	var count := int(RATE * duration)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var previous := 0.0
+	for i in count:
+		var t := float(i) / RATE
+		var raw := randf_range(-1.0, 1.0)
+		var filtered := raw - previous * 0.55
+		previous = raw
+		var value := 0.0
+		for start in clicks:
+			var age: float = t - start
+			if age < 0.0:
+				continue
+			var env := exp(-age * 45.0)
+			value += (filtered * 0.5 + sin(TAU * 240.0 * age) * 0.4) * env
+		samples[i] = value * 0.55
+	return _wav(samples)

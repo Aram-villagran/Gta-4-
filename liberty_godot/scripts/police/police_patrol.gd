@@ -145,7 +145,7 @@ func _update_ai(forward_speed: float, delta: float) -> void:
 
 	# Desplegar oficiales si el jugador está a pie y estamos cerca.
 	if dist < DEPLOY_RANGE and _deploy_timer <= 0.0 and _officers_deployed < _max_officers:
-		if not player_in_vehicle:
+		if not player_in_vehicle and stars > 0 and not GlobalSignals.is_player_dead:
 			_deploy_officers()
 			_deploy_timer = DEPLOY_COOLDOWN
 

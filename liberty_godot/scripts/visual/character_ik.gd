@@ -9,8 +9,11 @@ const RAMPA_BRAZOS := 0.18
 const RAMPA_PIES := 0.15
 const SEPARACION_VOLANTE := 0.17
 const SEPARACION_AGARRE := 0.07
-const ALCANCE_PIE := 0.32
-const ALTURA_TOBILLO := 0.08
+## Corrección vertical máxima por pie: más que esto ya es la zancada del clip,
+## no un escalón o una rampa bajo la planta.
+const ALCANCE_PIE := 0.2
+## Diferencia de altura entre plantas por debajo de la cual ambos pies apoyan.
+const ELEVACION_APOYO := 0.06
 
 var _jugador: CharacterBody3D
 var _rig: Node3D
@@ -28,9 +31,9 @@ var _polo_pie_r: Node3D
 var _volante := false
 var _apuntando := false
 var _pisar := false
+var _corriendo := false
 var _influjo_brazos := 0.0
 var _influjo_pies := 0.0
-var _manos := Vector3.ZERO
 var _objetivos_pies := [Vector3.ZERO, Vector3.ZERO]
 var _pies_validos := [false, false]
 
@@ -68,47 +71,22 @@ func setup(jugador: CharacterBody3D, rig: Node3D) -> void:
 
 
 ## Manos en el volante mientras conduce: se activa y desactiva con la entrada.
-func set_driving(activo: bool) -> void:
-	_volante = activo
-
-
+func set_driving(activo: bool) -> void: _volante = activo
 ## Agarre delantero: solo se aplica si el rig está agachado (si apunta de pie,
 ## el clip completo de apuntado ya lo hace). Así apuntar no pisa a Ctrl.
-func set_aiming(activo: bool) -> void:
-	_apuntando = activo
-
-
+func set_aiming(activo: bool) -> void: _apuntando = activo
 ## Plantas al suelo: se desactiva en el aire, nadando o dentro del coche.
-func set_grounded(activo: bool) -> void:
-	_pisar = activo
+func set_grounded(activo: bool) -> void: _pisar = activo
+## Con zancada manda el clip: el IK se aparta para no clavar los tobillos al
+## suelo ni cruzar las piernas.
+func set_running(activo: bool) -> void: _corriendo = activo
 
-
-func listo() -> bool:
-	return _brazos != null and _piernas != null
-
-
-func influjo_brazos() -> float:
-	return _influjo_brazos
-
-
-func influjo_pies() -> float:
-	return _influjo_pies
-
-
-func modificador_brazos() -> TwoBoneIK3D:
-	return _brazos
-
-
-func modificador_piernas() -> TwoBoneIK3D:
-	return _piernas
-
-
-func objetivo_manos() -> Vector3:
-	return _manos
-
-
-func objetivos_pies() -> Array:
-	return _objetivos_pies
+func listo() -> bool: return _brazos != null and _piernas != null
+func influjo_brazos() -> float: return _influjo_brazos
+func influjo_pies() -> float: return _influjo_pies
+func modificador_brazos() -> TwoBoneIK3D: return _brazos
+func modificador_piernas() -> TwoBoneIK3D: return _piernas
+func objetivos_pies() -> Array: return _objetivos_pies
 
 
 func _process(delta: float) -> void:
@@ -120,7 +98,7 @@ func _process(delta: float) -> void:
 	_brazos.set_influence(_influjo_brazos)
 	if not modo.is_empty():
 		_mover_brazos(modo)
-	var objetivo_pies := 1.0 if _pisar else 0.0
+	var objetivo_pies := 1.0 if _pisar and not _corriendo else 0.0
 	_influjo_pies = move_toward(_influjo_pies, objetivo_pies, delta / RAMPA_PIES)
 	_piernas.set_influence(_influjo_pies)
 	if _influjo_pies > 0.001:
@@ -159,7 +137,6 @@ func _mover_brazos(modo: String) -> void:
 	var hombro_r := _hueso("upperarm_r")
 	if not _es_valido(hombro_l) or not _es_valido(hombro_r):
 		return
-	_manos = (centro - derecha * separacion + centro + derecha * separacion) * 0.5
 	_poner(_mano_l, _limitar(centro - derecha * separacion, hombro_l, _largo_brazo("l")))
 	_poner(_mano_r, _limitar(centro + derecha * separacion, hombro_r, _largo_brazo("r")))
 	# Los codos caen por detrás y hacia fuera del torso, nunca hacia delante.
@@ -168,8 +145,9 @@ func _mover_brazos(modo: String) -> void:
 	_poner(_polo_mano_r, pecho + (codo + derecha * 0.7).normalized() * 1.2)
 
 
-## Baja cada tobillo hasta el suelo bajo su posición actual, sin moverlo a los
-## lados: en escalones y rampas los pies dejan de flotar o de hundirse.
+## Sube o baja solo el pie de apoyo hasta dejar su planta en el suelo. El pie
+## que va en el aire conserva la pose del clip: corregirlo estiraba la pierna y
+## cruzaba las piernas.
 func _mover_pies() -> void:
 	var base := _rig.global_basis
 	var arriba := base.y
@@ -178,17 +156,36 @@ func _mover_pies() -> void:
 	var cadera := _hueso("pelvis")
 	if not _es_valido(cadera):
 		return
-	_pies_validos = [_pie("l", _pie_l, cadera, arriba, adelante, derecha),
-		_pie("r", _pie_r, cadera, arriba, adelante, derecha)]
+	var planta_l := _planta("l")
+	var planta_r := _planta("r")
+	_pies_validos = [
+		_pie("l", _pie_l, cadera, arriba, adelante, derecha,
+			_es_apoyo(planta_l, planta_r)),
+		_pie("r", _pie_r, cadera, arriba, adelante, derecha,
+			_es_apoyo(planta_r, planta_l)),
+	]
 	_objetivos_pies = [_pie_l.global_position, _pie_r.global_position]
 
 
+## Apoyo = planta a ras de suelo, la más baja o casi (doble apoyo).
+func _es_apoyo(planta: Vector3, otra: Vector3) -> bool:
+	if not _es_valido(planta): return false
+	if not _es_valido(otra): return true
+	return planta.y <= otra.y + ELEVACION_APOYO
+
+
 func _pie(lado: String, objetivo: Node3D, cadera: Vector3, arriba: Vector3,
-		adelante: Vector3, derecha: Vector3) -> bool:
+		adelante: Vector3, derecha: Vector3, apoyo: bool) -> bool:
 	var tobillo := _hueso("foot_" + lado)
 	var muslo := _hueso("thigh_" + lado)
 	if not _es_valido(tobillo) or not _es_valido(muslo):
 		return false
+	# Sin apoyo el objetivo es el propio tobillo: el IK no arrastra el pie hacia
+	# una posición vieja mientras la zancada lo levanta.
+	_poner(objetivo, tobillo)
+	if not apoyo:
+		return false
+	var planta := _planta(lado)
 	var espacio: PhysicsDirectSpaceState3D = _rig.get_world_3d().direct_space_state
 	if espacio == null:
 		return false
@@ -198,10 +195,12 @@ func _pie(lado: String, objetivo: Node3D, cadera: Vector3, arriba: Vector3,
 	var golpe: Dictionary = espacio.intersect_ray(consulta)
 	if golpe.is_empty():
 		return false
-	var y := float(golpe["position"].y) + ALTURA_TOBILLO
-	if absf(tobillo.y - y) > ALCANCE_PIE:
+	# Se mueve el pie lo justo para que la planta toque el suelo: se conserva su
+	# inclinación del clip y no se aplana el tobillo en el despegue.
+	var ajuste := float(golpe["position"].y) - planta.y
+	if absf(ajuste) > ALCANCE_PIE:
 		return false
-	var destino := Vector3(tobillo.x, y, tobillo.z)
+	var destino := Vector3(tobillo.x, tobillo.y + ajuste, tobillo.z)
 	if destino.distance_to(muslo) > _largo_pierna(lado) * 0.98:
 		return false
 	_poner(objetivo, destino)
@@ -209,6 +208,18 @@ func _pie(lado: String, objetivo: Node3D, cadera: Vector3, arriba: Vector3,
 	_poner(_polo_pie_l if lado == "l" else _polo_pie_r,
 		cadera + (adelante * 1.2 + derecha * lado_signo * 0.15).normalized() * 1.1)
 	return true
+
+
+## Punto más bajo del pie en el mundo: la planta, no el tobillo.
+func _planta(lado: String) -> Vector3:
+	var baja := _hueso("foot_" + lado)
+	if not _es_valido(baja):
+		return Vector3.ZERO
+	for nombre in ["ball_" + lado, "ball_leaf_" + lado]:
+		var punto := _hueso(nombre)
+		if _es_valido(punto) and punto.y < baja.y:
+			baja = punto
+	return baja
 
 
 func _largo_brazo(lado: String) -> float:

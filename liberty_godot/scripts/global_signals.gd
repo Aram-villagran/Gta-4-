@@ -19,6 +19,7 @@ signal theft_attempt(vehicle)
 signal melee_toggled(active: bool)
 signal witness_call_started(pedestrian, position: Vector3)
 signal witness_call_completed(pedestrian)
+signal player_damaged(amount: float, direction: Vector3)
 
 var shots_fired_recently: bool = false
 ## Verdadero mientras hay una interfaz abierta (consola de trucos): los
@@ -102,6 +103,10 @@ func emit_witness_call_started(pedestrian, position: Vector3) -> void:
 
 func emit_witness_call_completed(pedestrian) -> void:
 	emit_signal("witness_call_completed", pedestrian)
+
+
+func emit_player_damaged(amount: float, direction: Vector3) -> void:
+	emit_signal("player_damaged", amount, direction)
 
 
 func emit_enter_interior(name: String) -> void:

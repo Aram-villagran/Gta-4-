@@ -20,6 +20,9 @@ var _extras = null
 var _fire = null
 var _burn_ped = null
 var _ped_health := 0.0
+## Mínimo visto mientras arde: una ambulancia puede revivirlo y devolverle la
+## salud completa antes de que llegue la comprobación.
+var _ped_min := INF
 var _lifted := 0
 var _car_y := 0.0
 var _club = null
@@ -47,6 +50,8 @@ func advance(delta: float) -> void:
 	if _done or _check.is_null():
 		return
 	_time += delta
+	if _burn_ped != null and is_instance_valid(_burn_ped):
+		_ped_min = minf(_ped_min, float(_burn_ped._health))
 	match _stage:
 		0:
 			_stage_vehicle()
@@ -168,6 +173,7 @@ func _stage_fire() -> void:
 	_burn_ped.set_physics_process(false)
 	_burn_ped.global_position = _player.global_position + Vector3(2.0, 0.5, 0.0)
 	_ped_health = _burn_ped._health
+	_ped_min = _ped_health
 	var effects = load("res://scripts/combat/weapon_effects.gd")
 	_fire = effects.spawn_fire(_player, _burn_ped.global_position, 2.0)
 
@@ -259,9 +265,8 @@ func _stage_results() -> void:
 	var burning: bool = _fire != null and is_instance_valid(_fire)
 	_check.call(burning, "el Molotov deja fuego persistente en el suelo")
 	if _burn_ped != null and is_instance_valid(_burn_ped):
-		_check.call(_burn_ped._health <= _ped_health - 9.0,
-			"el fuego quema por tick (%.0f→%.0f)" % [
-				_ped_health, _burn_ped._health])
+		_check.call(_ped_min <= _ped_health - 9.0,
+			"el fuego quema por tick (%.0f→%.0f)" % [_ped_health, _ped_min])
 
 
 func _cleanup() -> void:

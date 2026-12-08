@@ -17,7 +17,9 @@ const COVER_HEIGHT := 0.38
 const MouseLook := preload("res://scripts/player/mouse_look.gd")
 const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 const VehicleBoarding := preload("res://scripts/player/vehicle_boarding.gd")
-const PlayerStance := preload("res://scripts/player/player_stance.gd"); const PlayerAnim := preload("res://scripts/player/player_animation_driver.gd")
+const PlayerStance := preload("res://scripts/player/player_stance.gd")
+const PlayerAnim := preload("res://scripts/player/player_animation_driver.gd")
+const PlayerAudio := preload("res://scripts/player/player_audio.gd")
 
 const MAX_HEALTH := 100.0
 const MAX_ARMOR := 100.0
@@ -46,7 +48,8 @@ var _ragdoll: Node3D = null
 var _boarding: Node3D = null
 var _stance: Node3D = null
 var _anim: Node = null
-
+var _damage_reduction := 0.0
+var _damage_reduction_time := 0.0
 
 func _ready() -> void:
 	add_to_group("player")
@@ -54,37 +57,36 @@ func _ready() -> void:
 	_visual = get_node_or_null("Visual") as Node3D
 	if _visual != null:
 		_visual_base_y = _visual.position.y
-	_boarding = VehicleBoarding.new(); _boarding.name = "VehicleBoarding"; add_child(_boarding); _boarding.setup(self, _visual)
+	_boarding = VehicleBoarding.new(); _boarding.name = "VehicleBoarding"
+	add_child(_boarding); _boarding.setup(self, _visual)
 	_stance = PlayerStance.new(); add_child(_stance); _stance.setup(self, _visual, WALK_SPEED)
-	_anim = PlayerAnim.new(); _anim.name = "AnimationDriver"; add_child(_anim); _anim.setup(self, _visual)
+	_anim = PlayerAnim.new(); _anim.name = "AnimationDriver"
+	add_child(_anim); _anim.setup(self, _visual); add_child(PlayerAudio.new())
 	_setup_weapon_system()
 	_setup_human_shield()
 	_setup_melee_combat()
 
-
 func _setup_weapon_system() -> void:
-	_weapon_system = Node.new()
-	_weapon_system.name = "WeaponSystem"
+	_weapon_system = Node.new(); _weapon_system.name = "WeaponSystem"
 	_weapon_system.set_script(load("res://scripts/combat/weapon_system.gd"))
 	add_child(_weapon_system)
 
-
 func _setup_human_shield() -> void:
-	var holder := Node.new()
-	holder.name = "HumanShield"
+	var holder := Node.new(); holder.name = "HumanShield"
 	holder.set_script(load("res://scripts/combat/human_shield.gd"))
 	add_child(holder)
 
-
 ## Combate a puños: se activa con X y sustituye el arma por combos y esquives.
 func _setup_melee_combat() -> void:
-	var melee := Node.new()
-	melee.name = "MeleeCombat"
-	melee.set_script(load("res://scripts/combat/melee_combat.gd"))
-	add_child(melee)
-
+	var melee := Node.new(); melee.name = "MeleeCombat"
+	melee.set_script(load("res://scripts/combat/melee_combat.gd")); add_child(melee)
 
 func _physics_process(delta: float) -> void:
+	if _damage_reduction_time > 0.0:
+		_damage_reduction_time -= delta
+		if _damage_reduction_time <= 0.0:
+			_damage_reduction = 0.0
+			_damage_reduction_time = 0.0
 	if not active or _dead or GlobalSignals.ui_blocking:
 		return
 	var swimming_now := swimming and not GlobalSignals.is_player_dead
@@ -130,7 +132,6 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_update_visual(delta)
 
-
 ## La malla mira siempre hacia -Z (de espaldas a la cámara) y se gira con
 ## suavidad hacia la dirección real de marcha. Al apuntar (clic derecho)
 ## vuelve al frente, que es hacia donde mira la cámara.
@@ -146,7 +147,6 @@ func _update_visual(delta: float) -> void:
 	_visual_yaw = lerp_angle(_visual_yaw, target, 1.0 - exp(-VISUAL_TURN_RATE * delta))
 	_visual.rotation.y = _visual_yaw
 
-
 func _unhandled_input(event: InputEvent) -> void:
 	if not active or _dead:
 		return
@@ -158,7 +158,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_CTRL:
 			toggle_crouch()
 
-
 ## Cobertura: el jugador se agacha, va más lento y la cámara baja con él.
 func toggle_cover() -> void:
 	_crouched = not _crouched
@@ -169,49 +168,55 @@ func toggle_cover() -> void:
 	if rig != null and rig.has_method("set_crouched"):
 		rig.set_crouched(_crouched)
 
-
 func is_in_cover() -> bool: return _crouched
-
 
 func board_vehicle(vehicle) -> void: _boarding.board(vehicle)
 func leave_vehicle(vehicle) -> void: _boarding.leave(vehicle)
 func is_boarding() -> bool: return _boarding != null and _boarding.busy()
 func toggle_crouch() -> void: if _stance != null: _stance.toggle()
 
-
 func is_swimming() -> bool: return swimming
-
 
 func set_shield(node) -> void:
 	shield = node
 
-
 func clear_shield() -> void:
 	shield = null
 
-
-func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bool = false) -> void:
+func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO,
+		from_player: bool = false) -> void:
 	if _dead:
 		return
 	if shield != null and is_instance_valid(shield):
 		shield.take_damage(amount, impulse, from_player)
 		return
+	amount *= 1.0 - _damage_reduction
 	if armor > 0.0:
 		var absorbed := minf(armor, amount * 0.5)
 		armor -= absorbed
 		amount -= absorbed
 	health -= amount
+	var push := impulse.normalized() if impulse.length_squared() > 0.0001 \
+		else Vector3.ZERO
+	GlobalSignals.emit_player_damaged(amount, push)
 	if health <= 0.0:
 		_die(impulse)
-
 
 func heal(amount: float) -> void:
 	health = clampf(health + amount, 0.0, MAX_HEALTH)
 
-
 func add_armor(amount: float) -> void:
 	armor = clampf(armor + amount, 0.0, MAX_ARMOR)
 
+## Resistencia temporal: `fraccion` se descuenta del daño antes de la armadura.
+func add_damage_reduction(fraccion: float, segundos: float) -> void:
+	if fraccion <= 0.0 or segundos <= 0.0:
+		return
+	_damage_reduction = clampf(maxf(_damage_reduction, fraccion), 0.0, 0.9)
+	_damage_reduction_time = maxf(_damage_reduction_time, segundos)
+
+func damage_reduction() -> float:
+	return _damage_reduction
 
 func _die(impulse: Vector3 = Vector3.ZERO) -> void:
 	_dead = true
@@ -231,7 +236,6 @@ func _die(impulse: Vector3 = Vector3.ZERO) -> void:
 	get_tree().create_timer(RESPAWN_DELAY, true, false, true).timeout \
 		.connect(_respawn)
 
-
 func _spawn_death_ragdoll(impulse: Vector3) -> void:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.24, 0.28, 0.42)
@@ -245,17 +249,14 @@ func _spawn_death_ragdoll(impulse: Vector3) -> void:
 	if rig != null and rig.has_method("set_target") and _ragdoll != null:
 		rig.set_target(_ragdoll, false)
 
-
 func _end_death_slowmo() -> void:
 	var bullet = get_node_or_null("/root/BulletTime")
 	Engine.time_scale = 0.35 if bullet != null and bool(bullet.get("active")) else 1.0
-
 
 func _clear_ragdoll() -> void:
 	if _ragdoll != null and is_instance_valid(_ragdoll):
 		_ragdoll.queue_free()
 	_ragdoll = null
-
 
 ## Reaparición en el hospital: 100 % de salud en el punto seguro de banqueta,
 ## cero estrellas y $100 de gastos médicos (sin bajar de $0).
@@ -283,17 +284,14 @@ func _respawn() -> void:
 	if rig != null and rig.has_method("set_target"):
 		rig.set_target(self, false)
 
-
 func revive() -> void:
 	_dead = false
 	health = MAX_HEALTH
 	armor = 0.0
 	active = true
 
-
 func is_dead() -> bool:
 	return _dead
-
 
 ## Activa o desactiva el cuerpo sin borrar su estado de plataforma.
 func set_collision_enabled(enabled: bool) -> void:

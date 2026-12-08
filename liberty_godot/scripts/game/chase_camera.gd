@@ -2,7 +2,8 @@ extends Node3D
 ## Cámara de persecución con cuatro vistas (V): 3ª cercana, 3ª lejana, cofre y
 ## primera persona. El ratón vertical mueve el pitch (sin invertir) y este
 ## nodo es el único dueño del FOV: base 68, bonus de velocidad en coche y el
-## objetivo que pida el arma (ADS o zoom del francotirador).
+## objetivo que pida el arma (ADS o zoom del francotirador). En coche el ratón
+## horizontal añade un giro de cabeza relativo que vuelve solo al frente.
 
 const MouseLook := preload("res://scripts/player/mouse_look.gd")
 
@@ -28,6 +29,13 @@ const HEIGHT_SMOOTH := 7.0
 const PITCH_LIMIT := 1.2217
 const DIRECT_PITCH_LIMIT := 0.7854
 const PITCH_SMOOTH := 22.0
+## Giro de cabeza en coche: ±150° a cada lado del morro.
+const LOOK_LIMIT := 2.6180
+## Segundos sin mover el ratón antes de que la vista vuelva al frente.
+const LOOK_IDLE := 1.2
+## k del retorno: 1 - exp(-6*delta), constante de tiempo ≈ 0.17 s, 95 % en
+## medio segundo. Vuelve interpolado, nunca de golpe.
+const LOOK_RETURN := 6.0
 ## Grados por segundo a los que el retroceso de las armas vuelve al centro.
 const RECOIL_RECOVERY := 6.0
 const FOV_BASE := 68.0
@@ -46,6 +54,8 @@ const GROUND_CLEARANCE := 0.25
 var _target: Node3D = null
 var _driving := false
 var _yaw := 0.0
+var _look_yaw := 0.0
+var _look_idle := 0.0
 var _mode := 0
 var _crouched := false
 var _pitch := 0.0
@@ -71,6 +81,8 @@ func set_target(target: Node3D, driving: bool) -> void:
 	_target = target
 	_driving = driving
 	_mode = 0
+	_look_yaw = 0.0
+	_look_idle = 0.0
 	if target != null and target is CollisionObject3D:
 		arm.add_excluded_object((target as CollisionObject3D).get_rid())
 	_apply_mode()
@@ -98,7 +110,7 @@ func _apply_mode() -> void:
 	var limit := _pitch_limit()
 	_pitch_target = clampf(_pitch_target, -limit, limit)
 	_pitch = clampf(_pitch, -limit, limit)
-	rotation = Vector3(_pitch, _yaw, 0.0)
+	rotation = Vector3(_pitch, _yaw + _look_yaw, 0.0)
 
 
 ## Ratón vertical → pitch. Mover arriba mira arriba; al apuntar va a la mitad.
@@ -106,6 +118,16 @@ func look_vertical(pixels: float) -> void:
 	var limit := _pitch_limit()
 	_pitch_target = clampf(_pitch_target - pixels * MouseLook.sensitivity(),
 		-limit, limit)
+
+
+## Ratón horizontal → giro de cabeza relativo al coche. A pie lo gobierna el
+## jugador con su propio giro, así que aquí no tiene efecto.
+func look_horizontal(pixels: float) -> void:
+	if not _driving:
+		return
+	_look_yaw = clampf(_look_yaw - pixels * MouseLook.sensitivity(),
+		-LOOK_LIMIT, LOOK_LIMIT)
+	_look_idle = 0.0
 
 
 func add_recoil(degrees: float) -> void:
@@ -128,7 +150,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if GlobalSignals.ui_blocking or GlobalSignals.is_player_dead:
 		return
 	if event is InputEventMouseMotion:
-		look_vertical((event as InputEventMouseMotion).relative.y)
+		var motion := event as InputEventMouseMotion
+		look_vertical(motion.relative.y)
+		look_horizontal(motion.relative.x)
 
 
 func _physics_process(delta: float) -> void:
@@ -136,6 +160,11 @@ func _physics_process(delta: float) -> void:
 	var limit := _pitch_limit()
 	_pitch = lerpf(_pitch, clampf(_pitch_target + _recoil, -limit, limit),
 		1.0 - exp(-PITCH_SMOOTH * delta))
+	_look_idle += delta
+	if _look_idle >= LOOK_IDLE:
+		_look_yaw = lerpf(_look_yaw, 0.0, 1.0 - exp(-LOOK_RETURN * delta))
+		if absf(_look_yaw) < 0.001:
+			_look_yaw = 0.0
 	if _target == null or not is_instance_valid(_target):
 		return
 	var rate := DRIVING_SMOOTH if _driving else FOOT_SMOOTH
@@ -147,7 +176,7 @@ func _physics_process(delta: float) -> void:
 		var basis := Basis(Vector3.UP, _yaw)
 		global_position = _target.global_position \
 			+ basis * Vector3(0.0, MODES[_mode]["height"], MODES[_mode]["z"])
-		rotation = Vector3(_pitch, _yaw, 0.0)
+		rotation = Vector3(_pitch, _yaw + _look_yaw, 0.0)
 		_update_fov(delta)
 		return
 
@@ -163,7 +192,7 @@ func _physics_process(delta: float) -> void:
 		tilt = clampf(atan2(body.x.y, body.y.y) * ROLL_SHARE, -ROLL_LIMIT, ROLL_LIMIT)
 	else:
 		arm.spring_length = ADS_LENGTH if MouseLook.aiming else FOOT_LENGTH
-	rotation = Vector3(_pitch, _yaw, tilt)
+	rotation = Vector3(_pitch, _yaw + _look_yaw, tilt)
 	_lift_above_ground()
 	_update_fov(delta)
 
@@ -213,7 +242,11 @@ func _speed_ratio() -> float:
 	var body := _target as PhysicsBody3D
 	if body == null:
 		return 0.0
-	return clampf(body.linear_velocity.length() * 3.6 / TOP_KMH, 0.0, 1.0)
+	# Un ancla sin física real (StaticBody3D) no tiene velocidad: cuenta como 0.
+	var velocity: Variant = body.get("linear_velocity")
+	if not (velocity is Vector3):
+		return 0.0
+	return clampf((velocity as Vector3).length() * 3.6 / TOP_KMH, 0.0, 1.0)
 
 
 func _height_offset() -> Vector3:

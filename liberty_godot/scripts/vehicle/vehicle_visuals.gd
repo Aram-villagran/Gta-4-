@@ -3,7 +3,8 @@ extends Node3D
 ## de las delanteras, luces de freno, marcha atrás e intermitentes. Se monta
 ## como hijo "VehicleVisuals" del VehicleBody3D y solo modula materiales ya
 ## construidos por vehicle_body_builder.gd: no crea luces ni partículas, así
-## que también es inocuo en headless.
+## que también es inocuo en headless. Las lentes viven fundidas en la malla de
+## la carrocería, así que recibe sus materiales por configure().
 
 const WHEELS := [
 	["WheelFrontLeft", true], ["WheelFrontRight", true],
@@ -27,10 +28,20 @@ var _rear: Array[VehicleWheel3D] = []
 var _radius := 0.33
 var _spin := 0.0
 var _blink := 0.0
-var _tail: Array[StandardMaterial3D] = []
-var _reverse: Array[StandardMaterial3D] = []
+var _tail: StandardMaterial3D = null
+var _reverse: StandardMaterial3D = null
 var _indicator_left: StandardMaterial3D = null
 var _indicator_right: StandardMaterial3D = null
+
+
+## Materiales emisivos de la zaga; los comparte con la carrocería fundida.
+func configure(tail: StandardMaterial3D, reverse: StandardMaterial3D,
+		indicator_left: StandardMaterial3D,
+		indicator_right: StandardMaterial3D) -> void:
+	_tail = tail
+	_reverse = reverse
+	_indicator_left = indicator_left
+	_indicator_right = indicator_right
 
 
 func _ready() -> void:
@@ -38,10 +49,6 @@ func _ready() -> void:
 	if _body == null:
 		return
 	_collect_wheels()
-	_tail = _materials(["TailLightLeft", "TailLightRight"])
-	_reverse = _materials(["ReverseLightLeft", "ReverseLightRight"])
-	_indicator_left = _material("IndicatorLeft")
-	_indicator_right = _material("IndicatorRight")
 
 
 func _physics_process(delta: float) -> void:
@@ -90,14 +97,14 @@ func _brake_force() -> float:
 
 
 func _update_lights(speed: float, steer: float, delta: float) -> void:
-	var braking := _brake_force() > BRAKE_THRESHOLD
-	for material in _tail:
-		material.emission_energy_multiplier = TAILLIGHT_BRAKE if braking else TAILLIGHT_IDLE
+	if _tail != null:
+		var braking := _brake_force() > BRAKE_THRESHOLD
+		_tail.emission_energy_multiplier = TAILLIGHT_BRAKE if braking else TAILLIGHT_IDLE
 	var reversing: bool = speed < REVERSE_SPEED
 	if not reversing and "reversing" in _body:
 		reversing = _body.get("reversing") == true
-	for material in _reverse:
-		material.emission_energy_multiplier = REVERSE_ENERGY if reversing else 0.0
+	if _reverse != null:
+		_reverse.emission_energy_multiplier = REVERSE_ENERGY if reversing else 0.0
 	_blink = fmod(_blink + delta, 1.0 / BLINK_HZ)
 	var lit := absf(steer) > STEER_THRESHOLD and _blink < 0.5 / BLINK_HZ
 	_set_indicator(_indicator_left, lit and steer > 0.0)
@@ -107,22 +114,3 @@ func _update_lights(speed: float, steer: float, delta: float) -> void:
 func _set_indicator(material: StandardMaterial3D, lit: bool) -> void:
 	if material != null:
 		material.emission_energy_multiplier = INDICATOR_ENERGY if lit else 0.0
-
-
-func _material(node_name: String) -> StandardMaterial3D:
-	var instance := _body.get_node_or_null(node_name) as MeshInstance3D
-	if instance == null or instance.mesh == null:
-		return null
-	var primitive := instance.mesh as PrimitiveMesh
-	if primitive == null:
-		return null
-	return primitive.material as StandardMaterial3D
-
-
-func _materials(names: Array) -> Array[StandardMaterial3D]:
-	var found: Array[StandardMaterial3D] = []
-	for node_name in names:
-		var material := _material(node_name)
-		if material != null:
-			found.append(material)
-	return found

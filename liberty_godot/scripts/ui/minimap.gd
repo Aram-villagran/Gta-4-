@@ -52,8 +52,18 @@ func _draw() -> void:
 	var origin: Vector3 = target.global_position
 
 	_draw_club_and_garage(center, radius, origin)
+	_draw_markers(center, radius, origin)
 	_draw_police(center, radius, origin)
 	_draw_player(center, target)
+
+
+## Marcas genéricas: cualquier nodo del grupo "map_markers" con su color en la
+## meta "map_color" sale en el radar (los locales entrables se registran así).
+func _draw_markers(center: Vector2, radius: float, origin: Vector3) -> void:
+	for node in get_tree().get_nodes_in_group("map_markers"):
+		if node is Node3D and is_instance_valid(node):
+			var color: Color = node.get_meta("map_color", GARAGE_COLOR)
+			draw_circle(_blip(center, radius, origin, node.global_position), 3.5, color)
 
 
 func _draw_club_and_garage(center: Vector2, radius: float, origin: Vector3) -> void:

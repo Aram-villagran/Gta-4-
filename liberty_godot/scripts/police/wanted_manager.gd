@@ -14,6 +14,7 @@ const CRIME_VALUES := {
 
 var stars: int = 0
 var _decay_timer: float = 0.0
+var _player_dead := false
 
 
 func _ready() -> void:
@@ -21,6 +22,13 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	# Morir borra la búsqueda una sola vez: la reaparición es limpia.
+	if GlobalSignals.is_player_dead:
+		if not _player_dead:
+			_player_dead = true
+			clear_wanted()
+		return
+	_player_dead = false
 	if stars <= 0:
 		return
 	_decay_timer += delta
@@ -38,6 +46,10 @@ func add_crime(crime_type: String) -> void:
 
 func set_stars(level: int) -> void:
 	var new_level := clampi(level, 0, MAX_STARS)
+	# Un cadáver no está buscado: ningún testigo tardío reabre el caso antes
+	# de reaparecer. player_controller pone is_player_dead a true al morir.
+	if GlobalSignals.is_player_dead:
+		new_level = 0
 	if new_level == stars:
 		return
 	stars = new_level

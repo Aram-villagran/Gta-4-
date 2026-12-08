@@ -32,6 +32,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _cooldown > 0.0:
 		_cooldown = maxf(_cooldown - delta, 0.0)
+	# Un jugador muerto no llama a nadie: se corta la llamada en curso.
+	if GlobalSignals.is_player_dead:
+		cancel()
+		return
 	if _caller == null:
 		return
 
@@ -47,7 +51,7 @@ func _process(delta: float) -> void:
 ## Inicia una llamada al 911 desde el testigo más cercano al crimen (o desde
 ## `caller` si se pasa). Devuelve el peatón que llama o null si no procede.
 func report_crime(position: Vector3, caller = null) -> Node:
-	if is_calling() or _cooldown > 0.0:
+	if is_calling() or _cooldown > 0.0 or GlobalSignals.is_player_dead:
 		return null
 	if not is_inside_tree():
 		return null
@@ -105,15 +109,20 @@ func intimidate(ped) -> bool:
 
 # --- Señales globales ------------------------------------------------------
 
-func _on_civilian_killed(_killer) -> void:
+func _on_civilian_killed(killer) -> void:
 	var player = _find_player()
-	if player == null:
+	# Solo delata al jugador: una muerte entre peatones no es un crimen suyo.
+	if player == null or killer != player:
 		return
 	report_crime(player.global_position)
 
 
 func _on_vehicle_destroyed(vehicle) -> void:
 	if not is_instance_valid(vehicle) or not (vehicle is Node3D):
+		return
+	# Solo denuncia la chatarra que provocó el jugador: un accidente de
+	# tráfico, un coche de la IA o una patrulla no son su crimen.
+	if not bool(vehicle.get_meta("player_caused", false)):
 		return
 	report_crime(vehicle.global_position)
 

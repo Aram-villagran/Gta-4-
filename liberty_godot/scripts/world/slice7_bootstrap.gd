@@ -15,7 +15,21 @@ const MODULES := [
 	["WeatherSystem", "res://scripts/world/weather_system.gd", Vector3.ZERO],
 	["MayhemMode", "res://scripts/modes/mayhem_mode.gd", Vector3(0.0, 0.18, 75.0)],
 	["ClubTacon", "res://scripts/world/club_tacon.gd", Vector3(25.0, 0.18, -17.0)],
+	["Store247", "res://scripts/world/store_247.gd", Vector3(-75.0, 0.18, 17.0)],
+	["ModGarage", "res://scripts/world/mod_garage.gd", Vector3(75.0, 0.18, -17.0)],
+	["LibertyDiner", "res://scripts/world/liberty_diner.gd", Vector3(-25.0, 0.18, 67.0)],
+	["PawnShop", "res://scripts/world/pawn_shop.gd", Vector3(75.0, 0.18, 67.0)],
+	["Wardrobe", "res://scripts/world/wardrobe.gd", Vector3(-22.8, 0.38, 13.65)],
 ]
+
+## Locales con marca propia en el radar: color del punto en el minimapa.
+const MARKERS := {
+	"Store247": Color(0.2, 1.0, 0.45),
+	"ModGarage": Color(0.3, 0.7, 1.0),
+	"LibertyDiner": Color(1.0, 0.45, 0.3),
+	"PawnShop": Color(1.0, 0.8, 0.25),
+	"Wardrobe": Color(0.9, 0.4, 1.0),
+}
 
 
 func _ready() -> void:
@@ -38,6 +52,10 @@ func _spawn(node_name: String, path: String, anchor: Vector3) -> Node3D:
 	if node.has_method("setup"):
 		node.setup(anchor)
 	add_child(node)
+	# Los locales entrables llevan su punto de color en el radar.
+	if MARKERS.has(node_name):
+		node.add_to_group("map_markers")
+		node.set_meta("map_color", MARKERS[node_name])
 	return node
 
 

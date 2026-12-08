@@ -4,7 +4,8 @@ extends Node3D
 
 const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 
-const MAX_HEALTH := 100.0
+## Salud máxima: el taller clandestino la sube a 200 con el blindaje.
+var max_health: float = 100.0
 const SMOKE_THRESHOLD := 70.0
 const FIRE_THRESHOLD := 35.0
 const EXPLODE_DELAY := 3.0
@@ -15,7 +16,7 @@ const SCRAP_LIFETIME := 20.0
 const SCRAP_RECYCLE_DISTANCE := 60.0
 const SCRAP_COLOR := Color(0.102, 0.102, 0.102, 1.0)
 
-var health := MAX_HEALTH
+var health: float = max_health
 var _burning := false
 var _explosion_timer := -1.0
 var _smoke_particles: GPUParticles3D = null
@@ -23,6 +24,8 @@ var _fire_particles: GPUParticles3D = null
 var _exploded := false
 var _vehicle_ref = null
 var _scrap_time := 0.0
+## Verdadero si el jugador causó daño: solo entonces la explosión es su crimen.
+var _player_caused := false
 
 
 func _ready() -> void:
@@ -112,9 +115,10 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bo
 	health -= amount
 	GlobalSignals.emit_vehicle_damaged(_vehicle_ref, amount)
 
-	# Notificar al sistema policial si el jugador daña un vehículo
+	# Un roce no es delito: solo se recuerda la autoría para la explosión,
+	# que es cuando el testigo sí tiene algo que denunciar.
 	if from_player:
-		GlobalSignals.emit_wanted_level_changed(1)
+		_player_caused = true
 
 
 func _explode() -> void:
@@ -145,9 +149,10 @@ func _explode() -> void:
 		var impulse_dir: Vector3 = to_target.normalized()
 		var impulse_force: Vector3 = impulse_dir * (30.0 * falloff) + Vector3.UP * (15.0 * falloff)
 		if collider.has_method("take_damage"):
-			collider.take_damage(EXPLOSION_DAMAGE * falloff, impulse_force, true)
+			collider.take_damage(EXPLOSION_DAMAGE * falloff, impulse_force, _player_caused)
 		elif collider.is_in_group("vehicles") and collider.has_method("take_damage"):
-			collider.take_damage(EXPLOSION_DAMAGE * 0.6 * falloff, impulse_force * 2.0, true)
+			collider.take_damage(EXPLOSION_DAMAGE * 0.6 * falloff, impulse_force * 2.0,
+					_player_caused)
 
 	GlobalSignals.emit_explosion(pos, EXPLOSION_RADIUS, EXPLOSION_DAMAGE)
 	SfxManager.play_explosion(pos)
@@ -156,7 +161,9 @@ func _explode() -> void:
 	_spawn_explosion_visual(pos)
 
 	# Avisar antes de convertirlo en chatarra: el GameManager expulsa al
-	# conductor y lo mata si estaba dentro.
+	# conductor y lo mata si estaba dentro. La marca de autoría deja que los
+	# testigos distingan un accidente de un crimen del jugador.
+	_vehicle_ref.set_meta("player_caused", _player_caused)
 	GlobalSignals.emit_vehicle_destroyed(_vehicle_ref)
 	_make_scrap()
 
@@ -253,7 +260,7 @@ func _spawn_explosion_visual(position3: Vector3) -> void:
 func repair() -> void:
 	if _exploded:
 		return
-	health = MAX_HEALTH
+	health = max_health
 	_burning = false
 	_explosion_timer = -1.0
 	_toggle_effects()
@@ -277,11 +284,11 @@ func is_burning() -> bool:
 
 
 func is_damaged() -> bool:
-	return health < MAX_HEALTH
+	return health < max_health
 
 
 func get_health_percent() -> float:
-	return clampf(health / MAX_HEALTH, 0.0, 1.0)
+	return clampf(health / max_health, 0.0, 1.0)
 
 static func _ramp_texture(gradient: Gradient) -> GradientTexture1D:
 	var tex := GradientTexture1D.new()

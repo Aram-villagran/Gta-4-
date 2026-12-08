@@ -97,7 +97,8 @@ func _on_explosion(position: Vector3, _radius: float, _damage: float) -> void:
 
 
 func _on_vehicle_destroyed(vehicle) -> void:
-	if not is_instance_valid(vehicle) or not (vehicle is Node3D):
+	if not is_instance_valid(vehicle) or not (vehicle is Node3D) \
+			or not bool(vehicle.get_meta("player_caused", false)):
 		return
 	var pos: Vector3 = (vehicle as Node3D).global_position
 	var dist := _distance_from_parent(pos)
@@ -243,7 +244,8 @@ func _find_crime_scene(parent) -> Dictionary:
 			continue
 		if not ped.has_method("get_state") or ped.get_state() != "downed":
 			continue
-		if parent.global_position.distance_to(ped.global_position) <= DOWNED_RANGE:
+		if parent.global_position.distance_to(ped.global_position) <= DOWNED_RANGE \
+				and bool(ped.get_meta("player_hit", false)):
 			return {"kind": "downed", "position": ped.global_position}
 	# Vehículo destruido en la memoria reciente (el más nuevo manda).
 	for i in range(_memory.size() - 1, -1, -1):
@@ -295,5 +297,4 @@ func _distance_from_parent(position3: Vector3) -> float:
 	return (parent as Node3D).global_position.distance_to(position3)
 
 
-func _now() -> float:
-	return float(Time.get_ticks_msec()) * 0.001
+func _now() -> float: return float(Time.get_ticks_msec()) * 0.001

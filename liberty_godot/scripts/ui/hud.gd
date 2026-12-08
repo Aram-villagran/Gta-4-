@@ -13,6 +13,7 @@ extends CanvasLayer
 @onready var _bullet_label: Label = $BulletTime/Label
 @onready var _crosshair: Control = $Crosshair
 @onready var _minimap: Control = $Minimap
+@onready var _damage_feedback: Control = $DamageFeedback
 
 ## Radio mínimo de la mira y bonus en píxeles al moverse y por disparo.
 const CROSSHAIR_MIN := 3.0
@@ -52,6 +53,16 @@ func _connect_signals() -> void:
 		GlobalMoney.money_changed.connect(_update_money)
 	if WantedManager:
 		GlobalSignals.wanted_level_changed.connect(_update_wanted)
+	var hooked: bool = GlobalSignals.has_signal("player_damaged")
+	if hooked:
+		GlobalSignals.connect("player_damaged", _on_player_damaged)
+	_damage_feedback.set_signal_hooked(hooked)
+
+
+## Daño recibido: `direction` es el impulso del golpe, así que la
+## retroalimentación coloca el arco en el lado del atacante.
+func _on_player_damaged(amount: float, direction: Vector3) -> void:
+	_damage_feedback.show_damage(amount, direction)
 
 
 func set_vehicle(vehicle) -> void:
@@ -65,6 +76,8 @@ func set_player(player) -> void:
 	_player = player
 	if _minimap != null:
 		_minimap.set_player(player)
+	if _damage_feedback != null:
+		_damage_feedback.set_player(player)
 	if player != null:
 		var ws = player.get_node_or_null("WeaponSystem")
 		if ws:
@@ -244,7 +257,7 @@ func _process(delta: float) -> void:
 		var station: String = radio.current_name()
 		if station != "" and station != "Radio apagada":
 			_speed.text += " · ♪ " + station
-	if _vehicle.reversing:
+	if "reversing" in _vehicle and _vehicle.reversing:
 		_gear.text = "R · %d rpm" % roundi(_vehicle.drivetrain.rpm)
 	else:
 		_gear.text = "Marcha %d · %d rpm" % [_vehicle.drivetrain.gear, roundi(_vehicle.drivetrain.rpm)]

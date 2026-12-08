@@ -87,7 +87,7 @@ func _check_vehicle_impact() -> void:
 			# Un atropello deja al peatón inconsciente y despedido, no muerto:
 			# las ambulancias tienen a quién reanimar.
 			if _state != "downed":
-				knock_down(impulse)
+				knock_down(impulse, collider.is_in_group("player_vehicle"))
 			return
 
 
@@ -192,9 +192,10 @@ func _update_movement(delta: float) -> void:
 
 ## Atropello o porrazo: el peatón queda tendido e inconsciente hasta que un
 ## paramédico lo reanima. Un segundo golpe mientras está en el suelo sí lo mata.
-func knock_down(impulse: Vector3 = Vector3.ZERO) -> void:
+func knock_down(impulse: Vector3 = Vector3.ZERO, by_player: bool = false) -> void:
 	if _state == "dead" or _state == "downed" or not _active:
 		return
+	set_meta("player_hit", by_player)  # el testigo solo denuncia si fue el jugador
 	_state = "downed"
 	_state_timer = 0.0
 	velocity = impulse if impulse.length() > 0.1 else Vector3.ZERO
@@ -291,8 +292,7 @@ func _enable_character_mode() -> void:
 
 
 func trigger_panic() -> void:
-	if _state == "walk":
-		_start_flee()
+	if _state == "walk": _start_flee()
 
 
 func get_state() -> String:

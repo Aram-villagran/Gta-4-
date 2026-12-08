@@ -1,6 +1,6 @@
 extends Node
-## Autoload de audio procedural: disparos, explosiones, monedas, motor con
-## pitch por RPM, chirrido de ruedas y sirenas policiales.
+## Autoload de audio procedural: disparos, explosiones, monedas, chirrido de
+## ruedas, sirenas policiales y los efectos del jugador a pie.
 ## Autoload: Project Settings → Autoload → SfxManager
 
 const Synth := preload("res://scripts/audio/sfx_synth.gd")
@@ -9,7 +9,6 @@ const POOL_SIZE := 10
 var _streams: Dictionary = {}
 var _pool: Array[AudioStreamPlayer3D] = []
 var _index := 0
-var _engine: AudioStreamPlayer3D = null
 var _screech: AudioStreamPlayer3D = null
 var _siren: AudioStreamPlayer3D = null
 var _brake: AudioStreamPlayer3D = null
@@ -31,8 +30,15 @@ func _ready() -> void:
 	# quedarían vivos en el ObjectDB al cerrar y las pruebas no oyen nada igual.
 	if AudioServer.get_driver_name() == "Dummy":
 		return
+	# Sonidos del jugador a pie: solo se sintetizan si hay donde oírlos.
+	_streams["step_walk"] = Synth.footstep("walk")
+	_streams["step_run"] = Synth.footstep("run")
+	_streams["step_crouch"] = Synth.footstep("crouch")
+	_streams["jump"] = Synth.jump()
+	_streams["land"] = Synth.landing()
+	_streams["hurt"] = Synth.hurt()
+	_streams["reload"] = Synth.reload_clicks()
 	_build_pool()
-	_engine = _make_loop_player(Synth.engine_loop(), -14.0)
 	_screech = _make_loop_player(Synth.screech_loop(), -60.0)
 	_siren = _make_loop_player(Synth.siren_loop(), -8.0)
 	_siren.max_distance = 160.0
@@ -59,7 +65,7 @@ func _process(_delta: float) -> void:
 ## Suelta los reproductores y sus streams al cerrar para no dejar
 ## AudioStreamWAV/playback vivos en el ObjectDB.
 func _exit_tree() -> void:
-	for player in [_engine, _screech, _siren, _brake, _ui]:
+	for player in [_screech, _siren, _brake, _ui]:
 		if player != null:
 			player.stop()
 			player.stream = null
@@ -135,21 +141,6 @@ func play_gear_shift(position3: Vector3) -> void:
 	_play("shift", position3, -6.0, randf_range(0.92, 1.05))
 
 
-## Motor del vehículo del jugador. `active` apaga el bucle al bajar del coche.
-func update_engine(position3: Vector3, rpm: float, active: bool) -> void:
-	if _engine == null:
-		return
-	if not active:
-		if _engine.playing:
-			_engine.stop()
-		return
-	_engine.global_position = position3
-	_engine.pitch_scale = clampf(rpm / 2600.0, 0.55, 2.4)
-	_engine.volume_db = lerpf(-18.0, -6.0, clampf(rpm / 6500.0, 0.0, 1.0))
-	if not _engine.playing:
-		_engine.play()
-
-
 ## Chirrido de neumáticos con intensidad 0..1.
 func update_screech(position3: Vector3, intensity: float) -> void:
 	if _screech == null:
@@ -178,3 +169,32 @@ func update_brake(position3: Vector3, intensity: float) -> void:
 	_brake.volume_db = lerpf(-26.0, -7.0, clampf(intensity, 0.0, 1.0))
 	if not _brake.playing:
 		_brake.play()
+
+
+## Paso del jugador a pie; `kind` es "walk", "run" o "crouch".
+func play_footstep(kind: String, position3: Vector3, intensity: float = 1.0) -> void:
+	var volume := lerpf(-18.0, -5.0, clampf(intensity, 0.0, 1.0))
+	if kind == "crouch":
+		volume -= 4.0
+	_play("step_" + kind, position3, volume, randf_range(0.92, 1.08))
+
+
+## Salto: soplo corto del impulso de despegue.
+func play_jump(position3: Vector3) -> void:
+	_play("jump", position3, -8.0, randf_range(0.95, 1.06))
+
+
+## Aterrizaje con intensidad 0..1 según la velocidad de la caída.
+func play_land(position3: Vector3, intensity: float = 1.0) -> void:
+	_play("land", position3, lerpf(-14.0, 1.0, clampf(intensity, 0.0, 1.0)),
+		randf_range(0.92, 1.05))
+
+
+## Daño recibido: golpe seco sobre el cuerpo del jugador.
+func play_hurt(position3: Vector3) -> void:
+	_play("hurt", position3, -2.0, randf_range(0.9, 1.08))
+
+
+## Recarga del arma: cargador fuera, dentro y cierre.
+func play_reload(position3: Vector3) -> void:
+	_play("reload", position3, -6.0, randf_range(0.97, 1.04))

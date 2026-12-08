@@ -1,8 +1,7 @@
 extends SceneTree
 ## Medición de 2.0: frame time, dibujos, memoria y física por escenario.
-## Se ejecuta EN VENTANA (sin --headless):
-##   GODOT --path . -s res://tools/perf_probe.gd
-## No tocar ni minimizar la ventana mientras corre: se abren diez escenarios.
+## Se ejecuta EN VENTANA (sin --headless) y no se toca ni se minimiza:
+##   GODOT --path . -s res://tools/perf_probe.gd [-- --preset=alta] [-- --only=filtro]
 
 const Presets := preload("res://scripts/core/graphics_presets.gd")
 const DISTRICT := "res://scenes/world/district_01.tscn"
@@ -46,11 +45,9 @@ func _initialize() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	DisplayServer.window_set_title("LIBERTY · probe 2.0 (no tocar)")
 	Engine.max_fps = 0
-	print("GPU: %s" % RenderingServer.get_video_adapter_name())
-	print("CPU: %s" % OS.get_processor_name())
-	print("ventana: %s" % DisplayServer.window_get_size())
-	# Opcional: medir con un preset concreto, p. ej.
-	#   GODOT --path . -s res://tools/perf_probe.gd -- --preset=baja
+	print("GPU: %s | CPU: %s" % [RenderingServer.get_video_adapter_name(), OS.get_processor_name()])
+	print("física: %s | ventana: %s" % [ProjectSettings.get_setting("physics/3d/physics_engine"),
+		DisplayServer.window_get_size()])
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--preset="):
 			_preset_id = arg.trim_prefix("--preset=")
@@ -68,8 +65,6 @@ func _initialize() -> void:
 			func() -> void: _setup_stress(blocks, false)])
 		_steps.append(["%d manzanas a pie de calle" % blocks,
 			func() -> void: _setup_stress(blocks, true)])
-	# Opcional: correr solo los escenarios cuyo nombre contenga el filtro,
-	#   GODOT --path . -s res://tools/perf_probe.gd -- --only=a pie
 	for arg in OS.get_cmdline_user_args():
 		if not arg.begins_with("--only="):
 			continue
@@ -79,6 +74,7 @@ func _initialize() -> void:
 
 
 func _process(delta: float) -> bool:
+	if _steps.is_empty(): return true
 	if not _started:
 		_started = true
 		_start_step()
@@ -116,7 +112,6 @@ func _start_step() -> void:
 	_physics_count = 0
 	print("· %s" % _steps[_step][0])
 	(_steps[_step][1] as Callable).call()
-	# Cada escenario instancia su propia escena y cámara: el preset se reaplica.
 	if _preset_id != "":
 		Presets.apply(self, root, _preset_id)
 
@@ -154,8 +149,7 @@ func _setup_stress(blocks: int, street: bool) -> void:
 		daynight.set_process(false)
 	_temp = Node3D.new()
 	root.add_child(_temp)
-	var world_env := WorldEnvironment.new()
-	world_env.environment = _env
+	var world_env := WorldEnvironment.new(); world_env.environment = _env
 	_temp.add_child(world_env)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-60.0, -35.0, 0.0)
@@ -192,10 +186,25 @@ func _load_district() -> void:
 		var director := _district.get_node_or_null("SimDirector")
 		if director != null:
 			director.free()
+	# Diagnóstico: medir la física sin una de las dos poblaciones.
+	for grupo in ["pedestrians", "traffic"]:
+		if OS.get_environment("SIN_" + grupo.to_upper()) == "1":
+			for nodo in _district.get_tree().get_nodes_in_group(grupo).duplicate():
+				nodo.free()
+	if OS.get_environment("SIN_SCRIPTS") == "1":
+		for grupo in ["pedestrians", "traffic"]:
+			for nodo in _district.get_tree().get_nodes_in_group(grupo).duplicate():
+				_apagar_scripts(nodo)
 	_env = (_district.get_node("WorldEnvironment") as WorldEnvironment).environment
 	var daynight := _day_night()
-	if daynight != null:
-		daynight.set_process(true)
+	if daynight != null: daynight.set_process(true)
+
+
+## Diagnóstico: deja los cuerpos quietos en la escena y apaga sus scripts.
+func _apagar_scripts(nodo: Node) -> void:
+	nodo.set_physics_process(false); nodo.set_process(false)
+	for hijo in nodo.get_children():
+		if hijo is Node3D and not (hijo is VehicleWheel3D): _apagar_scripts(hijo)
 
 
 func _apply_time(seconds: float) -> void:
@@ -211,19 +220,14 @@ func _day_night() -> Node:
 
 
 func _free_car() -> void:
-	if _car != null and is_instance_valid(_car):
-		_car.free()
+	if _car != null and is_instance_valid(_car): _car.free()
 	_car = null
 
 
 func _clear_scene() -> void:
 	_free_car()
-	if _temp != null:
-		_temp.free()
-		_temp = null
-	if _district != null:
-		_district.free()
-		_district = null
+	if _temp != null: _temp.free(); _temp = null
+	if _district != null: _district.free(); _district = null
 
 
 func _close_step() -> void:
@@ -268,8 +272,7 @@ func _report() -> void:
 			"CUMPLE   " if ok else "NO CUMPLE", row["nombre"], row["p99"], row["medio"]])
 	var stress: Array[Dictionary] = []
 	for row in _data:
-		if String(row["nombre"]).ends_with(STRESS_NAME):
-			stress.append(row)
+		if String(row["nombre"]).ends_with(STRESS_NAME): stress.append(row)
 	_block_cost("vista aérea", stress)
 	_block_cost("a pie de calle", _stress_rows("calle"))
 	print("construcción por manzana: %.1f ms (la última escena de estrés)" % _build_ms)
@@ -279,8 +282,7 @@ func _report() -> void:
 func _stress_rows(suffix: String) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	for row in _data:
-		if String(row["nombre"]).ends_with(suffix):
-			rows.append(row)
+		if String(row["nombre"]).ends_with(suffix): rows.append(row)
 	return rows
 
 

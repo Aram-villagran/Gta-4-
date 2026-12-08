@@ -12,9 +12,15 @@ const LIBRARY_NAME := "rig"
 ## En un BlendSpace1D raíz Godot no antepone el nombre del nodo al parámetro.
 const BLEND_PATH := "parameters/blend_position"
 const TARGET_HEIGHT := 1.8
-const NATURAL_SPEED := 2.2
-const JOG_SPEED := 4.3
-const SPRINT_SPEED := 6.5
+## Velocidad de suelo (m/s) de cada clip, medida en la bola del pie al apoyar.
+const WALK_NATURAL := 0.92
+const JOG_NATURAL := 5.77
+const SPRINT_NATURAL := 8.88
+## Curva medida (mezcla → m/s): la sincronía cíclica no mezcla de forma lineal.
+const BLEND_POSITIONS: Array[float] = [-1.0, 0.0, 0.5, 1.0, 1.5, 2.0]
+const BLEND_SPEEDS: Array[float] = [0.0, WALK_NATURAL, 3.07, JOG_NATURAL, 7.02, SPRINT_NATURAL]
+## Por debajo de esta rapidez el árbol no se escala: el Idle suena a su ritmo.
+const SPEED_SCALE_MIN := 0.2
 const BLEND_SMOOTH := 8.0
 const STATE_CLIPS := {
 	"aim": "Pistol_Aim_Neutral", "crouch": "Crouch_Idle", "jump": "Jump",
@@ -46,7 +52,6 @@ var _forced := false
 var _forced_blend := -1.0
 var _external_speed := 0.0
 var _has_external := false
-var _running := false
 var _action := ""
 var _action_left := 0.0
 var _tree_off := false
@@ -79,18 +84,15 @@ func play_state(nombre: String) -> void:
 	if state.is_empty():
 		return
 	_start_action(state, 0.0 if state in HOLD_STATES else _clip_length(state))
-func set_locomotion(speed_ms: float, corriendo: bool) -> void:
+func set_locomotion(speed_ms: float) -> void:
 	_external_speed = maxf(speed_ms, 0.0)
-	_has_external = true
-	_running = corriendo
-	_forced = false
+	_has_external = true; _forced = false
 
 ## Los tres estados de acción con mantener/liberar comparten esta ayuda.
 func _toggle(state: String, activo: bool) -> void:
 	if activo:
 		# Apuntar agachado lo resuelve el IK de brazos, no el clip completo.
-		if state == "aim" and _action == "crouch":
-			return
+		if state == "aim" and _action == "crouch": return
 		play_state(state)
 	elif _action == state:
 		_release_action()
@@ -154,8 +156,7 @@ func _apply_tint() -> void:
 		if mesh_node.mesh == null: continue
 		for surface in mesh_node.mesh.get_surface_count():
 			var source := mesh_node.get_active_material(surface)
-			if source == null:
-				source = mesh_node.mesh.surface_get_material(surface)
+			if source == null: source = mesh_node.mesh.surface_get_material(surface)
 			if source == null:
 				continue
 			var material := source.duplicate() as Material
@@ -167,29 +168,24 @@ func _apply_tint() -> void:
 		if volume > largest:
 			largest = volume
 			_body_material = mesh_node.get_surface_override_material(0)
-	if _body_material == null:
-		_body_material = fallback
+	if _body_material == null: _body_material = fallback
 func _role_tint() -> Color:
 	if role == "officer": return OFFICER_TINT
 	if role == "player": return PLAYER_TINT
 	return CIVIL_TINTS[posmod(str(global_position.round()).hash(), CIVIL_TINTS.size())]
 func _build_nodes() -> void:
-	_player = AnimationPlayer.new()
-	_player.name = "AnimationPlayer"; add_child(_player)
-	_player.root_node = NodePath("../Model")
-	_player.add_animation_library(LIBRARY_NAME, _library())
-	_tree = AnimationTree.new()
-	_tree.name = "AnimationTree"
-	add_child(_tree)
-	_tree.root_node = NodePath("../Model")
-	_tree.add_animation_library(LIBRARY_NAME, _library())
-	var space := AnimationNodeBlendSpace1D.new()
-	space.resource_name = "locomotion"
+	_player = AnimationPlayer.new(); _player.name = "AnimationPlayer"; add_child(_player)
+	_player.root_node = NodePath("../Model"); _player.add_animation_library(LIBRARY_NAME, _library())
+	_tree = AnimationTree.new(); _tree.name = "AnimationTree"; add_child(_tree)
+	_tree.root_node = NodePath("../Model"); _tree.add_animation_library(LIBRARY_NAME, _library())
+	var space := AnimationNodeBlendSpace1D.new(); space.resource_name = "locomotion"
 	var points := [["Idle", -1.0], ["Walk", 0.0], ["Jog_Fwd", 1.0], ["Sprint", 2.0]]
 	for point in points:
 		var blend := AnimationNodeAnimation.new()
 		blend.animation = "%s/%s" % [LIBRARY_NAME, point[0]]
 		space.add_blend_point(blend, point[1], -1, point[0])
+	# Fases a un ciclo común: sin esto, al mezclar las piernas se cruzan.
+	space.sync_mode = AnimationNodeBlendSpace1D.SYNC_MODE_CYCLIC_MUTABLE
 	_tree.tree_root = space
 	# El árbol avanza a mano para escalar su velocidad con la rapidez real.
 	_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
@@ -209,8 +205,7 @@ static func _library() -> AnimationLibrary:
 		var imported := source.get_animation_library("")
 		for clip in imported.get_animation_list():
 			var copy := imported.get_animation(clip).duplicate()
-			if clip in ONE_SHOT_CLIPS:
-				copy.loop_mode = Animation.LOOP_NONE
+			if clip in ONE_SHOT_CLIPS: copy.loop_mode = Animation.LOOP_NONE
 			library.add_animation(clip, copy)
 	root.free()
 	_shared_library = library
@@ -219,8 +214,7 @@ func _state_for(nombre: String) -> String:
 	if STATE_CLIPS.has(nombre): return nombre
 	return "reload" if nombre.begins_with("reload_") else ""
 func _start_action(state: String, seconds: float) -> void:
-	_action = state
-	_action_left = seconds
+	_action = state; _action_left = seconds
 	_forced = false
 	_player.speed_scale = 1.0
 	_player.play("%s/%s" % [LIBRARY_NAME, STATE_CLIPS[state]], 0.15)
@@ -229,18 +223,26 @@ func _start_action(state: String, seconds: float) -> void:
 		_player.pause()
 func _release_action() -> void:
 	if _action.is_empty(): return
-	_action = ""
-	_action_left = 0.0
+	_action = ""; _action_left = 0.0
 	_player.stop()
 	if not _tree_off: _tree.active = true
 func _clip_length(state: String) -> float:
 	var clip: String = STATE_CLIPS.get(state, ""); var library := _library()
 	if library == null or clip.is_empty() or not library.has_animation(clip): return 1.0
 	return library.get_animation(clip).length
+## Posición de mezcla para una rapidez real: inversa de la curva medida.
 func _speed_blend(speed: float) -> float:
-	if speed <= 0.0: return -1.0
-	if speed <= NATURAL_SPEED: return lerpf(-1.0, 0.0, speed / NATURAL_SPEED)
-	return lerpf(0.0, 2.0, clampf((speed - NATURAL_SPEED) / (SPRINT_SPEED - NATURAL_SPEED), 0.0, 1.0))
+	return _tabla(BLEND_SPEEDS, BLEND_POSITIONS, clampf(speed, 0.0, SPRINT_NATURAL))
+## m/s que implica la pose mezclada actual; escala su reproducción sin patinar.
+func _natural_speed(blend: float) -> float:
+	return _tabla(BLEND_POSITIONS, BLEND_SPEEDS, clampf(blend, -1.0, 2.0))
+## Interpolación lineal de una tabla de dos columnas crecientes.
+static func _tabla(x: Array, y: Array, valor: float) -> float:
+	for i in range(1, x.size()):
+		if valor > float(x[i]): continue
+		var t := inverse_lerp(float(x[i - 1]), float(x[i]), valor)
+		return lerpf(float(y[i - 1]), float(y[i]), clampf(t, 0.0, 1.0))
+	return float(y[y.size() - 1])
 ## Niveles de 2C: cerca a plena frecuencia, 40-80 m a 30 Hz y más lejos parado.
 func _actualizar_lod() -> void:
 	var p := get_tree().get_first_node_in_group("player") as Node3D
@@ -282,16 +284,12 @@ func _process(delta: float) -> void:
 	if _has_external:
 		_speed = maxf(_speed, _external_speed)
 	var target := _forced_blend if _forced else _speed_blend(_speed)
-	if _running and not _forced and _speed > 0.0:
-		target = maxf(target, 1.0)
 	_blend = lerpf(_blend, target, 1.0 - exp(-BLEND_SMOOTH * delta))
 	_tree.set(BLEND_PATH, _blend)
-	var natural := lerpf(NATURAL_SPEED, JOG_SPEED, clampf(_blend, 0.0, 1.0))
-	if _blend < 0.0:
-		natural = lerpf(0.0, NATURAL_SPEED, clampf(_blend + 1.0, 0.0, 1.0))
-	elif _blend > 1.0:
-		natural = lerpf(JOG_SPEED, SPRINT_SPEED, clampf(_blend - 1.0, 0.0, 1.0))
-	var factor := clampf(_speed / maxf(natural, 0.6), 0.5, 2.0)
+	# El ciclo se escala con la velocidad que implica la pose mezclada: la planta
+	# del pie de apoyo recorre el suelo a la misma velocidad que el jugador.
+	var factor := 1.0 if _speed <= SPEED_SCALE_MIN else \
+		clampf(_speed / maxf(_natural_speed(_blend), 0.6), 0.5, 2.0)
 	if _action.is_empty():
 		_player.speed_scale = factor
 		_tree.active = true

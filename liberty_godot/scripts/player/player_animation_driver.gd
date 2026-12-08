@@ -6,8 +6,11 @@ extends Node
 
 const MouseLook := preload("res://scripts/player/mouse_look.gd")
 const CharacterIK := preload("res://scripts/visual/character_ik.gd")
-## Por encima de esta velocidad el rig debe reproducir la carrera.
+## Por encima de esta velocidad el torso se inclina: es el esprint.
 const UMBRAL_CORRER := 6.2
+## Por encima de esta velocidad el rig ya encadena un ciclo de zancada (el clip
+## de caminar implica 0,92 m/s): los pies dejan de fijarse al suelo.
+const UMBRAL_ZANCADA := 1.2
 ## El impulso de despegue y la recuperación de aterrizaje son gestos cortos.
 const IMPULSO_SALTO := 0.12
 const RECUPERACION_ATERRIZAJE := 0.18
@@ -70,10 +73,11 @@ func _physics_process(delta: float) -> void:
 	if _en_vehiculo():
 		_cancelar_recarga()
 	var velocidad := Vector2(_jugador.velocity.x, _jugador.velocity.z).length()
-	_rig("set_locomotion", velocidad, velocidad > UMBRAL_CORRER)
+	var en_zancada := velocidad > UMBRAL_ZANCADA
+	_rig("set_locomotion", velocidad)
 	_rig("set_aiming", MouseLook.aiming)
 	var en_suelo := _jugador.is_on_floor()
-	_actualizar_ik(en_suelo)
+	_actualizar_ik(en_suelo, en_zancada)
 	_inclinar(delta)
 	if en_suelo and _en_aire:
 		_en_aire = false
@@ -85,13 +89,16 @@ func _physics_process(delta: float) -> void:
 
 
 ## IK: manos al volante sentado, agarre si apunta agachado y plantas al suelo.
-func _actualizar_ik(en_suelo: bool) -> void:
+## Con cualquier zancada el IK de pies se retira: fijar el tobillo rompería el
+## ciclo del clip y estiraría las piernas.
+func _actualizar_ik(en_suelo: bool, corriendo: bool) -> void:
 	if _ik == null:
 		return
 	var boarding := _jugador.get_node_or_null("VehicleBoarding")
 	var conduciendo := boarding != null and bool(boarding.call("driving"))
 	_ik.call("set_driving", conduciendo)
 	_ik.call("set_aiming", MouseLook.aiming)
+	_ik.call("set_running", corriendo)
 	_ik.call("set_grounded", en_suelo and not _en_vehiculo() and _cuerpo_activo())
 
 
@@ -149,10 +156,6 @@ func inclinacion() -> float:
 
 func balanceo() -> float:
 	return _balanceo
-
-
-func ik() -> Node:
-	return _ik
 
 
 func _rig(metodo: String, a = null, b = null) -> void:

@@ -27,14 +27,50 @@ func _ready() -> void:
 	add_to_group("peds_hostile")
 	_collision_shape = $CollisionShape3D
 	_mesh = $Visual
+	if not GlobalSignals.wanted_level_changed.is_connected(_on_wanted_changed):
+		GlobalSignals.wanted_level_changed.connect(_on_wanted_changed)
 
 
 func set_player_target(target) -> void:
 	_player_target = target
 
 
+## Persigue y dispara solo con búsqueda activa y el jugador vivo. Sin esto,
+## una patrulla ya desplegada seguía tiroteando con cero estrellas.
+func _is_hostile() -> bool:
+	return WantedManager.stars > 0 and not GlobalSignals.is_player_dead
+
+
+## Desagro público: suelta el objetivo y exige el enfriamiento completo antes
+## del siguiente disparo. Se llama al morir el jugador y al borrarse la búsqueda.
+func reset_combat() -> void:
+	_shoot_timer = SHOOT_COOLDOWN
+	_aim_timer = 0.0
+	_player_target = null
+
+
+func _on_wanted_changed(level: int) -> void:
+	if level <= 0:
+		reset_combat()
+
+
+## Quieto en su sitio, frenando y con gravedad: sin persecución ni disparos.
+func _stand_guard(delta: float) -> void:
+	var brake := 12.0 * delta
+	velocity.x = move_toward(velocity.x, 0.0, brake)
+	velocity.z = move_toward(velocity.z, 0.0, brake)
+	if is_on_floor():
+		velocity.y = 0.0
+	else:
+		velocity.y -= GRAVITY * delta
+	move_and_slide()
+
+
 func _physics_process(delta: float) -> void:
 	if not _active:
+		return
+	if not _is_hostile():
+		_stand_guard(delta)
 		return
 	if not is_instance_valid(_player_target):
 		_player_target = get_tree().get_first_node_in_group("player")
