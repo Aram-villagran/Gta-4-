@@ -119,7 +119,7 @@ func can_dance() -> bool:
 	return not _dancing and GlobalMoney != null and GlobalMoney.money >= COST
 
 
-func start_private_dance() -> bool:
+func start_private_dance(duration: float = DANCE_TIME, stars: int = 1) -> bool:
 	if _dancing:
 		return false
 	if GlobalMoney == null or GlobalMoney.money < COST:
@@ -131,13 +131,13 @@ func start_private_dance() -> bool:
 	_open_curtains()
 	_choreograph()
 	_camera.make_current()
-	await get_tree().create_timer(DANCE_TIME).timeout
+	await get_tree().create_timer(duration).timeout
 	if not is_inside_tree():
 		_dancing = false
 		return false
 	_close_curtains()
 	_dancer.visible = false
-	_restore_player()
+	_restore_player(stars)
 	if _previous_camera != null and is_instance_valid(_previous_camera):
 		_previous_camera.make_current()
 	_dancing = false
@@ -176,7 +176,7 @@ func curtain_offset() -> float:
 	return absf(_curtain_left.position.x - BOOTH_X[1])
 
 
-func _restore_player() -> void:
+func _restore_player(stars: int = 1) -> void:
 	if _player == null or not is_instance_valid(_player):
 		return
 	if _player.has_method("heal"):
@@ -184,7 +184,7 @@ func _restore_player() -> void:
 	if _player.has_method("add_armor"):
 		_player.add_armor(1000.0)
 	if WantedManager != null:
-		WantedManager.set_stars(maxi(WantedManager.stars - 1, 0))
+		WantedManager.set_stars(maxi(WantedManager.stars - stars, 0))
 
 
 func is_dancing() -> bool:

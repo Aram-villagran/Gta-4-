@@ -9,6 +9,7 @@ const WeaponEffects := preload("res://scripts/combat/weapon_effects.gd")
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
 const MuzzleFlash := preload("res://scripts/combat/muzzle_flash.gd")
+const TracerFX := preload("res://scripts/visual/tracer_fx.gd")
 
 const KEY_SLOTS := {
 	KEY_1: WeaponDefs.PISTOL, KEY_2: WeaponDefs.RIFLE, KEY_3: WeaponDefs.ROCKET,
@@ -149,7 +150,6 @@ func _try_fire() -> void:
 		"gravity":
 			_fire_gravity(data)
 	_apply_recoil(data)
-	# Al conducir el aviso sale del coche, no de donde subió el jugador.
 	var shot_pos: Vector3 = _player_ref.global_position if vehicle == null else vehicle.global_position
 	GlobalSignals.emit_shot(shot_pos, _current_weapon)
 	SfxManager.play_gunshot(_current_weapon, shot_pos)
@@ -160,7 +160,6 @@ func _center_ray(camera) -> Dictionary:
 	var origin: Vector3 = camera.project_ray_origin(center)
 	var vehicle = _player_vehicle()
 	if vehicle != null:
-		# Drive-by: el disparo sale de la ventanilla del copiloto.
 		origin = vehicle.global_position \
 			+ vehicle.global_transform.basis * Vector3(0.7, 0.9, 0.0)
 	return {"origin": origin, "direction": camera.project_ray_normal(center)}
@@ -193,6 +192,8 @@ func _fire_bullet(data: Dictionary) -> void:
 		query.collision_mask = 1 | 2 | 4
 		query.exclude = _ray_exclude()
 		var result = space_state.intersect_ray(query)
+		var impact: Vector3 = result.position if result else from + shot * float(data["range"])
+		TracerFX.spawn(get_tree(), from + shot * 0.6, impact)
 		if result:
 			_hit_target(result.collider, result.position, result.normal, shot, data)
 
@@ -200,7 +201,6 @@ func _hit_target(collider, hit_pos: Vector3, normal: Vector3,
 		direction: Vector3, data: Dictionary) -> void:
 	ImpactFX.bullet_impact(get_tree().root, hit_pos, normal)
 	var damage: float = data["damage"]
-	# La cápsula del peatón llega a +0,9 m; la cabeza ocupa la franja superior.
 	var head_target: bool = collider.is_in_group("pedestrians") \
 		or collider.is_in_group("police_officers")
 	var headshot: bool = head_target \

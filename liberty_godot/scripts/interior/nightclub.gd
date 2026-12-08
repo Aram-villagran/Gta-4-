@@ -6,6 +6,7 @@ extends Node3D
 const ClubMusic := preload("res://scripts/interior/club_music.gd")
 const ClubStage := preload("res://scripts/interior/club_stage.gd")
 const ClubVip := preload("res://scripts/interior/club_vip.gd")
+const ClubInteractions := preload("res://scripts/interior/club_interactions.gd")
 
 const VIP_COST_HEALTH := 50
 const VIP_PRIVATE_COST := 100
@@ -20,6 +21,7 @@ var _near_station := ""
 var _music: Node = null
 var _stage: Node = null
 var _vip: Node = null
+var _interactions: Node = null
 
 @onready var _hud_prompt = null
 
@@ -34,6 +36,9 @@ func _ready() -> void:
 	_music = ClubMusic.new()
 	_music.name = "ClubMusic"
 	add_child(_music)
+	_interactions = ClubInteractions.new()
+	_interactions.name = "ClubInteractions"
+	add_child(_interactions)
 
 
 func set_music_active(value: bool) -> void:
@@ -45,6 +50,8 @@ func setup(player) -> void:
 	_player_ref = player
 	if _vip != null:
 		_vip.setup_player(player)
+	if _interactions != null:
+		_interactions.setup(self, player)
 	var scene := get_tree().current_scene
 	if scene != null:
 		_hud_prompt = scene.get_node_or_null("HUD")

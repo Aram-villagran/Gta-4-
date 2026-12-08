@@ -19,8 +19,11 @@ var _red_on := true
 func _ready() -> void:
 	var vehicle := get_parent()
 	var is_police: bool = vehicle != null and vehicle.is_in_group("police")
-	_build_headlights()
-	_build_taillights()
+	# El constructor de carrocería ya monta faros, pilotos e intermitentes:
+	# aquí solo faltan en el sedán del jugador y en los vehículos heredados.
+	if vehicle == null or vehicle.get_node_or_null("HeadlightLeft") == null:
+		_build_headlights()
+		_build_taillights()
 	if is_police:
 		_build_lightbar()
 	if DayNight != null:
@@ -118,14 +121,14 @@ func _update_rear_lights() -> void:
 	var vehicle := get_parent()
 	if vehicle == null:
 		return
-	var braking: bool = vehicle.get("_braking") == true
+	var braking: bool = "_braking" in vehicle and vehicle.get("_braking") == true
 	var body_brake = vehicle.get("brake")
 	if body_brake is float and body_brake > 40.0:
 		braking = true
 	for material in _tail_materials:
 		material.emission_energy_multiplier = 3.2 if braking else 0.7
 
-	var reversing: bool = vehicle.get("reversing") == true
+	var reversing: bool = "reversing" in vehicle and vehicle.get("reversing") == true
 	for mesh in _reverse_lights:
 		mesh.visible = reversing
 

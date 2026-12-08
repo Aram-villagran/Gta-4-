@@ -42,7 +42,7 @@ var _weapon_system: Node = null
 var _spawn_position := Vector3.ZERO
 var _visual: Node3D = null
 var _visual_yaw := 0.0
-var _ragdoll: RigidBody3D = null
+var _ragdoll: Node3D = null
 var _boarding: Node3D = null
 var _stance: Node3D = null
 var _anim: Node = null
@@ -240,7 +240,7 @@ func _spawn_death_ragdoll(impulse: Vector3) -> void:
 		push = push.normalized() * 12.0
 	_ragdoll = RagdollSpawner.spawn(get_tree().root,
 		Transform3D(Basis(), global_position + Vector3.UP * 0.9),
-		material, push, DEATH_SLOWMO + RESPAWN_DELAY + 2.0)
+		material, push, DEATH_SLOWMO + RESPAWN_DELAY + 2.0, 0)
 	var rig = get_tree().get_first_node_in_group("camera")
 	if rig != null and rig.has_method("set_target") and _ragdoll != null:
 		rig.set_target(_ragdoll, false)

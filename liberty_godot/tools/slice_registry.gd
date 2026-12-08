@@ -14,4 +14,6 @@ const LIST := [
 	preload("res://tools/slice10_checks.gd"),
 	preload("res://tools/slice10b_checks.gd"),
 	preload("res://tools/slice10c_checks.gd"),
+	preload("res://tools/slice10d_checks.gd"),
+	preload("res://tools/slice11_checks.gd"),
 ]

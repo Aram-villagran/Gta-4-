@@ -2,6 +2,7 @@ extends CharacterBody3D
 ## Oficial de policía a pie: persigue al jugador y dispara cuando está a tiro.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 
 ## Velocidad de carrera persiguiendo y de ronda con cero estrellas.
 const SPEED := 5.8
@@ -162,32 +163,7 @@ func _die(impulse: Vector3) -> void:
 	collision_layer = 0
 	collision_mask = 0
 
-	# Ragdoll simple
-	var ragdoll := RigidBody3D.new()
-	ragdoll.mass = 90.0
-	ragdoll.global_transform = global_transform
-	ragdoll.linear_velocity = impulse * 0.5
-	ragdoll.angular_velocity = Vector3(randf_range(-3, 3), randf_range(-3, 3), randf_range(-3, 3))
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.35
-	mesh.height = 1.9
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.1, 0.15, 0.35, 1.0)
-	mesh.material = mat
-	var inst := MeshInstance3D.new()
-	inst.mesh = mesh
-	ragdoll.add_child(inst)
-	var collision := CollisionShape3D.new()
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.35
-	shape.height = 1.9
-	collision.shape = shape
-	ragdoll.add_child(collision)
-	get_parent().add_child(ragdoll)
-
-	var timer := Timer.new()
-	timer.wait_time = 12.0
-	timer.one_shot = true
-	timer.timeout.connect(ragdoll.queue_free.bind())
-	ragdoll.add_child(timer)
-	timer.start()
+	var material: Material = null
+	if _mesh != null and _mesh.has_method("get_body_material"):
+		material = _mesh.get_body_material()
+	RagdollSpawner.spawn(get_parent(), global_transform, material, impulse, 12.0, 0)

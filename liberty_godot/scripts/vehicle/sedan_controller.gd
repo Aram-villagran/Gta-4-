@@ -12,6 +12,7 @@ const DriveControls := preload("res://scripts/vehicle/drive_controls.gd")
 const VehicleExtras := preload("res://scripts/vehicle/vehicle_extras.gd")
 const VehicleRadio := preload("res://scripts/vehicle/vehicle_radio.gd")
 const CarHandling := preload("res://scripts/vehicle/car_handling.gd")
+const TirePhysics := preload("res://scripts/vehicle/tire_physics.gd")
 
 const WHEEL_RADIUS := 0.33
 const WHEELBASE := 2.60
@@ -21,7 +22,6 @@ const TRACK_WIDTH := 1.55
 const ENGINE_FORCE_FACTOR := 0.65
 const MAX_ENGINE_FORCE := 9000.0
 const MAX_BRAKE_FORCE := 300.0
-const BRAKE_FRONT_SHARE := 0.62
 const REVERSE_FORCE := 3000.0
 const REVERSE_SPEED_LIMIT := 8.0
 const PARK_BRAKE := 900.0
@@ -51,8 +51,8 @@ var _radio: Node = null
 var _radio_active := false
 var _last_upshifts := 0
 var _kick_timer := 0.0
-## [activo, agarre trasero izquierdo, agarre trasero derecho].
-var _grip_state: Array = [false, 1.8, 1.8]
+var _tire_physics = TirePhysics.new()
+var _wheels: Array = []
 
 @onready var _front_left: VehicleWheel3D = $WheelFrontLeft
 @onready var _front_right: VehicleWheel3D = $WheelFrontRight
@@ -74,13 +74,14 @@ func _ready() -> void:
 	add_child(_radio)
 	_build_nitro_effect()
 	_skid_smoke = VehicleFX.attach_skid_smoke(self)
-	_grip_state[1] = _rear_left.wheel_friction_slip
-	_grip_state[2] = _rear_right.wheel_friction_slip
+	_wheels = [_front_left, _front_right, _rear_left, _rear_right]
+	_tire_physics.bind(_front_left, _front_right, _rear_left, _rear_right)
 
 
 func _physics_process(delta: float) -> void:
 	var forward_speed := linear_velocity.dot(-global_transform.basis.z)
 	_read_inputs()
+	_tire_physics.apply(self, _wheels, delta)
 	drivetrain.update(_throttle, forward_speed, delta)
 	if controlled and drivetrain.upshifts > _last_upshifts:
 		_kick_timer = CarHandling.KICK_TIME
@@ -95,7 +96,7 @@ func _physics_process(delta: float) -> void:
 		reversing = false
 		_nitro_active = false
 		_apply_brakes(PARK_BRAKE)
-		CarHandling.handbrake_grip(_rear_left, _rear_right, _grip_state, false)
+		_tire_physics.handbrake(_rear_left, _rear_right, false, delta)
 		_steer = CarHandling.steer(_steer, 0.0, 0.0, delta)
 		_apply_ackermann(_steer)
 		_update_effects(forward_speed, delta)
@@ -167,12 +168,12 @@ func _drive(forward_speed: float, delta: float) -> void:
 	elif absf(forward_speed) < 1.0:
 		brake_force = PARK_BRAKE
 
-	CarHandling.handbrake_grip(_rear_left, _rear_right, _grip_state, _handbrake)
+	_tire_physics.handbrake(_rear_left, _rear_right, _handbrake, delta)
 	if _handbrake:
 		CarHandling.apply_handbrake(_front_left, _front_right, _rear_left,
 			_rear_right, MAX_BRAKE_FORCE)
 	else:
-		_apply_brakes(brake_force)
+		_apply_brakes(brake_force, absf(forward_speed) * 3.6, _braking)
 	_kick_timer = maxf(_kick_timer - delta, 0.0)
 	if _kick_timer > 0.0 and _throttle > 0.0 and engine_force < 0.0:
 		engine_force -= CarHandling.KICK_FORCE * (_kick_timer / CarHandling.KICK_TIME)
@@ -183,14 +184,14 @@ func _drive(forward_speed: float, delta: float) -> void:
 
 
 ## Reparte el freno por rueda con bias delantero (0,62) como el modelo original.
-func _apply_brakes(force: float) -> void:
+func _apply_brakes(force: float, kmh: float = 0.0, braking: bool = false) -> void:
 	brake = 0.0
-	var front := force * BRAKE_FRONT_SHARE * 0.5
-	var rear := force * (1.0 - BRAKE_FRONT_SHARE) * 0.5
-	_front_left.brake = front
-	_front_right.brake = front
-	_rear_left.brake = rear
-	_rear_right.brake = rear
+	var split: Vector2 = _tire_physics.brakes(kmh, braking, force,
+		braking and not _handbrake, get_physics_process_delta_time())
+	_front_left.brake = split.x * 0.5
+	_front_right.brake = split.x * 0.5
+	_rear_left.brake = split.y * 0.5
+	_rear_right.brake = split.y * 0.5
 
 
 func _engine_force() -> float:
@@ -229,12 +230,12 @@ func _update_effects(forward_speed: float, delta: float) -> void:
 	if _nitro_light:
 		_nitro_light.visible = _nitro_active
 
-	SfxManager.update_engine(global_position, drivetrain.rpm, controlled)
 
 	var lateral := linear_velocity.dot(global_transform.basis.x)
 	var screech := 0.0
 	if absf(forward_speed) > 4.0:
 		screech = clampf((absf(lateral) - 2.5) / 6.0, 0.0, 1.0)
+	screech = maxf(screech, _tire_physics.screech())
 	if _handbrake and absf(forward_speed) > 4.0:
 		screech = maxf(screech, 0.55)
 	SfxManager.update_screech(global_position, screech)
@@ -248,7 +249,7 @@ func _update_effects(forward_speed: float, delta: float) -> void:
 
 	if controlled and screech > 0.25:
 		_skid_timer -= delta
-		if _skid_timer <= 0.0:
+		if _skid_timer <= 0.0 and not _tire_physics.abs_releasing():
 			_skid_timer = 0.05
 			ImpactFX.skid_mark(get_tree(), global_position, global_rotation.y)
 

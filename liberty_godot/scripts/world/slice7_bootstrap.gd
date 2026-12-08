@@ -14,6 +14,7 @@ const MODULES := [
 	["StreetRace", "res://scripts/world/street_race.gd", Vector3.ZERO],
 	["WeatherSystem", "res://scripts/world/weather_system.gd", Vector3.ZERO],
 	["MayhemMode", "res://scripts/modes/mayhem_mode.gd", Vector3(0.0, 0.18, 75.0)],
+	["ClubTacon", "res://scripts/world/club_tacon.gd", Vector3(25.0, 0.18, -17.0)],
 ]
 
 

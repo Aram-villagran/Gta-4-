@@ -23,8 +23,7 @@ const STATE_CLIPS := {
 }
 const HOLD_STATES: Array[String] = ["aim", "crouch", "jump", "drive"]
 ## Clips que deben congelarse al terminar en lugar de repetirse.
-const ONE_SHOT_CLIPS: Array[String] = ["Jump_Land", "Sitting_Enter",
-	"Sitting_Exit", "Pistol_Reload"]
+const ONE_SHOT_CLIPS: Array[String] = ["Jump_Land", "Sitting_Enter", "Sitting_Exit", "Pistol_Reload"]
 const BASE_BLEND := {"idle": -1.0, "walk": 0.0, "run": 2.0}
 ## Tintes suaves: cada canal queda entre 0.75 y 1.15 del color original.
 const CIVIL_TINTS: Array[Color] = [
@@ -51,11 +50,13 @@ var _running := false
 var _action := ""
 var _action_left := 0.0
 var _tree_off := false
+var _lod := 0
+var _lod_t := 0.0
+var _paso := 0.0
 func _ready() -> void: _build()
 func get_body_material() -> Material: return _body_material
 func has_rig() -> bool:
-	return _model != null and _skeleton != null and _tree != null \
-		and _tree.tree_root is AnimationNodeBlendSpace1D
+	return _model != null and _skeleton != null and _tree != null and _tree.tree_root is AnimationNodeBlendSpace1D
 func rig_bone_count() -> int:
 	return _skeleton.get_bone_count() if _skeleton != null else 0
 func blend_position() -> float:
@@ -68,8 +69,7 @@ func clip_names() -> Array[String]:
 			names.append(String(clip))
 	return names
 func play_state(nombre: String) -> void:
-	if _tree == null:
-		return
+	if _tree == null: return
 	if BASE_BLEND.has(nombre):
 		_release_action()
 		_forced = true
@@ -110,8 +110,7 @@ func set_landing(duracion: float) -> void: _start_action("land", maxf(duracion, 
 func current_action() -> String: return _action
 func _build() -> void:
 	var packed := load(FEMALE_MODEL if _is_female() else MALE_MODEL) as PackedScene
-	if packed == null:
-		return
+	if packed == null: return
 	_model = packed.instantiate() as Node3D
 	_model.name = "Model"
 	add_child(_model)
@@ -135,13 +134,11 @@ func _fit_model() -> void:
 	var found := false
 	for node in _model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
-		if mesh_node.mesh == null:
-			continue
+		if mesh_node.mesh == null: continue
 		var local: AABB = (inverse * mesh_node.global_transform) * mesh_node.get_aabb()
 		box = local if not found else box.merge(local)
 		found = true
-	if not found:
-		return
+	if not found: return
 	var factor := TARGET_HEIGHT / maxf(box.size.y, 0.01)
 	_model.scale = Vector3.ONE * factor
 	# Origen del cuerpo = centro de la cápsula: los pies, media altura abajo.
@@ -154,8 +151,7 @@ func _apply_tint() -> void:
 	var fallback: Material = null
 	for node in _model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
-		if mesh_node.mesh == null:
-			continue
+		if mesh_node.mesh == null: continue
 		for surface in mesh_node.mesh.get_surface_count():
 			var source := mesh_node.get_active_material(surface)
 			if source == null:
@@ -163,8 +159,7 @@ func _apply_tint() -> void:
 			if source == null:
 				continue
 			var material := source.duplicate() as Material
-			if material is StandardMaterial3D:
-				(material as StandardMaterial3D).albedo_color *= tint
+			if material is StandardMaterial3D: (material as StandardMaterial3D).albedo_color *= tint
 			mesh_node.set_surface_override_material(surface, material)
 			fallback = material if fallback == null else fallback
 		var size := mesh_node.get_aabb().size
@@ -175,17 +170,12 @@ func _apply_tint() -> void:
 	if _body_material == null:
 		_body_material = fallback
 func _role_tint() -> Color:
-	match role:
-		"officer":
-			return OFFICER_TINT
-		"player":
-			return PLAYER_TINT
-	var index := posmod(str(global_position.round()).hash(), CIVIL_TINTS.size())
-	return CIVIL_TINTS[index]
+	if role == "officer": return OFFICER_TINT
+	if role == "player": return PLAYER_TINT
+	return CIVIL_TINTS[posmod(str(global_position.round()).hash(), CIVIL_TINTS.size())]
 func _build_nodes() -> void:
 	_player = AnimationPlayer.new()
-	_player.name = "AnimationPlayer"
-	add_child(_player)
+	_player.name = "AnimationPlayer"; add_child(_player)
 	_player.root_node = NodePath("../Model")
 	_player.add_animation_library(LIBRARY_NAME, _library())
 	_tree = AnimationTree.new()
@@ -211,8 +201,7 @@ static func _library() -> AnimationLibrary:
 	if _shared_library != null:
 		return _shared_library
 	var packed := load(ANIM_SOURCE) as PackedScene
-	if packed == null:
-		return null
+	if packed == null: return null
 	var root := packed.instantiate()
 	var source := root.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	var library := AnimationLibrary.new()
@@ -243,17 +232,22 @@ func _release_action() -> void:
 	_action = ""
 	_action_left = 0.0
 	_player.stop()
-	if not _tree_off:
-		_tree.active = true
+	if not _tree_off: _tree.active = true
 func _clip_length(state: String) -> float:
-	var clip: String = STATE_CLIPS.get(state, "")
-	var library := _library()
+	var clip: String = STATE_CLIPS.get(state, ""); var library := _library()
 	if library == null or clip.is_empty() or not library.has_animation(clip): return 1.0
 	return library.get_animation(clip).length
 func _speed_blend(speed: float) -> float:
 	if speed <= 0.0: return -1.0
 	if speed <= NATURAL_SPEED: return lerpf(-1.0, 0.0, speed / NATURAL_SPEED)
 	return lerpf(0.0, 2.0, clampf((speed - NATURAL_SPEED) / (SPRINT_SPEED - NATURAL_SPEED), 0.0, 1.0))
+## Niveles de 2C: cerca a plena frecuencia, 40-80 m a 30 Hz y más lejos parado.
+func _actualizar_lod() -> void:
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	var d := global_position.distance_to(p.global_position) if p != null else 0.0
+	_lod = SimLevels.FULL if d <= SimLevels.RANGO_COMPLETO else \
+		(SimLevels.SIMPLIFIED if d <= SimLevels.RANGO_SIMPLIFICADO else SimLevels.INTERVAL)
+	if _action.is_empty(): _tree.active = _lod < SimLevels.INTERVAL and not _tree_off
 func _tick_action(delta: float) -> void:
 	if _action_left <= 0.0:
 		return
@@ -261,15 +255,20 @@ func _tick_action(delta: float) -> void:
 	if _action_left <= 0.0:
 		_release_action()
 func _process(delta: float) -> void:
-	if _tree == null:
-		return
+	if _tree == null: return
 	var body := get_parent()
+	_lod_t += delta
+	if _lod_t >= 0.5: _lod_t = 0.0; _actualizar_lod()
+	if _lod >= SimLevels.INTERVAL: return
+	if _lod == SimLevels.SIMPLIFIED:
+		_paso += delta
+		if _paso < 0.034: return
+		delta = _paso; _paso = 0.0
 	if body is CharacterBody3D and not (body as CharacterBody3D).is_physics_processing():
 		if not _tree_off:
 			_tree_off = true
 			_tree.active = false
-			if _player.is_playing():
-				_player.pause()
+			_player.pause()
 		return
 	if _tree_off:
 		_tree_off = false

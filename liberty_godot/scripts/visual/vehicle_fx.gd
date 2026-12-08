@@ -5,6 +5,7 @@ extends RefCounted
 const VehicleLights := preload("res://scripts/visual/vehicle_lights.gd")
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
 const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
+const VehicleAudio := preload("res://scripts/vehicle/vehicle_audio_driver.gd")
 
 
 static func attach(vehicle: RigidBody3D) -> void:
@@ -13,6 +14,10 @@ static func attach(vehicle: RigidBody3D) -> void:
 	var lights := VehicleLights.new()
 	lights.name = "VehicleLights"
 	vehicle.add_child(lights)
+	# Motor multicapa solo donde hay caja de cambios: el tráfico anónimo no
+	# multiplica reproductores y el jugador sí oye su motor por capas.
+	if "drivetrain" in vehicle and vehicle.get("drivetrain") != null:
+		VehicleAudio.attach(vehicle)
 	vehicle.contact_monitor = true
 	vehicle.max_contacts_reported = 4
 	vehicle.body_entered.connect(_on_body_entered.bind(vehicle))

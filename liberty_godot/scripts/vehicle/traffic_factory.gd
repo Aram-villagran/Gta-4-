@@ -6,6 +6,8 @@ extends RefCounted
 const TrafficScript := preload("res://scripts/traffic/traffic_vehicle.gd")
 const HealthScript := preload("res://scripts/combat/vehicle_health.gd")
 const TowHookScript := preload("res://scripts/vehicle/tow_hook.gd")
+const VehicleBodyBuilder := preload("res://scripts/vehicle/vehicle_body_builder.gd")
+const VehicleProfiles := preload("res://scripts/vehicle/vehicle_profiles.gd")
 
 const PROFILES := {
 	"sedan": {
@@ -88,17 +90,7 @@ static func create(kind: String) -> VehicleBody3D:
 	body.set("max_brake_force", profile["brake"])
 	body.set("ai_target_speed", profile["speed"])
 
-	var material := StandardMaterial3D.new()
-	material.albedo_color = profile["color"]
-	material.metallic = 0.55
-	material.roughness = 0.4
-	_add_mesh(body, "Chassis", profile["size"], Vector3(0, -0.05, 0), material)
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.04, 0.06, 0.08)
-	glass.metallic = 0.35
-	glass.roughness = 0.15
-	_add_mesh(body, "Cabin", profile["cabin"],
-		Vector3(0, profile["cabin_y"], profile["cabin_z"]), glass)
+	VehicleBodyBuilder.build(body, profile)
 	_add_collision(body, profile["body_size"],
 		Vector3(0, profile["body_y"], 0))
 	_add_wheels(body, profile)
@@ -117,19 +109,8 @@ static func create(kind: String) -> VehicleBody3D:
 		hook.name = "TowHook"
 		hook.set_script(TowHookScript)
 		body.add_child(hook)
+	VehicleProfiles.apply_drivetrain(body, key)
 	return body
-
-
-static func _add_mesh(parent: Node3D, node_name: String, size: Vector3,
-		position3: Vector3, material: Material) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	var instance := MeshInstance3D.new()
-	instance.name = node_name
-	instance.mesh = mesh
-	instance.position = position3
-	parent.add_child(instance)
 
 
 static func _add_collision(parent: Node3D, size: Vector3, position3: Vector3) -> void:
@@ -146,6 +127,9 @@ static func _add_wheels(body: VehicleBody3D, profile: Dictionary) -> void:
 	var tire_material := StandardMaterial3D.new()
 	tire_material.albedo_color = Color(0.035, 0.035, 0.04)
 	tire_material.roughness = 0.92
+	# Las clases con tracción total mueven también el eje delantero.
+	var front_drive: bool = VehicleProfiles.wheels_drive(
+		body, str(body.get("vehicle_class")))
 	var specs: Array = [
 		["WheelFrontLeft", -1.0, -1.0, true, false],
 		["WheelFrontRight", 1.0, -1.0, true, false],
@@ -168,13 +152,13 @@ static func _add_wheels(body: VehicleBody3D, profile: Dictionary) -> void:
 		wheel.wheel_friction_slip = profile["grip"] \
 			if spec[4] else profile["grip"] * 0.95
 		wheel.use_as_steering = spec[3]
-		wheel.use_as_traction = spec[4]
+		wheel.use_as_traction = spec[4] or (spec[3] and front_drive)
 		body.add_child(wheel)
 		var cylinder := CylinderMesh.new()
 		cylinder.top_radius = radius
 		cylinder.bottom_radius = radius
-		cylinder.height = radius * 0.78
-		cylinder.radial_segments = 20
+		cylinder.height = radius * 0.95
+		cylinder.radial_segments = 24
 		cylinder.material = tire_material
 		var tire := MeshInstance3D.new()
 		tire.name = "Tire"
@@ -182,6 +166,7 @@ static func _add_wheels(body: VehicleBody3D, profile: Dictionary) -> void:
 		tire.position = Vector3.ZERO
 		tire.rotation = Vector3(0, 0, PI * 0.5)
 		wheel.add_child(tire)
+		VehicleBodyBuilder.build_wheel(wheel, radius)
 
 
 static func _add_sensors(body: VehicleBody3D, profile: Dictionary) -> void:
