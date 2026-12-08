@@ -9,3 +9,5 @@ export_presets.cfg.bak
 # Sistema operativo
 Thumbs.db
 .DS_Store
+
+.claude/settings.local.json

@@ -1,20 +1,38 @@
 extends Node
-## Gestor del nivel de búsqueda policial (1-6 estrellas) y sistema de enfriamiento.
+## Presión Táctica: `threat` (0-100) con decaimiento cerrado, avistamientos con
+## firma y fachada de estrellas compatible con el resto del juego.
 ## Autoload: Project Settings → Autoload → WantedManager
 
+const ThreatRules := preload("res://scripts/police/threat_rules.gd")
 const MAX_STARS := 6
-const DECAY_TIME := 60.0  # segundos para bajar una estrella sin ser visto
-const CRIME_VALUES := {
-	"civilian_killed": 2,
-	"shots_fired": 1,
-	"vehicle_stolen": 1,
-	"vehicle_destroyed": 2,
-	"police_shot": 3
-}
+## Avistamientos separados por menos de esto consolidan la firma vista.
+const LEARN_WINDOW := 1.5
+## Un delito presenciado mantiene la identificación durante este tiempo.
+const CRIME_MEMORY := 2.0
+## Reincidencia de disparo a policía.
+const POLICE_REHIT := 5.0
+## En LOCKDOWN, rondar a menos de esto de un policía durante 1,5 s delata.
+const LOCKDOWN_RADIUS := 6.0
+const LOCKDOWN_TIME := 1.5
+const NEVER := -1.0e9
 
 var stars: int = 0
-var _decay_timer: float = 0.0
+var threat: float = 0.0
+var _state := ThreatRules.STATE_CALM
 var _player_dead := false
+var _time := 0.0
+var _last_seen_time := NEVER
+var _last_crime_seen_time := NEVER
+var _search_center := Vector3.ZERO
+var _seen_signature := ""
+var _incident_time := NEVER
+var _incident_pos := Vector3.ZERO
+var _incident_base := 0.0
+var _incident_deltas: Array[float] = []
+var _shot_budget := ThreatRules.SHOT_CAP
+var _shot_timer := 0.0
+var _police_hit_time := NEVER
+var _lockdown_contact := 0.0
 
 
 func _ready() -> void:
@@ -22,6 +40,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_time += delta
+	_shot_timer -= delta
+	if _shot_timer <= 0.0:
+		_shot_budget = ThreatRules.SHOT_CAP
+		_shot_timer = ThreatRules.SHOT_WINDOW
+	_update_lockdown(delta)
 	# Morir borra la búsqueda una sola vez: la reaparición es limpia.
 	if GlobalSignals.is_player_dead:
 		if not _player_dead:
@@ -29,46 +53,177 @@ func _process(delta: float) -> void:
 			clear_wanted()
 		return
 	_player_dead = false
-	if stars <= 0:
+	if threat <= 0.0 or _time - _last_seen_time < ThreatRules.GRACE:
 		return
-	_decay_timer += delta
-	if _decay_timer >= DECAY_TIME:
-		_decay_timer = 0.0
-		_lower_star()
+	threat = ThreatRules.decay(threat, delta)
+	_sync()
 
 
-func add_crime(crime_type: String) -> void:
-	if not CRIME_VALUES.has(crime_type):
+## Cuenta el tiempo pegado a la policía con la ciudad en cierre total.
+func _update_lockdown(delta: float) -> void:
+	if _state != ThreatRules.STATE_LOCKDOWN:
+		_lockdown_contact = 0.0
 		return
-	var value: int = CRIME_VALUES[crime_type]
-	set_stars(stars + value)
+	_lockdown_contact = _lockdown_contact + delta if _police_near(LOCKDOWN_RADIUS) else 0.0
 
 
+## Fachada entera: fija threat al centro del nivel y sincroniza estrellas.
 func set_stars(level: int) -> void:
-	var new_level := clampi(level, 0, MAX_STARS)
-	# Un cadáver no está buscado: ningún testigo tardío reabre el caso antes
-	# de reaparecer. player_controller pone is_player_dead a true al morir.
+	var clamped := clampi(level, 0, MAX_STARS)
 	if GlobalSignals.is_player_dead:
-		new_level = 0
-	if new_level == stars:
-		return
-	stars = new_level
-	_decay_timer = 0.0
-	GlobalSignals.emit_wanted_level_changed(stars)
-
-
-func _lower_star() -> void:
-	if stars > 0:
-		set_stars(stars - 1)
-
-
-func _on_civilian_killed(_killer) -> void:
-	add_crime("civilian_killed")
-
-
-func clear_wanted() -> void:
-	set_stars(0)
+		clamped = 0
+	threat = ThreatRules.center_for(clamped)
+	_incident_time = NEVER
+	_sync()
 
 
 func get_stars() -> int:
 	return stars
+
+
+func add_crime(crime_type: String) -> void:
+	# Herir o disparar a un policía comparte la regla de reincidencia.
+	if crime_type == "police_shot" or crime_type == "police_injured":
+		add_police_hit()
+		return
+	_apply_delta(ThreatRules.crime_delta(crime_type), _player_pos())
+
+
+## Disparo según el arma, con un presupuesto de 10 puntos por segundo.
+func add_shot(weapon: String) -> void:
+	var delta := minf(ThreatRules.shot_delta(weapon), _shot_budget)
+	if delta <= 0.0:
+		return
+	_shot_budget -= delta
+	_apply_delta(delta, _player_pos())
+
+
+## Policía herido: el primer impacto pesa 30 y la reincidencia en 5 s suma 8.
+func add_police_hit() -> void:
+	var delta: float = ThreatRules.crime_delta("police_rehit") \
+		if _time - _police_hit_time <= POLICE_REHIT \
+		else ThreatRules.crime_delta("police_injured")
+	_police_hit_time = _time
+	_apply_delta(delta, _player_pos())
+
+
+func add_impact(mass: float, speed_change: float) -> void:
+	_apply_delta(ThreatRules.impact_delta(mass, speed_change), _player_pos())
+
+
+func add_mass_destruction(mass: float) -> void:
+	_apply_delta(ThreatRules.mass_delta(mass), _player_pos())
+
+
+## Avistamiento: fija el centro de búsqueda y aprende la firma si es continuo.
+func saw(pos: Vector3, signature := "") -> void:
+	var recent := _time - _last_seen_time <= LEARN_WINDOW
+	_last_seen_time = _time
+	_search_center = pos
+	if recent and not signature.is_empty():
+		_seen_signature = signature
+
+
+## Ruido presenciado sin ver al jugador: mueve la búsqueda y cuenta como delito.
+func report_noise(pos: Vector3) -> void:
+	_search_center = pos
+	_last_crime_seen_time = _time
+
+
+func search_center() -> Vector3:
+	return _search_center
+
+
+## ¿La policía sabe quién es: firma vista, delito reciente o cierre total?
+func recognized() -> bool:
+	if _time - _last_crime_seen_time <= CRIME_MEMORY:
+		return true
+	if not _seen_signature.is_empty() and _seen_signature == _current_signature():
+		return true
+	return _state == ThreatRules.STATE_LOCKDOWN and _lockdown_contact >= LOCKDOWN_TIME
+
+
+func threat_state() -> String:
+	return _state
+
+
+func clear_wanted() -> void:
+	_seen_signature = ""
+	_last_crime_seen_time = NEVER
+	_lockdown_contact = 0.0
+	set_stars(0)
+
+
+## Aplica un delta agrupando denuncias del mismo incidente (1 s y 20 m).
+func _apply_delta(delta: float, pos: Vector3) -> void:
+	if delta <= 0.0 or GlobalSignals.is_player_dead:
+		return
+	var same_incident := _time - _incident_time < ThreatRules.GROUP_WINDOW \
+		and pos.distance_to(_incident_pos) < ThreatRules.GROUP_RADIUS
+	if same_incident:
+		_incident_deltas.append(delta)
+	else:
+		_incident_base = threat
+		_incident_deltas = [delta]
+		_incident_time = _time
+		_incident_pos = pos
+	threat = ThreatRules.clamp_threat(_incident_base + ThreatRules.group(_incident_deltas))
+	_sync()
+
+
+## Recalcula estrellas y estado; emite solo lo que cambia.
+func _sync() -> void:
+	threat = ThreatRules.clamp_threat(threat)
+	var level := ThreatRules.stars_for(threat, stars)
+	var state := ThreatRules.state_for(threat)
+	if state != _state:
+		_state = state
+		GlobalSignals.emit_threat_state_changed(_state)
+	if level == stars:
+		return
+	stars = level
+	GlobalSignals.emit_wanted_level_changed(stars)
+
+
+func _police_near(radius: float) -> bool:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return false
+	for group in ["police", "police_officers"]:
+		for node in get_tree().get_nodes_in_group(group):
+			var body := node as Node3D
+			if body != null and body.global_position.distance_to(player.global_position) <= radius:
+				return true
+	return false
+
+
+## Firma actual del jugador: el coche que conduce (id y pintura) o su atuendo.
+func _current_signature() -> String:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return ""
+	var boarding := player.get_node_or_null("VehicleBoarding")
+	if boarding != null and bool(boarding.call("driving")):
+		var car := boarding.get("_vehiculo") as Node3D
+		if car != null:
+			return "veh:%d:%s" % [car.get_instance_id(), _car_paint(car)]
+	var custom := player.get_node_or_null("PlayerCustomization")
+	if custom != null and custom.has_method("current_name"):
+		return "ped:%s" % String(custom.call("current_name"))
+	return "ped:%d" % player.get_instance_id()
+
+
+func _car_paint(car: Node3D) -> String:
+	var chassis := car.get_node_or_null("Chassis") as MeshInstance3D
+	var mesh := chassis.mesh as PrimitiveMesh if chassis != null else null
+	var material := mesh.material as StandardMaterial3D if mesh != null else null
+	return material.albedo_color.to_html(false) if material != null else "base"
+
+
+func _player_pos() -> Vector3:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	return player.global_position if player != null else Vector3.ZERO
+
+
+func _on_civilian_killed(_killer) -> void:
+	add_crime("civilian_killed")

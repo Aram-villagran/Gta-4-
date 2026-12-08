@@ -7,6 +7,7 @@ signal explosion(position: Vector3, radius: float, damage: float)
 signal civilian_killed(killer)
 signal player_money_pickup(position: Vector3, amount: int)
 signal wanted_level_changed(level: int)
+signal threat_state_changed(state: String)
 signal vehicle_damaged(vehicle, damage: float)
 signal vehicle_destroyed(vehicle)
 signal vehicle_fire_started(vehicle)
@@ -63,6 +64,10 @@ func emit_money_pickup(position: Vector3, amount: int) -> void:
 
 func emit_wanted_level_changed(level: int) -> void:
 	emit_signal("wanted_level_changed", level)
+
+
+func emit_threat_state_changed(state: String) -> void:
+	emit_signal("threat_state_changed", state)
 
 
 func emit_vehicle_damaged(vehicle, damage: float) -> void:
