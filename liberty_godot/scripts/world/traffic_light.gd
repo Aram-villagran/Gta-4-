@@ -6,8 +6,30 @@ const HEIGHT := 5.2
 const MASS := 240.0
 const SENSOR_RADIUS := 2.3
 
+## Ciclo determinista de la fase: 24 s por vuelta. El verde y el ámbar duran
+## 10 s y 3 s; el resto (11 s) es rojo, que absorbe el segundo de todo rojo.
+const CYCLE := 24.0
+const GREEN_TIME := 10.0
+const YELLOW_TIME := 3.0
+const RED_TIME := CYCLE - GREEN_TIME - YELLOW_TIME
+const HALF_CYCLE := CYCLE * 0.5
+## Revisión de las lentes: 5 veces por segundo, no cada cuadro.
+const REFRESH_INTERVAL := 0.2
+const LENS_ON_ENERGY := 5.0
+const LENS_OFF_ENERGY := 0.12
+const LENS_RED := 0
+const LENS_AMBER := 1
+const LENS_GREEN := 2
+
 var _broken := false
 var _sensor: Area3D = null
+var _lens_materials: Array[StandardMaterial3D] = []
+var _lens_bulbs: Array[MeshInstance3D] = []
+## Eje (X o Z) al que este semáforo da el verde, deducido de su orientación.
+var _controls_x := true
+## Desfase en segundos: media vuelta en los cruces de paridad impar.
+var _phase_offset := 0.0
+var _refresh_timer := 0.0
 
 
 func _ready() -> void:
@@ -19,8 +41,20 @@ func _ready() -> void:
 	linear_damp = 0.15
 	angular_damp = 0.4
 	add_to_group("traffic_lights")
+	_setup_cycle()
 	_build_geometry()
 	_build_sensor()
+	_apply_lens_phase()
+
+
+func _process(delta: float) -> void:
+	if _broken or _lens_materials.is_empty():
+		return
+	_refresh_timer -= delta
+	if _refresh_timer > 0.0:
+		return
+	_refresh_timer = REFRESH_INTERVAL
+	_apply_lens_phase()
 
 
 func _build_geometry() -> void:
@@ -70,6 +104,9 @@ func _build_geometry() -> void:
 		bulb.mesh = sphere
 		bulb.position = Vector3(2.15, HEIGHT - 0.45 - i * 0.28, -0.17)
 		add_child(bulb)
+		# Orden: 0 rojo, 1 ámbar, 2 verde (de arriba abajo).
+		_lens_materials.append(material)
+		_lens_bulbs.append(bulb)
 
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(0.4, HEIGHT, 0.4)
@@ -94,6 +131,78 @@ func _build_sensor() -> void:
 	_sensor.add_child(collision)
 	_sensor.body_entered.connect(_on_body_entered)
 	add_child(_sensor)
+
+
+# --- Fase y regulación -----------------------------------------------------
+
+## Fija qué eje manda este semáforo (la calle a la que miran las lentes) y el
+## desfase: media vuelta en las celdas de 10 m con paridad impar.
+func _setup_cycle() -> void:
+	# Las lentes miran hacia el -Z local; la dirección dominante de esa mirada
+	# marca el eje regulado (X o Z).
+	var facing := -global_transform.basis.z
+	_controls_x = absf(facing.x) > absf(facing.z)
+	var cell := int(round(position.x / 10.0)) + int(round(position.z / 10.0))
+	_phase_offset = HALF_CYCLE if cell % 2 != 0 else 0.0
+
+
+## Posición dentro del ciclo, en segundos [0, CYCLE). Determinista: sale del
+## reloj monótono y del desfase fijo del semáforo, sin azar ni estado global.
+func _cycle_position() -> float:
+	var seconds := float(Time.get_ticks_msec()) * 0.001
+	return fposmod(seconds + _phase_offset, CYCLE)
+
+
+## Fase de la lente encendida en este semáforo para el eje que regula.
+func light_phase() -> String:
+	var t := _cycle_position()
+	if t < GREEN_TIME:
+		return "green"
+	if t < GREEN_TIME + YELLOW_TIME:
+		return "yellow"
+	return "red"
+
+
+## Segundos que le quedan a la fase actual (verde 10, ámbar 3, rojo 11).
+func phase_time_left() -> float:
+	var t := _cycle_position()
+	if t < GREEN_TIME:
+		return GREEN_TIME - t
+	if t < GREEN_TIME + YELLOW_TIME:
+		return GREEN_TIME + YELLOW_TIME - t
+	return RED_TIME - (t - GREEN_TIME - YELLOW_TIME)
+
+
+## ¿Está en rojo el eje horizontal dominante de `direction`? La altura se
+## ignora. Un semáforo derribado devuelve false: ya no regula nada.
+func is_red_for(direction: Vector3) -> bool:
+	if _broken:
+		return false
+	var flat := Vector3(direction.x, 0.0, direction.z)
+	if flat.length_squared() < 0.0001:
+		return false
+	var along_x := absf(flat.x) > absf(flat.z)
+	var own_red := light_phase() == "red"
+	if along_x == _controls_x:
+		return own_red
+	# El eje complementario está en rojo justo cuando el propio no lo está,
+	# así que siempre hay exactamente un eje con rojo.
+	return not own_red
+
+
+## Enciende solo la lente de la fase actual; las demás quedan casi apagadas.
+## No se registran en DayNight porque este ciclo las reescribe cada cuadro y
+## pisaría la fase; un semáforo debe leerse igual de día y de noche.
+func _apply_lens_phase() -> void:
+	var phase := light_phase()
+	var lit := LENS_RED
+	if phase == "green":
+		lit = LENS_GREEN
+	elif phase == "yellow":
+		lit = LENS_AMBER
+	for i in _lens_materials.size():
+		_lens_materials[i].emission_energy_multiplier = \
+			LENS_ON_ENERGY if i == lit else LENS_OFF_ENERGY
 
 
 func _on_body_entered(body) -> void:

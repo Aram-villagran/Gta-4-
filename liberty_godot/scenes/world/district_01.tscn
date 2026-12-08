@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/game_manager.gd" id="1_manager"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://scripts/world/wet_look.gd" id="12_wet"]
 [ext_resource type="Script" path="res://scripts/ui/graphics_menu.gd" id="13_gfx"]
 [ext_resource type="Script" path="res://scripts/world/city_streaming.gd" id="14_stream"]
+[ext_resource type="Script" path="res://scripts/world/sim_director.gd" id="15_sim"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_night"]
 sky_top_color = Color(0.22, 0.48, 0.88, 1)
@@ -144,3 +145,6 @@ script = ExtResource("13_gfx")
 
 [node name="CityStreaming" type="Node3D" parent="."]
 script = ExtResource("14_stream")
+
+[node name="SimDirector" type="Node3D" parent="."]
+script = ExtResource("15_sim")

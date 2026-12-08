@@ -68,6 +68,14 @@ func _initialize() -> void:
 			func() -> void: _setup_stress(blocks, false)])
 		_steps.append(["%d manzanas a pie de calle" % blocks,
 			func() -> void: _setup_stress(blocks, true)])
+	# Opcional: correr solo los escenarios cuyo nombre contenga el filtro,
+	#   GODOT --path . -s res://tools/perf_probe.gd -- --only=a pie
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--only="):
+			continue
+		var filtro := arg.trim_prefix("--only=")
+		_steps = _steps.filter(func(paso: Array) -> bool:
+			return filtro in String(paso[0]))
 
 
 func _process(delta: float) -> bool:
@@ -179,6 +187,11 @@ func _load_district() -> void:
 		_temp = null
 	_district = load(DISTRICT).instantiate()
 	root.add_child(_district)
+	# Diagnóstico: aislar el coste del director de simulación.
+	if OS.get_environment("SIN_DIRECTOR") == "1":
+		var director := _district.get_node_or_null("SimDirector")
+		if director != null:
+			director.free()
 	_env = (_district.get_node("WorldEnvironment") as WorldEnvironment).environment
 	var daynight := _day_night()
 	if daynight != null:

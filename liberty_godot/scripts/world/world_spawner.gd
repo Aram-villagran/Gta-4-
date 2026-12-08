@@ -56,12 +56,17 @@ func _spawn_pedestrians() -> void:
 		_attach_roles(ped)
 
 
-## Cada peatón civil recibe un arquetipo: civil, curioso con teléfono o pandillero.
+## Cada peatón civil recibe un arquetipo (civil, curioso o pandillero) y unos
+## rasgos de personalidad con percepción propia.
 func _attach_roles(ped: Node) -> void:
 	var roles := Node.new()
 	roles.name = "Roles"
 	roles.set_script(load("res://scripts/pedestrian/pedestrian_roles.gd"))
 	ped.add_child(roles)
+	var traits := Node.new()
+	traits.name = "Traits"
+	traits.set_script(load("res://scripts/pedestrian/pedestrian_traits.gd"))
+	ped.add_child(traits)
 
 
 ## Calles del núcleo, derivadas de los índices de city_config.gd.

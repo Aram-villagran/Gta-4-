@@ -112,6 +112,13 @@ static func in_bounds(col: int, row: int) -> bool:
 		and row >= ROWS_MIN and row <= ROWS_MAX
 
 
+## ¿El punto cae dentro de la ciudad? A diferencia de chunk_at, no recorta.
+static func inside_map(position3: Vector3) -> bool:
+	return in_bounds(
+		roundi((position3.x - STREET_X0 - PITCH * 0.5) / PITCH),
+		roundi((position3.z - STREET_Z0 - PITCH * 0.5) / PITCH))
+
+
 ## ¿La manzana toca la lámina de agua o el muelle del puerto?
 static func is_harbor(col: int, row: int) -> bool:
 	var center := block_center(col, row)
