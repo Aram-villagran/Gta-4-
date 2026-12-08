@@ -16,6 +16,8 @@ const COVER_HEIGHT := 0.38
 
 const MouseLook := preload("res://scripts/player/mouse_look.gd")
 const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
+const VehicleBoarding := preload("res://scripts/player/vehicle_boarding.gd")
+const PlayerStance := preload("res://scripts/player/player_stance.gd"); const PlayerAnim := preload("res://scripts/player/player_animation_driver.gd")
 
 const MAX_HEALTH := 100.0
 const MAX_ARMOR := 100.0
@@ -41,6 +43,9 @@ var _spawn_position := Vector3.ZERO
 var _visual: Node3D = null
 var _visual_yaw := 0.0
 var _ragdoll: RigidBody3D = null
+var _boarding: Node3D = null
+var _stance: Node3D = null
+var _anim: Node = null
 
 
 func _ready() -> void:
@@ -49,6 +54,9 @@ func _ready() -> void:
 	_visual = get_node_or_null("Visual") as Node3D
 	if _visual != null:
 		_visual_base_y = _visual.position.y
+	_boarding = VehicleBoarding.new(); _boarding.name = "VehicleBoarding"; add_child(_boarding); _boarding.setup(self, _visual)
+	_stance = PlayerStance.new(); add_child(_stance); _stance.setup(self, _visual, WALK_SPEED)
+	_anim = PlayerAnim.new(); _anim.name = "AnimationDriver"; add_child(_anim); _anim.setup(self, _visual)
 	_setup_weapon_system()
 	_setup_human_shield()
 	_setup_melee_combat()
@@ -96,11 +104,11 @@ func _physics_process(delta: float) -> void:
 
 	# Apuntando (ADS) no se corre.
 	var sprint := Input.is_physical_key_pressed(KEY_SHIFT) and not MouseLook.aiming
-	var speed := COVER_SPEED if _crouched else (
-		SPRINT_SPEED if sprint else WALK_SPEED)
+	var speed: float = _stance.speed() if _stance != null and _stance.crouching() else (
+		COVER_SPEED if _crouched else (SPRINT_SPEED if sprint else WALK_SPEED))
 	if swimming_now:
 		speed = minf(speed, SWIM_SPEED)
-	var target := direction * speed
+	var target: Vector3 = direction * speed
 	var blend := 1.0 - exp(-ACCELERATION * delta)
 	velocity.x = lerpf(velocity.x, target.x, blend)
 	velocity.z = lerpf(velocity.z, target.z, blend)
@@ -145,8 +153,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate_y(-event.relative.x * MouseLook.sensitivity())
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_C or event.physical_keycode == KEY_CTRL:
+		if event.physical_keycode == KEY_C:
 			toggle_cover()
+		elif event.physical_keycode == KEY_CTRL:
+			toggle_crouch()
 
 
 ## Cobertura: el jugador se agacha, va más lento y la cámara baja con él.
@@ -154,17 +164,22 @@ func toggle_cover() -> void:
 	_crouched = not _crouched
 	if _visual != null:
 		_visual.position.y = _visual_base_y - (COVER_HEIGHT if _crouched else 0.0)
+		if _visual.has_method("set_crouched"): _visual.call("set_crouched", _crouched)
 	var rig = get_tree().get_first_node_in_group("camera")
 	if rig != null and rig.has_method("set_crouched"):
 		rig.set_crouched(_crouched)
 
 
-func is_in_cover() -> bool:
-	return _crouched
+func is_in_cover() -> bool: return _crouched
 
 
-func is_swimming() -> bool:
-	return swimming
+func board_vehicle(vehicle) -> void: _boarding.board(vehicle)
+func leave_vehicle(vehicle) -> void: _boarding.leave(vehicle)
+func is_boarding() -> bool: return _boarding != null and _boarding.busy()
+func toggle_crouch() -> void: if _stance != null: _stance.toggle()
+
+
+func is_swimming() -> bool: return swimming
 
 
 func set_shield(node) -> void:

@@ -17,3 +17,10 @@ AMBIENTCG — https://ambientcg.com — licencia CC0
   Facade009               Fachada con ventanas. Autor: ambientCG. https://ambientcg.com/view?id=Facade009
   Facade012               Fachada con ventanas y emisión nocturna. Autor: ambientCG. https://ambientcg.com/view?id=Facade012
   Facade014               Fachada con ventanas y emisión nocturna. Autor: ambientCG. https://ambientcg.com/view?id=Facade014
+
+QUATERNIUS — https://quaternius.com — licencia CC0
+  universal_base_characters  Personajes base rigueados (hombre y mujer, glTF). Autor: Quaternius. https://quaternius.com/packs/universalbasecharacters.html
+  universal_animation_library  Universal Animation Library 1 y 2, versión Standard (glTF). Autor: Quaternius. https://quaternius.com/packs/universalanimationlibrary.html
+  Copias obtenidas el 2026-12-07 desde el espejo público del pack
+  (github.com/NafisRayan/Animate-Rigged-Humanoid-No-Blender), que lo redistribuye
+  sin cambios y conserva el License.txt CC0 original. Texturas reducidas a 1K.

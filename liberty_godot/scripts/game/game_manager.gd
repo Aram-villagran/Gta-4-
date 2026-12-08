@@ -113,6 +113,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _toggle_action() -> void:
 	if GlobalSignals.is_player_dead:
 		return
+	if player.is_boarding():
+		return
 	if _in_club:
 		var station := ""
 		if _club != null:
@@ -169,12 +171,7 @@ func _enter_vehicle(vehicle) -> void:
 			extras.ejected.connect(_on_ejected.bind(vehicle))
 		if extras.has_method("set_driver"):
 			extras.set_driver(player)
-	player.active = false
-	player.visible = false
-	player.set_collision_enabled(false)
-	player.global_position = vehicle.global_position + Vector3.UP * 1.4
-	player.velocity = Vector3.ZERO
-	camera_rig.set_target(vehicle, true)
+	player.board_vehicle(vehicle)
 	hud.set_vehicle(vehicle)
 	hud.set_prompt(PROMPT_EXIT)
 	if was_traffic:
@@ -191,12 +188,7 @@ func _exit_vehicle() -> void:
 	var extras = vehicle.get_node_or_null("VehicleExtras")
 	if extras != null and extras.has_method("clear_driver"):
 		extras.clear_driver()
-	var door: Vector3 = vehicle.global_transform.basis * Vector3(-1.4, 0.0, 0.4)
-	player.global_position = vehicle.global_position + door + Vector3.UP * 0.9
-	player.velocity = Vector3.ZERO
-	player.visible = true
-	player.active = true
-	player.set_collision_enabled(true)
+	player.leave_vehicle(vehicle)
 	_vehicle = null
 	_near = null
 	camera_rig.set_target(player, false)

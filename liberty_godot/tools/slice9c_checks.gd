@@ -94,22 +94,28 @@ func _check_levels() -> void:
 	var farthest = null
 	var best_near := INF
 	var best_far := -INF
+	var nivel_near := -1
+	var nivel_far := -1
 	for node in _entities("pedestrians") + _entities("traffic"):
+		var nivel := int(_director.level_of(node))
+		# Fuera del director (-1) no compite: murió o la rebanada anterior lo quitó.
+		if nivel < 0:
+			continue
 		if _distance(node) < best_near:
 			best_near = _distance(node)
 			nearest = node
-		if _distance(node) > best_far and int(_director.level_of(node)) < 4:
+			nivel_near = nivel
+		if _distance(node) > best_far and nivel < 4:
 			best_far = _distance(node)
 			farthest = node
-	_check.call(nearest != null and int(_director.level_of(nearest)) <= 1,
-		"la entidad más cercana (%.1f m) está en nivel %s"
-			% [best_near, "?" if nearest == null else _director.level_of(nearest)])
+			nivel_far = nivel
+	_check.call(nearest != null and nivel_near <= 1,
+		"la entidad más cercana (%.1f m) está en nivel %d" % [best_near, nivel_near])
 	_check.call(farthest != null,
 		"la más lejana dentro de simulación está a %.1f m" % best_far)
 	if nearest != null and farthest != null:
-		_check.call(int(_director.level_of(nearest)) <= int(_director.level_of(farthest)),
-			"nivel cercano %d ≤ nivel lejano %d"
-				% [_director.level_of(nearest), _director.level_of(farthest)])
+		_check.call(nivel_near <= nivel_far,
+			"nivel cercano %d ≤ nivel lejano %d" % [nivel_near, nivel_far])
 
 
 func _check_transitions() -> void:

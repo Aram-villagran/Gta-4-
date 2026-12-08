@@ -1,7 +1,7 @@
 [gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/police/police_officer.gd" id="1_officer"]
-[ext_resource type="Script" path="res://scripts/visual/character_visual.gd" id="2_visual"]
+[ext_resource type="Script" path="res://scripts/visual/character_rig_visual.gd" id="2_visual"]
 
 [sub_resource type="CapsuleShape3D" id="Shape_officer"]
 radius = 0.35
