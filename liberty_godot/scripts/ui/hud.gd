@@ -1,13 +1,14 @@
 extends CanvasLayer
 ## HUD: velocidad, marcha, prompt contextual, salud, chaleco, dinero,
-## estrellas de búsqueda y arma/balas actuales.
+## indicador táctico minimalista y arma/balas actuales.
+
+const ThreatIndicator := preload("res://scripts/ui/threat_indicator.gd")
 
 @onready var _speed: Label = $Speed
 @onready var _gear: Label = $Gear
 @onready var _prompt: Label = $Prompt
 @onready var _health: Label = $Health
 @onready var _money: Label = $Money
-@onready var _wanted: Label = $Wanted
 @onready var _weapon: Label = $Weapon
 @onready var _bullet_fill: ColorRect = $BulletTime/Fill
 @onready var _bullet_label: Label = $BulletTime/Label
@@ -41,18 +42,16 @@ func _ready() -> void:
 	_build_crosshair()
 	_build_hitmarker()
 	_build_eliminated()
+	_build_threat_indicator()
 	set_vehicle(null)
 	set_prompt("")
 	_connect_signals()
 	_update_money(GlobalMoney.money if GlobalMoney else 100)
-	_update_wanted(WantedManager.stars if WantedManager else 0)
 
 
 func _connect_signals() -> void:
 	if GlobalMoney:
 		GlobalMoney.money_changed.connect(_update_money)
-	if WantedManager:
-		GlobalSignals.wanted_level_changed.connect(_update_wanted)
 	var hooked: bool = GlobalSignals.has_signal("player_damaged")
 	if hooked:
 		GlobalSignals.connect("player_damaged", _on_player_damaged)
@@ -142,11 +141,18 @@ func _update_money(total: int) -> void:
 	_money.text = "$%d" % total
 
 
-func _update_wanted(level: int) -> void:
-	if level <= 0:
-		_wanted.text = ""
-	else:
-		_wanted.text = "★".repeat(level) + "☆".repeat(6 - level)
+## Arco táctico acoplado al minimapa; sustituye a las estrellas arcade.
+func _build_threat_indicator() -> void:
+	var indicator := ThreatIndicator.new()
+	indicator.name = "ThreatIndicator"
+	indicator.anchor_top = 1.0
+	indicator.anchor_bottom = 1.0
+	indicator.offset_left = 200.0
+	indicator.offset_top = -270.0
+	indicator.offset_right = 360.0
+	indicator.offset_bottom = -230.0
+	indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(indicator)
 
 
 func _on_weapon_changed(_index: int, weapon_name: String, ammo: int, _ammo_max: int) -> void:

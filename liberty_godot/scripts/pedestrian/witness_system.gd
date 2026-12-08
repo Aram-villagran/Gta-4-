@@ -3,11 +3,14 @@ extends Node3D
 ## sobre la cabeza y, si nadie lo interrumpe, sube el nivel de búsqueda.
 ## Intimidarlo o derribarlo cancela la llamada.
 
-const CALL_TIME := 4.0
+const ThreatRules := preload("res://scripts/police/threat_rules.gd")
+
+const CALL_TIME := 3.0
 const MAX_DISTANCE := 25.0
 const CANCEL_DISTANCE := 45.0
 const COOLDOWN := 10.0
 const POLICE_CLEAR_RADIUS := 60.0
+const LOS_MASK := 1
 
 const POLICE_GROUPS := ["police", "police_officers"]
 const ICON_OFFSET := Vector3(0.0, 2.2, 0.0)
@@ -18,6 +21,11 @@ var _icon: Label3D = null
 var _call_position := Vector3.ZERO
 var _call_timer := 0.0
 var _cooldown := 0.0
+## Carga del incidente en curso: delitos fusionados con ThreatRules.group().
+var _loads: Array[float] = []
+## Firma del sospechoso al abrir el incidente. No condiciona la fusión: un
+## cambio de atuendo no debe ocultar un homicidio con un delito menor.
+var _call_signature := ""
 
 
 func _ready() -> void:
@@ -27,11 +35,17 @@ func _ready() -> void:
 		GlobalSignals.vehicle_destroyed.connect(_on_vehicle_destroyed)
 	if not GlobalSignals.pedestrian_down.is_connected(_on_ped_down):
 		GlobalSignals.pedestrian_down.connect(_on_ped_down)
+	if not GlobalSignals.player_noise.is_connected(_on_player_noise):
+		GlobalSignals.player_noise.connect(_on_player_noise)
 
 
 func _process(delta: float) -> void:
 	if _cooldown > 0.0:
 		_cooldown = maxf(_cooldown - delta, 0.0)
+		# Delitos ocurridos durante el enfriamiento: al terminar se reportan.
+		if _cooldown <= 0.0 and not _loads.is_empty() and not is_calling() \
+				and not GlobalSignals.is_player_dead:
+			_start_call(null)
 	# Un jugador muerto no llama a nadie: se corta la llamada en curso.
 	if GlobalSignals.is_player_dead:
 		cancel()
@@ -50,26 +64,22 @@ func _process(delta: float) -> void:
 
 ## Inicia una llamada al 911 desde el testigo más cercano al crimen (o desde
 ## `caller` si se pasa). Devuelve el peatón que llama o null si no procede.
-func report_crime(position: Vector3, caller = null) -> Node:
-	if is_calling() or _cooldown > 0.0 or GlobalSignals.is_player_dead:
-		return null
-	if not is_inside_tree():
+func report_crime(position: Vector3, caller = null, crime := "vehicle_destroyed") -> Node:
+	if not is_inside_tree() or GlobalSignals.is_player_dead:
 		return null
 
-	var witness = _resolve_witness(position, caller)
-	if witness == null:
+	var delta := ThreatRules.crime_delta(crime)
+	if _loads.is_empty():
+		_loads = [delta]
+		_call_position = position
+		_call_signature = WantedManager.current_signature()
+	else:
+		_loads.append(delta)
+	if is_calling():
+		return _caller
+	if _cooldown > 0.0:
 		return null
-	if _police_near(witness.global_position):
-		return null
-
-	_caller = witness
-	_call_position = position
-	_call_timer = CALL_TIME
-	if _icon != null:
-		_remove_icon()
-	_icon = _build_icon(witness)
-	GlobalSignals.emit_witness_call_started(witness, witness.global_position)
-	return witness
+	return _start_call(caller)
 
 
 func is_calling() -> bool:
@@ -114,7 +124,7 @@ func _on_civilian_killed(killer) -> void:
 	# Solo delata al jugador: una muerte entre peatones no es un crimen suyo.
 	if player == null or killer != player:
 		return
-	report_crime(player.global_position)
+	report_crime(player.global_position, null, "civilian_killed")
 
 
 func _on_vehicle_destroyed(vehicle) -> void:
@@ -124,7 +134,7 @@ func _on_vehicle_destroyed(vehicle) -> void:
 	# tráfico, un coche de la IA o una patrulla no son su crimen.
 	if not bool(vehicle.get_meta("player_caused", false)):
 		return
-	report_crime(vehicle.global_position)
+	report_crime(vehicle.global_position, null, "vehicle_destroyed")
 
 
 func _on_ped_down(ped, _pos: Vector3) -> void:
@@ -132,12 +142,35 @@ func _on_ped_down(ped, _pos: Vector3) -> void:
 		cancel()
 
 
+## Ruido de un disparo del jugador oído por una patrulla u oficial cercano.
+func _on_player_noise(position: Vector3, radius: float, delta_threat: float) -> void:
+	if GlobalSignals.is_player_dead or not _police_hears(position, radius):
+		return
+	WantedManager.apply_noise(position, delta_threat)
+
+
 # --- Interno ---------------------------------------------------------------
+
+func _start_call(caller) -> Node:
+	var witness = _resolve_witness(_call_position, caller)
+	if witness == null or _police_near(_call_position):
+		return null
+	_caller = witness
+	_call_timer = CALL_TIME
+	if _icon != null:
+		_remove_icon()
+	_icon = _build_icon(witness)
+	GlobalSignals.emit_witness_call_started(witness, _call_position)
+	return witness
+
 
 func _complete_call() -> void:
 	var witness = _caller
+	var position := _call_position
+	var load := ThreatRules.group(_loads)
 	_clear_call()
-	WantedManager.set_stars(WantedManager.get_stars() + 1)
+	var next := mini(WantedManager.get_stars() + 1, ThreatRules.MAX_STARS)
+	WantedManager.apply_witness_load(position, load, ThreatRules.center_for(next))
 	_cooldown = COOLDOWN
 	GlobalSignals.emit_witness_call_completed(witness)
 
@@ -146,6 +179,8 @@ func _clear_call() -> void:
 	_caller = null
 	_call_timer = 0.0
 	_call_position = Vector3.ZERO
+	_loads.clear()
+	_call_signature = ""
 	_remove_icon()
 
 
@@ -190,14 +225,41 @@ func _witness_valid(ped) -> bool:
 	return ped.global_position.distance_to(_call_position) <= CANCEL_DISTANCE
 
 
+## Un policía cercano solo silencia al testigo si de verdad ve el delito.
 func _police_near(position: Vector3) -> bool:
 	if not is_inside_tree():
 		return false
+	var space := get_world_3d().direct_space_state
 	for group_name in POLICE_GROUPS:
 		for officer in get_tree().get_nodes_in_group(group_name):
 			if not is_instance_valid(officer) or not (officer is Node3D):
 				continue
-			if officer.global_position.distance_to(position) <= POLICE_CLEAR_RADIUS:
+			if officer.global_position.distance_to(position) > POLICE_CLEAR_RADIUS:
+				continue
+			if _officer_sees(officer, position, space):
+				return true
+	return false
+
+
+func _officer_sees(officer: Node3D, position: Vector3,
+		space: PhysicsDirectSpaceState3D) -> bool:
+	var from := officer.global_position + Vector3.UP * 1.2
+	var to: Vector3 = position + Vector3.UP * 1.0
+	var query := PhysicsRayQueryParameters3D.create(from, to, LOS_MASK)
+	if officer is CollisionObject3D:
+		query.exclude = [officer.get_rid()]
+	var hit := space.intersect_ray(query)
+	return hit.is_empty() or to.distance_to(hit["position"]) < 1.2
+
+
+func _police_hears(position: Vector3, radius: float) -> bool:
+	if not is_inside_tree():
+		return false
+	var radius_sq := radius * radius
+	for group_name in POLICE_GROUPS:
+		for officer in get_tree().get_nodes_in_group(group_name):
+			if is_instance_valid(officer) and officer is Node3D \
+					and officer.global_position.distance_squared_to(position) <= radius_sq:
 				return true
 	return false
 

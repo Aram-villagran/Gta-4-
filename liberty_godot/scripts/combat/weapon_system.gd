@@ -9,6 +9,7 @@ const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
 const MuzzleFlash := preload("res://scripts/combat/muzzle_flash.gd")
 const TracerFX := preload("res://scripts/visual/tracer_fx.gd")
 const WeaponProp := preload("res://scripts/combat/weapon_prop.gd")
+const ThreatRules := preload("res://scripts/police/threat_rules.gd")
 const KEY_SLOTS := {
 	KEY_1: WeaponDefs.PISTOL, KEY_2: WeaponDefs.RIFLE, KEY_3: WeaponDefs.ROCKET, KEY_4: WeaponDefs.SHOTGUN,
 	KEY_5: WeaponDefs.SNIPER, KEY_6: WeaponDefs.GRENADE, KEY_7: WeaponDefs.MOLOTOV, KEY_8: WeaponDefs.GRAVITY,
@@ -157,6 +158,7 @@ func _try_fire() -> void:
 	_apply_recoil(data)
 	var shot_pos: Vector3 = _player_ref.global_position if vehicle == null else vehicle.global_position
 	GlobalSignals.emit_shot(shot_pos, _current_weapon)
+	GlobalSignals.emit_player_noise(shot_pos, WeaponDefs.NOISE_RADII[_current_weapon], ThreatRules.shot_delta(WeaponDefs.NOISE_KEYS[_current_weapon]))
 	SfxManager.play_gunshot(_current_weapon, shot_pos)
 
 ## Punto exacto del mundo bajo el centro de la pantalla (la mira del HUD).

@@ -8,6 +8,8 @@ const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 const SPEED := 5.8
 const WALK_SPEED := 2.2
 const SHOOT_RANGE := 14.0
+const LOS_RANGE := 90.0
+const LOS_INTERVAL := 0.25
 const SHOOT_COOLDOWN := 0.9
 const DAMAGE := 12.0
 const GRAVITY := 9.8
@@ -17,6 +19,8 @@ var _player_target = null
 var _health := HEALTH
 var _shoot_timer := 0.0
 var _aim_timer := 0.0
+var _los_timer := 0.0
+var _has_los := false
 var _active := true
 var _collision_shape: CollisionShape3D = null
 var _mesh: Node3D = null
@@ -35,10 +39,37 @@ func set_player_target(target) -> void:
 	_player_target = target
 
 
-## Persigue y dispara solo con búsqueda activa y el jugador vivo. Sin esto,
-## una patrulla ya desplegada seguía tiroteando con cero estrellas.
+## Hostil solo con amenaza activa, el jugador reconocido y vivo. Así no se
+## dispara a ciegas ni se reabre el caso con cero estrellas.
 func _is_hostile() -> bool:
-	return WantedManager.stars > 0 and not GlobalSignals.is_player_dead
+	return (WantedManager.threat >= 15.0 or WantedManager.stars > 0) \
+		and WantedManager.recognized() and not GlobalSignals.is_player_dead
+
+
+## Línea de vista a 4 Hz: la misma cadencia ligera que las patrullas.
+func _update_senses(delta: float) -> void:
+	_los_timer -= delta
+	if _los_timer > 0.0:
+		return
+	_los_timer = LOS_INTERVAL
+	if not is_instance_valid(_player_target):
+		_player_target = get_tree().get_first_node_in_group("player")
+	_has_los = _sees_player()
+	if _has_los:
+		WantedManager.saw(_player_target.global_position,
+			WantedManager.current_signature())
+
+
+func _sees_player() -> bool:
+	if _player_target == null or not is_instance_valid(_player_target):
+		return false
+	var from := global_position + Vector3.UP * 1.2
+	var to: Vector3 = _player_target.global_position + Vector3.UP * 1.0
+	if from.distance_to(to) > LOS_RANGE:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.is_empty() or to.distance_to(hit["position"]) < 1.2
 
 
 ## Desagro público: suelta el objetivo y exige el enfriamiento completo antes
@@ -69,6 +100,7 @@ func _stand_guard(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not _active:
 		return
+	_update_senses(delta)
 	if not _is_hostile():
 		_stand_guard(delta)
 		return
@@ -80,7 +112,8 @@ func _physics_process(delta: float) -> void:
 	_shoot_timer = maxf(_shoot_timer - delta, 0.0)
 	_aim_timer = maxf(_aim_timer - delta, 0.0)
 
-	var to_target: Vector3 = _player_target.global_position - global_position
+	var focus: Vector3 = _player_target.global_position if _has_los else WantedManager.search_center()
+	var to_target: Vector3 = focus - global_position
 	to_target.y = 0.0
 	var dist: float = to_target.length()
 
@@ -113,7 +146,7 @@ func _physics_process(delta: float) -> void:
 		rotation.y = atan2(to_target.x, to_target.z)
 
 	# Disparar
-	if dist <= SHOOT_RANGE and _shoot_timer <= 0.0 and _aim_timer <= 0.0:
+	if _has_los and dist <= SHOOT_RANGE and _shoot_timer <= 0.0 and _aim_timer <= 0.0:
 		_shoot_at_target()
 
 

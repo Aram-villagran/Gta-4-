@@ -56,22 +56,23 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		return
 
-	# Hover sobre el jugador sin gravedad y sin bajar nunca de la altura mínima.
-	var hover: Vector3 = player.global_position + Vector3.UP * ALTITUDE
+	var sees := _has_line_of_sight(player)
+	if sees: WantedManager.saw(player.global_position, WantedManager.current_signature())
+	var focus: Vector3 = player.global_position if sees else WantedManager.search_center()
+	# Hover sobre la posición conocida sin gravedad y sin bajar de la altura mínima.
+	var hover: Vector3 = focus + Vector3.UP * ALTITUDE
 	var desired: Vector3 = (hover - global_position).limit_length(HOVER_SPEED)
 	velocity = velocity.lerp(desired, clampf(ACCELERATION * delta, 0.0, 1.0))
 	move_and_slide()
 	global_position.y = maxf(global_position.y, MIN_ALTITUDE)
-
-	_face_player(player, delta)
-	_aim_searchlight(player)
-
+	_face_player(focus, delta)
+	_aim_searchlight(focus)
 	_burst_timer = maxf(_burst_timer - delta, 0.0)
 	if _burst_timer > 0.0 or GlobalSignals.is_player_dead:
 		return
-	if distance_to_player() > BURST_RANGE:
+	if not sees:
 		return
-	if not _has_line_of_sight(player):
+	if distance_to_player() > BURST_RANGE:
 		return
 	if fire_burst():
 		_burst_timer = BURST_COOLDOWN
@@ -110,8 +111,8 @@ func target_altitude() -> float:
 	return ALTITUDE
 
 
-func _face_player(player, delta: float) -> void:
-	var flat: Vector3 = player.global_position - global_position
+func _face_player(focus: Vector3, delta: float) -> void:
+	var flat: Vector3 = focus - global_position
 	flat.y = 0.0
 	if flat.length_squared() < 0.04:
 		return
@@ -119,10 +120,10 @@ func _face_player(player, delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(TURN_RATE * delta, 0.0, 1.0))
 
 
-func _aim_searchlight(player) -> void:
+func _aim_searchlight(point: Vector3) -> void:
 	if _searchlight == null:
 		return
-	var focus: Vector3 = player.global_position + Vector3.UP * 1.0
+	var focus: Vector3 = point + Vector3.UP * 1.0
 	var flat := Vector2(focus.x - global_position.x, focus.z - global_position.z)
 	if flat.length() < 0.2:
 		# Justo encima del jugador: el foco apunta recto hacia abajo.

@@ -101,7 +101,7 @@ func spawn_roadblock_ahead() -> Node:
 	if player == null:
 		return null
 	var forward := _player_forward(player)
-	var center: Vector3 = RoadGraph.blockade_point(player.global_position, forward)
+	var center: Vector3 = RoadGraph.blockade_point(WantedManager.search_center(), forward)
 	var ground = _find_ground_across(center, _side_of(forward))
 	if ground == null:
 		return null
@@ -109,7 +109,7 @@ func spawn_roadblock_ahead() -> Node:
 	roadblock.name = "Roadblock"
 	add_child(roadblock)
 	roadblock.global_position = ground
-	_face_toward(roadblock, player.global_position)
+	_face_toward(roadblock, WantedManager.search_center())
 	_roadblocks.append(roadblock)
 	return roadblock
 
@@ -126,8 +126,7 @@ func spawn_helicopter() -> Node:
 		return null
 	helicopter.name = "PoliceHelicopter"
 	add_child(helicopter)
-	helicopter.global_position = player.global_position \
-		+ Vector3.UP * HELICOPTER_HEIGHT
+	helicopter.global_position = WantedManager.search_center() + Vector3.UP * HELICOPTER_HEIGHT
 	_helicopter = helicopter
 	return helicopter
 
@@ -140,7 +139,7 @@ func spawn_armored() -> Node:
 	if armored_script == null:
 		return null
 	var forward := _player_forward(player)
-	var center: Vector3 = player.global_position + forward * ARMORED_DISTANCE
+	var center: Vector3 = WantedManager.search_center() + forward * ARMORED_DISTANCE
 	var ground = _find_ground_across(center, _side_of(forward))
 	if ground == null:
 		return null
@@ -151,7 +150,7 @@ func spawn_armored() -> Node:
 	add_child(truck)
 	# Ligero despegue del suelo para que la suspensión asiente el blindado.
 	truck.global_position = ground + Vector3.UP * 1.0
-	_face_toward(truck, player.global_position)
+	_face_toward(truck, WantedManager.search_center())
 	_armored = truck
 	return truck
 
@@ -160,7 +159,7 @@ func spawn_dog() -> Node:
 	var player = _get_player()
 	if player == null:
 		return null
-	var ground = _find_dog_ground(player.global_position)
+	var ground = _find_dog_ground(WantedManager.search_center())
 	if ground == null:
 		return null
 	var dog = DogScript.new()

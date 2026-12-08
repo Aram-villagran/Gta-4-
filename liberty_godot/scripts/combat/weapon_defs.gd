@@ -11,6 +11,12 @@ const GRENADE := 5
 const MOLOTOV := 6
 const GRAVITY := 7
 
+## Radio acústico en metros y clave de amenaza, en el orden de los índices.
+const NOISE_RADII: Array[float] = [70.0, 90.0, 160.0, 80.0, 140.0, 160.0, 30.0, 20.0]
+const NOISE_KEYS: Array[String] = [
+	"pistol", "rifle", "rocket", "shotgun", "sniper", "grenade", "molotov", "gravity",
+]
+
 const DEFS: Array[Dictionary] = [
 	{  # Pistola
 		"name": "Pistola", "damage": 22.0, "range": 50.0, "fire_rate": 0.18,

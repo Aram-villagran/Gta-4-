@@ -23,6 +23,8 @@ static func repaint(vehicle: Node3D, color: Color) -> void:
 	material.metallic = 0.6
 	material.roughness = 0.28
 	chassis.material_override = material
+	# Firma estable para que la policía distinga este repintado sin acoplarse.
+	vehicle.set_meta("paint_id", color.to_html(false))
 
 
 ## Color aleatorio distinto al actual, para que el cambio se note.

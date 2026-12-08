@@ -107,13 +107,13 @@ func _physics_process(delta: float) -> void:
 ## Línea de vista con raycast hasta 90 m, muestreada cuatro veces por segundo.
 func _update_senses(delta: float) -> void:
 	_los_timer -= delta
-	if _los_timer > 0.0:
-		return
+	if _los_timer > 0.0: return
 	_los_timer = LOS_INTERVAL
 	_has_los = _sees_player()
 	_lost_timer = 0.0 if _has_los else _lost_timer + LOS_INTERVAL
 	if _has_los:
 		_last_known = _player_ref.global_position
+		WantedManager.saw(_last_known, WantedManager.current_signature())
 
 
 func _sees_player() -> bool:
@@ -128,7 +128,7 @@ func _sees_player() -> bool:
 
 func _update_ai(forward_speed: float, delta: float) -> void:
 	var stars := WantedManager.stars
-	var dist: float = _player_ref.global_position.distance_to(global_position)
+	var dist: float = (_player_ref.global_position if _has_los else WantedManager.search_center()).distance_to(global_position)
 	var player_in_vehicle: bool = not _player_ref.visible
 	_braking = false
 	_aim_point = _chase_point(stars, delta)
@@ -138,14 +138,14 @@ func _update_ai(forward_speed: float, delta: float) -> void:
 	_steer_input = clampf(angle / MAX_STEER, -1.0, 1.0)
 
 	# Maniobra PIT: embestir el lateral trasero del vehículo del jugador.
-	var target_speed := CHASE_SPEED if stars > 0 else SAFE_PATROL_SPEED
-	if dist < PIT_RANGE and player_in_vehicle and stars > 0:
+	var target_speed := CHASE_SPEED if stars > 0 and WantedManager.recognized() else SAFE_PATROL_SPEED
+	if dist < PIT_RANGE and player_in_vehicle and stars > 0 and _has_los and WantedManager.recognized():
 		target_speed = CHASE_SPEED * 1.2
 	_throttle = clampf((target_speed - forward_speed) * 0.1, 0.0, 1.0)
 
 	# Desplegar oficiales si el jugador está a pie y estamos cerca.
 	if dist < DEPLOY_RANGE and _deploy_timer <= 0.0 and _officers_deployed < _max_officers:
-		if not player_in_vehicle and stars > 0 and not GlobalSignals.is_player_dead:
+		if not player_in_vehicle and stars > 0 and not GlobalSignals.is_player_dead and _has_los and WantedManager.recognized():
 			_deploy_officers()
 			_deploy_timer = DEPLOY_COOLDOWN
 
@@ -166,12 +166,12 @@ func _chase_point(stars: int, delta: float) -> Vector3:
 		return _patrol_target
 	if not _has_los and _lost_timer >= LOST_PATROL_TIME:
 		return _dry_point(RoadGraph.nearest_crossing(_last_known))
-	var target: Vector3 = _dry_point(_last_known)
-	if _has_los:
+	var target: Vector3 = _dry_point(WantedManager.search_center() if WantedManager.recognized() else _last_known)
+	if _has_los and WantedManager.recognized():
 		target = _dry_point(_player_ref.global_position)
 		if stars >= HUNTER_STARS and _hunter:
 			target = _dry_point(target + _player_velocity() * PREDICT_TIME)
-	if target.distance_to(global_position) < PIT_RANGE and not _player_ref.visible:
+	if target.distance_to(global_position) < PIT_RANGE and _has_los and not _player_ref.visible:
 		target += _player_ref.global_transform.basis.x * 2.2
 	_route_timer -= delta
 	if _route_timer <= 0.0:
@@ -196,7 +196,7 @@ func _pick_crossing() -> Vector3:
 		if CityConfig.over_water(cross, 2.0):
 			continue
 		var score := global_position.distance_to(cross)
-		if cross.distance_to(_player_ref.global_position) < PATROL_PLAYER_CLEARANCE:
+		if cross.distance_to(WantedManager.search_center()) < PATROL_PLAYER_CLEARANCE:
 			score -= 120.0
 		for other in get_tree().get_nodes_in_group("police"):
 			if other != self and other is Node3D \

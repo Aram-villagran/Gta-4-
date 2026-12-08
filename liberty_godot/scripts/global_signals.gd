@@ -3,6 +3,7 @@ extends Node
 ## Autoload: Project Settings → Autoload → GlobalSignals
 
 signal shots_fired(position: Vector3, weapon_type: int)
+signal player_noise(position: Vector3, radius: float, delta_threat: float)
 signal explosion(position: Vector3, radius: float, damage: float)
 signal civilian_killed(killer)
 signal player_money_pickup(position: Vector3, amount: int)
@@ -48,6 +49,11 @@ func emit_shot(position: Vector3, weapon_type: int) -> void:
 	shots_fired_recently = true
 	_shots_timer = 2.0
 	emit_signal("shots_fired", position, weapon_type)
+
+
+## Ruido de un disparo del jugador; el helicóptero usa solo emit_shot.
+func emit_player_noise(position: Vector3, radius: float, delta_threat: float) -> void:
+	emit_signal("player_noise", position, radius, delta_threat)
 
 
 func emit_explosion(position: Vector3, radius: float, damage: float) -> void:

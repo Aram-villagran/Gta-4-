@@ -88,22 +88,6 @@ theme_override_colors/font_color = Color(0.35, 0.85, 0.4, 1)
 theme_override_font_sizes/font_size = 22
 text = "$100"
 
-[node name="Wanted" type="Label" parent="."]
-anchor_left = 0.5
-anchor_top = 0.0
-anchor_right = 0.5
-anchor_bottom = 0.0
-offset_left = -220.0
-offset_top = 18.0
-offset_right = 220.0
-offset_bottom = 50.0
-theme_override_colors/font_color = Color(1, 0.85, 0.2, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.7)
-theme_override_constants/shadow_offset_x = 2
-theme_override_constants/shadow_offset_y = 2
-theme_override_font_sizes/font_size = 26
-horizontal_alignment = 1
-
 [node name="Weapon" type="Label" parent="."]
 anchor_left = 1.0
 anchor_top = 1.0
@@ -120,26 +104,6 @@ theme_override_font_sizes/font_size = 20
 text = "Pistola · 120"
 horizontal_alignment = 2
 vertical_alignment = 1
-
-[node name="Instructions" type="Label" parent="."]
-anchor_left = 0.0
-anchor_top = 0.0
-anchor_right = 0.0
-anchor_bottom = 0.0
-offset_left = 26.0
-offset_top = 22.0
-offset_right = 640.0
-offset_bottom = 210.0
-theme_override_colors/font_color = Color(0.82, 0.86, 0.92, 0.92)
-theme_override_font_sizes/font_size = 17
-text = "WASD — mover a pie o conducir
-Shift — correr · Shift al acelerar — nitro
-Espacio — saltar / freno de mano
-E — subir/bajar vehículo · entrar al club
-Q — tiempo bala · F1 o ~ — consola de trucos · F2 — gráficos
-Ratón — mirar · Esc — liberar el cursor
-Clic izq — disparar · Clic der — apuntar
-1/2/3 — pistola / rifle / lanzacohetes · R — recargar"
 
 [node name="BulletTime" type="Control" parent="."]
 anchor_left = 0.5

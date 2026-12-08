@@ -130,8 +130,27 @@ func report_noise(pos: Vector3) -> void:
 	_last_crime_seen_time = _time
 
 
+## Un disparo oído cerca: mueve la búsqueda al ruido y suma su amenaza.
+func apply_noise(pos: Vector3, delta_threat: float) -> void:
+	report_noise(pos)
+	_apply_delta(delta_threat, pos)
+
+
+## Llamada al 911 completada: ancla la búsqueda al delito y sube la amenaza.
+func apply_witness_load(pos: Vector3, load: float, min_threat: float) -> void:
+	report_noise(pos)
+	threat = ThreatRules.clamp_threat(maxf(threat + load, min_threat))
+	_incident_time = NEVER
+	_sync()
+
+
 func search_center() -> Vector3:
 	return _search_center
+
+
+## Firma que la policía aprende al ver al jugador en ese instante.
+func current_signature() -> String:
+	return _current_signature()
 
 
 ## ¿La policía sabe quién es: firma vista, delito reciente o cierre total?
@@ -145,6 +164,11 @@ func recognized() -> bool:
 
 func threat_state() -> String:
 	return _state
+
+
+## Segundos desde el último avistamiento; el HUD lo usa para "OCULTO".
+func unseen_for() -> float:
+	return _time - _last_seen_time
 
 
 func clear_wanted() -> void:
@@ -208,12 +232,18 @@ func _current_signature() -> String:
 		if car != null:
 			return "veh:%d:%s" % [car.get_instance_id(), _car_paint(car)]
 	var custom := player.get_node_or_null("PlayerCustomization")
+	if custom != null and custom.has_method("current"):
+		# Incluye preset y colores: cambiar de ropa también cambia la firma.
+		return "ped:%s" % str(custom.call("current"))
 	if custom != null and custom.has_method("current_name"):
 		return "ped:%s" % String(custom.call("current_name"))
 	return "ped:%d" % player.get_instance_id()
 
 
 func _car_paint(car: Node3D) -> String:
+	var paint := String(car.get_meta("paint_id", ""))
+	if not paint.is_empty():
+		return paint
 	var chassis := car.get_node_or_null("Chassis") as MeshInstance3D
 	var mesh := chassis.mesh as PrimitiveMesh if chassis != null else null
 	var material := mesh.material as StandardMaterial3D if mesh != null else null
