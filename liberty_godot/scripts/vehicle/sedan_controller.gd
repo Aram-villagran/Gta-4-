@@ -13,6 +13,7 @@ const VehicleExtras := preload("res://scripts/vehicle/vehicle_extras.gd")
 const VehicleRadio := preload("res://scripts/vehicle/vehicle_radio.gd")
 const CarHandling := preload("res://scripts/vehicle/car_handling.gd")
 const TirePhysics := preload("res://scripts/vehicle/tire_physics.gd")
+const SteerAssist := preload("res://scripts/vehicle/steer_assist.gd")
 
 @export var wheel_radius := 0.33
 @export var wheelbase := 2.60
@@ -52,6 +53,7 @@ var _radio_active := false
 var _last_upshifts := 0
 var _kick_timer := 0.0
 var _tire_physics = TirePhysics.new()
+var _assist = SteerAssist.new()
 var _wheels: Array = []
 
 @onready var _front_left: VehicleWheel3D = $WheelFrontLeft
@@ -98,6 +100,7 @@ func _physics_process(delta: float) -> void:
 		_apply_brakes(PARK_BRAKE)
 		_tire_physics.handbrake(_rear_left, _rear_right, false, delta)
 		_steer = CarHandling.steer(_steer, 0.0, 0.0, delta)
+		_assist.reset()
 		_apply_ackermann(_steer)
 		_update_effects(forward_speed, delta)
 		return
@@ -177,10 +180,11 @@ func _drive(forward_speed: float, delta: float) -> void:
 	_kick_timer = maxf(_kick_timer - delta, 0.0)
 	if _kick_timer > 0.0 and _throttle > 0.0 and engine_force < 0.0:
 		engine_force -= CarHandling.KICK_FORCE * (_kick_timer / CarHandling.KICK_TIME)
-	_steer = CarHandling.steer(_steer, _steer_input, absf(forward_speed) * 3.6, delta)
+	_steer = CarHandling.steer(_steer, _assist.shape(self, _steer_input, delta),
+		absf(forward_speed) * 3.6, delta)
 	# Una llanta reventada tira del volante hacia su lado.
 	var bias: float = _extras.steer_bias() if _extras != null else 0.0
-	_apply_ackermann(_steer + bias * 0.7)
+	_apply_ackermann(_steer + bias * 0.7 + _assist.counter_angle)
 
 
 ## Reparte el freno por rueda con bias delantero (0,62) como el modelo original.

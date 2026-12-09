@@ -1,0 +1,115 @@
+extends RefCounted
+## Asistencia de dirección del coche que conduce el jugador:
+##  - Sensibilidad dependiente de la velocidad: curva expo que, a más
+##    velocidad, suaviza el centro del recorrido (mando analógico) y filtra
+##    la entrada digital con una constante de tiempo más lenta, sin quitar
+##    el giro máximo que ya limita CarHandling.
+##  - Contravolante progresivo: cuando el ángulo de deriva (beta) supera una
+##    zona muerta, añade un ángulo que apunta las ruedas hacia la trayectoria
+##    real y amortigua el yaw; entra con smoothstep, cede si el jugador ya
+##    contravolantea y casi desaparece con el freno de mano (derrape
+##    intencionado) para volver al soltarlo.
+## Convención: volante positivo = izquierda; el contravolante es -beta.
+
+const VehicleProfiles := preload("res://scripts/vehicle/vehicle_profiles.gd")
+
+## Velocidad (km/h) a la que la asistencia empieza y llega a pleno efecto.
+const ASSIST_MIN_KMH := 15.0
+const ASSIST_FULL_KMH := 32.0
+## Rango de velocidad (km/h) sobre el que crece la expo de la dirección.
+const EXPO_LOW_KMH := 20.0
+const EXPO_HIGH_KMH := 140.0
+
+## Ángulo de contravolante aplicado (rad), además del volante del jugador.
+var counter_angle := 0.0
+## Deriva medida en el último tick (rad), para pruebas y depuración.
+var slip_angle := 0.0
+var _params: Dictionary = {}
+var _class := ""
+var _smoothed := 0.0
+
+
+## Parámetros de la clase; se recalculan si el coche cambia de clase.
+func params_for(body: Node) -> Dictionary:
+	var key := str(body.get("vehicle_class")) if body.get("vehicle_class") != null else "sedan"
+	if key != _class or _params.is_empty():
+		_class = key
+		_params = VehicleProfiles.handling(key)
+	return _params
+
+
+## Curva expo: lineal con expo 0, cúbica con expo 1. Mantiene el extremo.
+static func expo_curve(value: float, expo: float) -> float:
+	var x := clampf(value, -1.0, 1.0)
+	var e := clampf(expo, 0.0, 1.0)
+	return x * (1.0 - e) + x * x * x * e
+
+
+## Expo en función de la velocidad (km/h) y de la clase.
+static func expo_for(kmh: float, p: Dictionary) -> float:
+	var t := smoothstep(EXPO_LOW_KMH, EXPO_HIGH_KMH, kmh)
+	return lerpf(float(p["expo_low"]), float(p["expo_high"]), t)
+
+
+## Ángulo de contravolante objetivo para una deriva beta (rad), un yaw
+## (rad/s), la velocidad (km/h) y la entrada del jugador.
+static func counter_target(beta: float, yaw_rate: float, kmh: float,
+		steer_input: float, handbrake: bool, p: Dictionary) -> float:
+	var gate := smoothstep(ASSIST_MIN_KMH, ASSIST_FULL_KMH, kmh)
+	if gate <= 0.0:
+		return 0.0
+	var dead := float(p["slip_deadzone"])
+	var excess := signf(beta) * maxf(absf(beta) - dead, 0.0)
+	# Entrada progresiva: el ángulo crece suave a partir de la zona muerta.
+	var ramp := smoothstep(0.0, float(p["slip_ramp"]), absf(excess))
+	var target := -excess * float(p["counter_gain"]) * ramp
+	# Amortiguación del yaw solo mientras desliza.
+	target -= yaw_rate * float(p["yaw_damping"]) * ramp
+	# Si el jugador ya gira hacia la deriva, la ayuda cede.
+	if steer_input * -beta > 0.0:
+		target *= 1.0 - clampf(absf(steer_input), 0.0, 1.0) * float(p["yield_to_driver"])
+	if handbrake:
+		target *= 0.25
+	var limit := float(p["counter_max"])
+	return clampf(target * gate, -limit, limit)
+
+
+## Devuelve la entrada de dirección ya moldeada por la velocidad y actualiza
+## counter_angle. Llamar una vez por tick físico del coche conducido.
+func shape(body: Node3D, steer_input: float, delta: float) -> float:
+	if delta <= 0.0 or body == null:
+		return steer_input
+	var p := params_for(body)
+	var basis := body.global_transform.basis
+	var vel: Vector3 = body.get("linear_velocity") if body.get("linear_velocity") != null else Vector3.ZERO
+	var ang: Vector3 = body.get("angular_velocity") if body.get("angular_velocity") != null else Vector3.ZERO
+	var v_fwd := vel.dot(-basis.z)
+	var v_lat := vel.dot(basis.x)
+	var kmh := absf(v_fwd) * 3.6
+	# Marcha atrás o casi parado: sin deriva significativa que corregir.
+	slip_angle = atan2(v_lat, maxf(absf(v_fwd), 1.0)) if v_fwd > 0.5 else 0.0
+	var yaw_rate := ang.dot(basis.y)
+	var handbrake: bool = body.get("_handbrake") == true
+	var target := counter_target(slip_angle, yaw_rate, kmh, steer_input, handbrake, p)
+	var k := 1.0 - exp(-float(p["counter_rate"]) * delta)
+	counter_angle = lerpf(counter_angle, target, k)
+	if not is_finite(counter_angle):
+		counter_angle = 0.0
+	# Sensibilidad: expo para mando y filtro más lento a alta velocidad.
+	var curved := expo_curve(steer_input, expo_for(kmh, p))
+	var t := smoothstep(EXPO_LOW_KMH, EXPO_HIGH_KMH, kmh)
+	var tau_rate := lerpf(float(p["input_rate_low"]), float(p["input_rate_high"]), t)
+	# Soltar o invertir el volante responde siempre rápido.
+	if absf(curved) < absf(_smoothed) or curved * _smoothed < 0.0:
+		tau_rate = float(p["input_rate_low"])
+	_smoothed = lerpf(_smoothed, curved, 1.0 - exp(-tau_rate * delta))
+	if absf(_smoothed - curved) < 0.001:
+		_smoothed = curved
+	return _smoothed
+
+
+## Pone a cero el estado (al bajarse o al teletransportar el coche).
+func reset() -> void:
+	counter_angle = 0.0
+	slip_angle = 0.0
+	_smoothed = 0.0

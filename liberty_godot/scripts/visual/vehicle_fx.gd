@@ -6,9 +6,11 @@ const VehicleLights := preload("res://scripts/visual/vehicle_lights.gd")
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
 const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 const VehicleAudio := preload("res://scripts/vehicle/vehicle_audio_driver.gd")
+const ChassisDynamics := preload("res://scripts/vehicle/chassis_dynamics.gd")
 
 
 static func attach(vehicle: RigidBody3D) -> void:
+	ChassisDynamics.attach(vehicle)
 	if vehicle.get_node_or_null("VehicleLights") != null:
 		return
 	var lights := VehicleLights.new()

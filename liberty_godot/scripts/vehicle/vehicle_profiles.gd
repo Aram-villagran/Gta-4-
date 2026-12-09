@@ -98,3 +98,27 @@ static func top_speed_kmh(key: String) -> float:
 
 static func mass_kg(key: String) -> float:
 	return float(profile_for(key)["mass"])
+
+
+## Tacto de dirección por clase, derivado del catálogo: el agarre lateral
+## marca cuánto y cuán rápido corrige el contravolante; la batalla y la masa,
+## la expo a alta velocidad y la amortiguación del yaw. Sin modelo de
+## catálogo se usan los valores del compacto equilibrado.
+static func handling(key: String) -> Dictionary:
+	var model := VehicleCatalog.model(key)
+	var grip := clampf(float(model.get("agarre_lateral", 1.02)), 0.8, 1.3)
+	var mass := clampf(float(model.get("masa_kg", 1280.0)), 900.0, 3500.0)
+	var wheelbase := clampf(float(model.get("batalla_m", 2.6)), 2.2, 3.6)
+	return {
+		"expo_low": 0.12,
+		"expo_high": clampf(0.42 + (wheelbase - 2.6) * 0.5, 0.3, 0.7),
+		"input_rate_low": 16.0,
+		"input_rate_high": clampf(7.5 * grip, 5.5, 10.0),
+		"slip_deadzone": clampf(0.07 + (grip - 1.0) * 0.1, 0.05, 0.1),
+		"slip_ramp": 0.18,
+		"counter_gain": clampf(0.55 + (grip - 1.0) * 1.2, 0.4, 0.85),
+		"counter_max": 0.32,
+		"counter_rate": clampf(6.0 * grip, 4.5, 8.5),
+		"yaw_damping": clampf(0.045 * mass / 1400.0, 0.03, 0.09),
+		"yield_to_driver": 0.75,
+	}

@@ -11,6 +11,7 @@ const VehicleRadio := preload("res://scripts/vehicle/vehicle_radio.gd")
 const DriveControls := preload("res://scripts/vehicle/drive_controls.gd")
 const TrafficAI := preload("res://scripts/traffic/traffic_ai.gd")
 const TrafficRespawn := preload("res://scripts/traffic/traffic_respawn.gd")
+const SteerAssist := preload("res://scripts/vehicle/steer_assist.gd")
 
 @export var wheel_radius := 0.33
 @export var wheelbase := 2.60
@@ -56,6 +57,7 @@ var _current_lane := 0  # -1 left, 0 center, 1 right
 var _panic_timer := 0.0
 var _player_reference = null
 var _extras: Node = null
+var _assist = SteerAssist.new()
 var _radio: Node = null
 var _radio_active := false
 
@@ -143,14 +145,12 @@ func _drive_player(forward_speed: float, delta: float) -> void:
 
 	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right,
 			brake_force, brake_front_share)
-	var bias := 0.0
-	if _extras != null:
-		bias = _extras.steer_bias()
+	var bias: float = _extras.steer_bias() if _extras != null else 0.0
 	var fade := VehicleMotion.steer_fade(forward_speed, STEER_FADE_SPEED, STEER_FADE_MIN)
-	_steer = move_toward(_steer,
-		DriveControls.steer() * MAX_STEER * fade + bias * 0.25, STEER_RATE * delta)
+	_steer = move_toward(_steer, _assist.shape(self, DriveControls.steer(), delta)
+		* MAX_STEER * fade + bias * 0.25, STEER_RATE * delta)
 	VehicleMotion.apply_ackermann(_front_left, _front_right,
-		_steer + bias, wheelbase, track_width)
+		_steer + bias + _assist.counter_angle, wheelbase, track_width)
 
 func _check_recycle() -> void:
 	if _player_reference == null:
@@ -276,9 +276,7 @@ func _steer_toward_waypoint() -> void:
 func _apply_steering(delta: float) -> void:
 	var speed := linear_velocity.dot(-global_transform.basis.z)
 	var fade := VehicleMotion.steer_fade(speed, STEER_FADE_SPEED, STEER_FADE_MIN)
-	var bias := 0.0
-	if _extras != null:
-		bias = _extras.steer_bias()
+	var bias: float = _extras.steer_bias() if _extras != null else 0.0
 	_steer = move_toward(_steer, _steer_input * MAX_STEER * fade, STEER_RATE * delta)
 	VehicleMotion.apply_ackermann(_front_left, _front_right,
 		_steer + bias, wheelbase, track_width)
