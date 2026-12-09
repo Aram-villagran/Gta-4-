@@ -28,12 +28,14 @@ var _arma_conectada := false
 var _inclinacion := 0.0
 var _balanceo := 0.0
 var _yaw_previo := 0.0
+var _fx := preload("res://scripts/player/player_locomotion_fx.gd").new()
 
 
 func setup(jugador: CharacterBody3D, visual: Node3D) -> void:
 	_jugador = jugador
 	_visual = visual
 	_montar_ik()
+	add_child(_fx); _fx.setup(jugador, visual)
 
 
 ## El IK solo se monta si el rig visual real está disponible; con cajas, no.
@@ -77,7 +79,7 @@ func _physics_process(delta: float) -> void:
 	# El controlador decide si corre (Shift sin apuntar): el rig alterna entre el
 	# clip Walk puro del paseo y la tabla Jog→Sprint de la carrera.
 	var corriendo := _jugador.has_method("sprinting") and bool(_jugador.call("sprinting"))
-	_rig("set_locomotion", velocidad, corriendo)
+	_rig("set_locomotion", _fx.filtrar(velocidad, corriendo, delta), _fx.esprint())
 	_rig("set_aiming", MouseLook.aiming)
 	var en_suelo := _jugador.is_on_floor()
 	_actualizar_ik(en_suelo, en_zancada)

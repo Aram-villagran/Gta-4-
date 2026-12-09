@@ -26,6 +26,7 @@ var _caida := 0.0
 var _distancia := 0.0
 var _intensidad := 0.0
 var _salud := 0.0
+var pasos_sincronizados := false ## LocomotionFX los dispara al apoyar cada pie.
 
 
 func _ready() -> void:
@@ -90,7 +91,7 @@ func _al_recargar(_indice: int, _duracion: float) -> void:
 ## velocidad real y no de un temporizador fijo.
 func _actualizar_pasos(velocidad: float, delta: float) -> void:
 	var zancada := _zancada(velocidad)
-	if not _jugador.is_on_floor() or velocidad < UMBRAL_PASO:
+	if not _jugador.is_on_floor() or velocidad < UMBRAL_PASO or pasos_sincronizados:
 		_distancia = zancada
 		return
 	_distancia += velocidad * delta

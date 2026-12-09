@@ -143,7 +143,7 @@ func _physics_process(delta: float) -> void:
 
 	# Orientar hacia el objetivo
 	if dist > 0.5:
-		rotation.y = atan2(to_target.x, to_target.z)
+		rotation.y = atan2(-to_target.x, -to_target.z)
 
 	# Disparar
 	if _has_los and dist <= SHOOT_RANGE and _shoot_timer <= 0.0 and _aim_timer <= 0.0:

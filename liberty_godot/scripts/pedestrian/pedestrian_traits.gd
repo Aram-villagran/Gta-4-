@@ -213,7 +213,7 @@ func _sees_player(parent, player) -> bool:
 		return false
 	var to_player: Vector3 = player.global_position - parent.global_position
 	to_player.y = 0.0
-	var forward: Vector3 = parent.global_transform.basis.z
+	var forward: Vector3 = -parent.global_transform.basis.z
 	forward.y = 0.0
 	if forward.length_squared() < 0.0001 or to_player.length_squared() < 0.0001:
 		return false

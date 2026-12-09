@@ -166,7 +166,7 @@ func _capturar_rumbo(entidad: Node3D, est: Dictionary) -> void:
 	if String(est["grupo"]) == "pedestrians":
 		var vel: Vector3 = (entidad as CharacterBody3D).velocity \
 			if entidad is CharacterBody3D else Vector3.ZERO
-		if vel.length() < 0.01: vel = entidad.global_transform.basis.z
+		if vel.length() < 0.01: vel = -entidad.global_transform.basis.z
 		vel.y = 0.0
 		est["dir"] = vel.normalized() if vel.length() > 0.01 else Vector3.ZERO
 		return
@@ -215,13 +215,13 @@ func _revisar_reciclado(entidad: Node3D, est: Dictionary, grupo: String,
 func _avanzar(entidad: Node3D, est: Dictionary, grupo: String, paso: float) -> void:
 	if grupo == "pedestrians":
 		var dir: Vector3 = est.get("dir", Vector3.ZERO); dir.y = 0.0
-		if dir.length() < 0.01: dir = entidad.global_transform.basis.z
+		if dir.length() < 0.01: dir = -entidad.global_transform.basis.z
 		dir.y = 0.0
 		if dir.length() < 0.01: return
 		var rapidez := VELOCIDAD_HUIR if entidad.get("_state") == "flee" else VELOCIDAD_CAMINAR
 		var destino := entidad.global_position + dir.normalized() * rapidez * paso
 		destino.y = entidad.global_position.y; entidad.global_position = destino
-		entidad.rotation.y = atan2(dir.x, dir.z)
+		entidad.rotation.y = atan2(-dir.x, -dir.z)
 		return
 	var edge: Dictionary = est.get("edge", {})
 	if edge.is_empty():

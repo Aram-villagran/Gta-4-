@@ -5,6 +5,7 @@ extends CharacterBody3D
 const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 const PedestrianNav := preload("res://scripts/pedestrian/pedestrian_nav.gd")
 const PedestrianAnim := preload("res://scripts/pedestrian/pedestrian_anim.gd")
+const PedAnimator := preload("res://scripts/pedestrian/ped_animator.gd")
 
 const WALK_SPEED := 2.2
 const FLEE_SPEED := 6.5
@@ -39,6 +40,7 @@ func _ready() -> void:
 	_collision_shape = $CollisionShape3D
 	_mesh_instance = $Visual
 	PedestrianAnim.attach(_animation_player)
+	PedAnimator.attach(self)  # dueño del rumbo, zancada, respiración y mirada
 	_pick_wander_center()
 	_pick_new_target()
 	_animation_player.play("walk")
@@ -183,11 +185,6 @@ func _update_movement(delta: float) -> void:
 	var blend := 1.0 - exp(-ACCELERATION * delta)
 	velocity.x = lerpf(velocity.x, target_vel.x, blend)
 	velocity.z = lerpf(velocity.z, target_vel.z, blend)
-
-	# Rotar suavemente hacia la dirección de movimiento
-	if target_vel.length() > 0.1:
-		var target_angle := atan2(target_vel.x, target_vel.z)
-		rotation.y = lerp_angle(rotation.y, target_angle, blend * 5.0)
 
 
 ## Atropello o porrazo: el peatón queda tendido e inconsciente hasta que un

@@ -297,4 +297,4 @@ func _face_point(parent, point: Vector3) -> void:
 	to_point.y = 0.0
 	if to_point.length() < 0.05:
 		return
-	parent.rotation.y = atan2(to_point.x, to_point.z)
+	parent.rotation.y = atan2(-to_point.x, -to_point.z)
