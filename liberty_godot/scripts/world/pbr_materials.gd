@@ -15,11 +15,18 @@ const FACADE_EMISSION := 1.4
 const FACADE_TILE_METERS := 30.0
 const WET_TINT := Color(0.48, 0.49, 0.53)
 const WET_ROUGHNESS := 0.5
+## F0 dieléctrico del asfalto seco (0,5 = 4 %) y lo que sube con lluvia y de
+## noche: el Fresnel de Schlick del motor hace el resto en ángulos rasantes,
+## sin SSR ni clearcoat (ningún pase ni lóbulo extra).
+const DRY_SPECULAR := 0.5
+const WET_SPECULAR_GAIN := 0.3
+const NIGHT_SPECULAR_GAIN := 0.12
 
 ## Claves: "asphalt", "sidewalk", "concrete", "brick", "block_wall", "plaster",
 ## "metal", "wood", "roof" y "facade_0", "facade_1", "facade_2".
 static var _cache: Dictionary = {}
 static var _wet_amount := 0.0
+static var _night_amount := 0.0
 
 
 ## Asfalto de calzada: baldosa de 6 m, sin metal, tono gris oscuro enfriado.
@@ -164,13 +171,25 @@ static func concrete_uv(repeat := 2.0) -> StandardMaterial3D:
 
 ## Humedad del asfalto: 0 seco, 1 encharcado. Oscurece el albedo y baja la
 ## rugosidad multiplicando la textura. Al crearse el asfalto se guardan el
-## color y la rugosidad base para poder volver al estado seco.
-static func set_wet(amount: float) -> void:
-	_wet_amount = clampf(amount, 0.0, 1.0)
+## color y la rugosidad base para poder volver al estado seco. `night` (0..1)
+## sube el especular para recoger farolas y faros; solo escribe si cambia.
+static func set_wet(amount: float, night := 0.0) -> void:
+	var wet := clampf(amount, 0.0, 1.0)
+	var dark := clampf(night, 0.0, 1.0)
+	if is_equal_approx(wet, _wet_amount) and is_equal_approx(dark, _night_amount):
+		return
+	_wet_amount = wet
+	_night_amount = dark
 	# Cubre tanto el asfalto triplanar como su variante con UV de malla.
 	for key in _cache:
 		if String(key).begins_with("asphalt"):
 			_apply_wet(_cache[key], _wet_amount)
+
+
+## Especular del asfalto para una humedad y una noche dadas (0,5..0,92).
+static func asphalt_specular(wet: float, night: float) -> float:
+	return clampf(DRY_SPECULAR + WET_SPECULAR_GAIN * wet
+		+ NIGHT_SPECULAR_GAIN * night * (0.5 + 0.5 * wet), 0.0, 1.0)
 
 
 static func _apply_wet(material: StandardMaterial3D, amount: float) -> void:
@@ -180,6 +199,7 @@ static func _apply_wet(material: StandardMaterial3D, amount: float) -> void:
 	var color: Color = base[0]
 	material.albedo_color = color.lerp(color * WET_TINT, amount)
 	material.roughness = lerpf(base[1], WET_ROUGHNESS, amount)
+	material.metallic_specular = asphalt_specular(amount, _night_amount)
 
 
 static func _cached(key: String, dir: String, diff: String, normal: String,

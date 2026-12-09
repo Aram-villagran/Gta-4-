@@ -1,23 +1,17 @@
 extends RefCounted
 ## Silueta y pintura por modelo: ajusta la cabina de los perfiles del catálogo
 ## sin tocar la huella del chasis, añade piezas distintivas que se funden en
-## BodyShell (sin draw calls extra) y comparte una única pintura PBR ligera con
-## Fresnel en los bordes. Es RefCounted puro: no crea autoloads ni nodos
+## BodyShell (sin draw calls extra) y pide la pintura PBR compartida a
+## AutomotiveShader. Es RefCounted puro: no crea autoloads ni nodos
 ## persistentes; solo MeshKit y primitivas al decorar.
 
 const MeshKit := preload("res://scripts/vehicle/vehicle_mesh_kit.gd")
+const AutomotiveShader := preload("res://scripts/vehicle/automotive_shader.gd")
 
 ## Mismo centro de volumen que usa vehicle_body_builder para el chasis.
 const BODY_CENTER_Y := -0.05
 ## Solape mínimo para que la cabina siga apoyada sobre la chapa.
 const CABIN_SEAT := 0.002
-
-## Respuesta metálica de la pintura, alineada con vehicle_body_builder.
-const CLASS_METALLIC := {
-	"sedan": 0.5, "suv": 0.55, "sports": 0.78, "truck": 0.32, "tow": 0.4,
-	"aston_gt": 0.82, "ls400": 0.55, "corolla": 0.5, "hatch_econ": 0.45,
-	"suv_family": 0.55, "van_cargo": 0.32, "super_exotic": 0.9,
-}
 
 ## Ajustes de cabina por modelo: escala (ancho, alto, largo) y centro de la
 ## cabina como fracción del largo (positivo = hacia atrás). Solo se tocan
@@ -38,30 +32,6 @@ const SHAPES := {
 	# Exótico: muy bajo y ancho, cabina en cuña adelantada y techo mínimo.
 	"super_exotic": {"scale": Vector3(1.05, 0.74, 0.86), "z": -0.03},
 }
-
-## Un solo shader espacial para todas las carrocerías. El Fresnel sube el brillo
-## del borde y la micro-rugosidad se concentra en los ángulos rasantes.
-const SHADER_CODE := """shader_type spatial;
-
-uniform vec4 albedo_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
-uniform float metallic_amount : hint_range(0.0, 1.0) = 0.5;
-uniform float roughness_amount : hint_range(0.0, 1.0) = 0.3;
-uniform float fresnel_amount : hint_range(0.0, 1.0) = 0.4;
-uniform float micro_roughness : hint_range(0.0, 1.0) = 0.1;
-
-void fragment() {
-	float facing = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	float rim = pow(1.0 - facing, 4.0);
-	ALBEDO = albedo_color.rgb;
-	METALLIC = metallic_amount;
-	ROUGHNESS = clamp(roughness_amount + micro_roughness * rim, 0.02, 1.0);
-	SPECULAR = 0.5;
-	EMISSION = albedo_color.rgb * rim * fresnel_amount * 0.12;
-}
-"""
-
-static var _shader: Shader = null
-static var _paint_cache: Dictionary = {}
 
 
 ## Copia ajustada del perfil para el modelo. Los ids heredados o desconocidos
@@ -105,33 +75,10 @@ static func decorate(body: VehicleBody3D, profile: Dictionary, model: String,
 		"super_exotic": _decor_exotic(body, profile, mats)
 
 
-## Pintura automotriz compartida: un único Shader y caché por color/finish/
-## metálico. Con finish=1.0 queda un barniz limpio; con 0.55-0.62, más mate.
+## Pintura del modelo: delega en AutomotiveShader (un único Shader con Fresnel,
+## escama y desgaste del barrio; caché compartida por color y acabado).
 static func paint(profile: Dictionary, model: String) -> ShaderMaterial:
-	var finish := clampf(float(profile.get("finish", 1.0)), 0.35, 1.0)
-	var wear := 1.0 - finish
-	var metallic := float(CLASS_METALLIC.get(model, 0.5)) * lerpf(0.65, 1.0, finish)
-	var base: Color = profile.get("color", Color(0.5, 0.5, 0.5))
-	base = base.darkened(0.12 * wear)
-	var key := "%s|%.3f|%.3f" % [base.to_html(false), finish, metallic]
-	if _paint_cache.has(key):
-		return _paint_cache[key] as ShaderMaterial
-	var material := ShaderMaterial.new()
-	material.shader = _shared_shader()
-	material.set_shader_parameter("albedo_color", base)
-	material.set_shader_parameter("metallic_amount", metallic)
-	material.set_shader_parameter("roughness_amount", lerpf(0.28, 0.62, wear))
-	material.set_shader_parameter("micro_roughness", 0.04 + wear * 0.4)
-	material.set_shader_parameter("fresnel_amount", lerpf(0.42, 0.18, wear))
-	_paint_cache[key] = material
-	return material
-
-
-static func _shared_shader() -> Shader:
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = SHADER_CODE
-	return _shader
+	return AutomotiveShader.paint(profile, model)
 
 
 ## Medidas derivadas del perfil para colocar las piezas en espacio del cuerpo.
