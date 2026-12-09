@@ -9,6 +9,7 @@ const CityGrid := preload("res://scripts/world/city_grid.gd")
 const RoadWear := preload("res://scripts/world/road_wear.gd")
 const StaticBatch := preload("res://scripts/world/static_batch.gd")
 const Occluders := preload("res://scripts/world/occluders.gd")
+const RenderOpt := preload("res://scripts/world/render_optimizer.gd")
 
 const BLOCK_SIZE := 36.0
 const STREET_WIDTH := 14.0
@@ -45,6 +46,7 @@ func _ready() -> void:
 	_build_props()
 	_build_club_facade()
 	StaticBatch.flush(self)
+	RenderOpt.optimize_world(self)
 
 
 func _street_x(index: int) -> float:
@@ -261,4 +263,6 @@ func _add_multimesh(mesh_name: String, size: Vector3, material: Material,
 	for i in transforms.size():
 		multimesh.set_instance_transform(i, transforms[i])
 	instance.multimesh = multimesh
+	# Marcas viales a ras de suelo: su sombra no se ve y cuesta en cada split.
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)

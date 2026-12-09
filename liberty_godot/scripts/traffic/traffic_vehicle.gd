@@ -104,6 +104,7 @@ func _physics_process(delta: float) -> void:
 
 	drivetrain.update(_throttle, forward_speed, delta)
 	_check_recycle()
+	if PhysicsBubble.tick(self, delta): return
 	_update_state(delta)
 	_execute_state(forward_speed, delta)
 	_apply_steering(delta)

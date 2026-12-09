@@ -32,6 +32,15 @@ window/stretch/mode="canvas_items"
 
 [rendering]
 
-anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/msaa_3d=0
+anti_aliasing/quality/screen_space_aa=2
+anti_aliasing/quality/use_taa=false
 environment/defaults/default_clear_color=Color(0.015, 0.016, 0.022, 1)
+environment/glow/upscale_mode=0
+environment/volumetric_fog/volume_size=48
+environment/volumetric_fog/volume_depth=48
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
 occlusion_culling/use_occlusion_culling=true
+scaling_3d/mode=1
+scaling_3d/scale=0.8

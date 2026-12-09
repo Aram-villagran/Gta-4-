@@ -82,11 +82,11 @@ func _barrer(paso: float) -> void:
 	var referencia := (jugador as Node3D).global_position if jugador is Node3D \
 		else (camara.global_position if camara != null else Vector3.ZERO)
 	_luces.clear()
-	for luz in get_tree().get_nodes_in_group("traffic_lights"):
+	for luz in AiScheduler.nodes(&"traffic_lights"):
 		if luz is Node3D and luz.has_method("is_red_for"): _luces.append(luz as Node3D)
 	var vistos := {}
 	for grupo in ["pedestrians", "traffic"]:
-		for nodo in get_tree().get_nodes_in_group(grupo):
+		for nodo in AiScheduler.nodes(grupo):
 			_procesar(nodo, grupo, referencia, camara, paso, vistos)
 	_purgar(vistos)
 func _procesar(nodo: Node, grupo: String, referencia: Vector3,

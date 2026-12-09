@@ -121,6 +121,7 @@ static func create(kind: String, finish: float = 1.0) -> VehicleBody3D:
 		hook.set_script(TowHookScript)
 		body.add_child(hook)
 	VehicleProfiles.apply_drivetrain(body, key)
+	body.tree_entered.connect(func() -> void: PhysicsBubble.install(body.get_tree()), CONNECT_ONE_SHOT)
 	if profile.has("tier"):
 		body.set_meta("tier", profile["tier"])
 		body.set_meta("price", profile["price"])

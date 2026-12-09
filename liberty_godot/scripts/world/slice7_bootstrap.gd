@@ -4,6 +4,11 @@ extends Node3D
 ## API determinista para las pruebas headless. Un módulo ausente se omite para
 ## no tumbar el resto durante el desarrollo.
 
+const RenderOpt := preload("res://scripts/world/render_optimizer.gd")
+## Módulos de geometría fija que RenderOptimizer funde en MultiMesh (los vagones
+## y la superficie del agua quedan protegidos por el propio optimizador).
+const OPTIMIZED := ["HarborWater", "ElevatedTrain"]
+
 const MODULES := [
 	["HarborWater", "res://scripts/world/harbor_water.gd", Vector3.ZERO],
 	["ElevatedTrain", "res://scripts/world/elevated_train.gd", Vector3.ZERO],
@@ -52,6 +57,8 @@ func _spawn(node_name: String, path: String, anchor: Vector3) -> Node3D:
 	if node.has_method("setup"):
 		node.setup(anchor)
 	add_child(node)
+	if node_name in OPTIMIZED:
+		RenderOpt.optimize_world(node)
 	# Los locales entrables llevan su punto de color en el radar.
 	if MARKERS.has(node_name):
 		node.add_to_group("map_markers")

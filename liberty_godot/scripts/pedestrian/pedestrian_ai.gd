@@ -68,7 +68,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= GRAVITY * delta
 
-	move_and_slide()
+	PedKinematics.move(self, delta)
 	_check_vehicle_impact()
 
 
@@ -140,7 +140,7 @@ func _check_nearby_threats() -> void:
 		if GlobalSignals.shots_fired_recently:
 			_start_flee()
 
-	# Detectar vehículos fuera de control cerca
+	if dist >= 12.0: return  # vehículos fuera de control: el rayo solo cuenta a < 12 m
 	var space_state = get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.5, 0), _player_ref.global_position + Vector3(0, 0.5, 0))
 	query.collision_mask = 2  # layer vehículos

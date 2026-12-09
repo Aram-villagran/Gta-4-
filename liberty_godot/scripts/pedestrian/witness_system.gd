@@ -194,7 +194,7 @@ func _resolve_witness(position: Vector3, caller):
 
 	var best = null
 	var best_distance := MAX_DISTANCE
-	for ped in get_tree().get_nodes_in_group("pedestrians"):
+	for ped in AiScheduler.query_nodes(position, MAX_DISTANCE + 4.0, &"pedestrians"):
 		if not _is_available_witness(ped):
 			continue
 		var distance: float = ped.global_position.distance_to(position)
@@ -231,7 +231,7 @@ func _police_near(position: Vector3) -> bool:
 		return false
 	var space := get_world_3d().direct_space_state
 	for group_name in POLICE_GROUPS:
-		for officer in get_tree().get_nodes_in_group(group_name):
+		for officer in AiScheduler.query_nodes(position, POLICE_CLEAR_RADIUS + 8.0, group_name):
 			if not is_instance_valid(officer) or not (officer is Node3D):
 				continue
 			if officer.global_position.distance_to(position) > POLICE_CLEAR_RADIUS:
@@ -257,7 +257,7 @@ func _police_hears(position: Vector3, radius: float) -> bool:
 		return false
 	var radius_sq := radius * radius
 	for group_name in POLICE_GROUPS:
-		for officer in get_tree().get_nodes_in_group(group_name):
+		for officer in AiScheduler.query_nodes(position, radius + 8.0, group_name):
 			if is_instance_valid(officer) and officer is Node3D \
 					and officer.global_position.distance_squared_to(position) <= radius_sq:
 				return true

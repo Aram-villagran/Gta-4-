@@ -1,7 +1,7 @@
 extends SceneTree
 ## Banco de rendimiento de la escena principal (Fase 5B).
-## Mide 240 fotogramas tras un calentamiento y evalúa 60/75/90 FPS.
-## Uso:
+## Mide 240 fotogramas tras un calentamiento y evalúa 60/75/90 FPS; al final
+## informa del escalado 3D, RenderOptimizer y mallas vivas. Uso:
 ##   godot --headless --path . -s res://tools/perf_bench.gd -- --frames=240
 ##   godot --path . -s res://tools/perf_bench.gd -- --frames=240 --warmup=30
 ## Argumentos de usuario: --frames=N, --warmup=N, --grid=N, --queries=N.
@@ -10,6 +10,9 @@ const SpatialGridScript := preload("res://scripts/core/spatial_grid.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
 
 const DISTRICT := "res://scenes/world/district_01.tscn"
+const AI_SCHEDULER := "res://scripts/core/ai_scheduler.gd"
+const RENDER_OPTIMIZER := "res://scripts/world/render_optimizer.gd"
+const SCALING := {0: "Bilinear", 1: "FSR 1.0", 2: "FSR 2.2", 5: "Nearest"}
 const DEFAULT_FRAMES := 240
 ## Los monitores de CPU se refrescan a ~1 Hz: el calentamiento va en segundos.
 const DEFAULT_WARMUP := 2.0
@@ -34,6 +37,8 @@ var _grid_total_us := 0
 var _grid_max_us := 0
 var _grid_results := 0
 var _grid = null
+## Instantánea del solver tomada una vez al final del muestreo.
+var _solver := {}
 
 
 func _initialize() -> void:
@@ -106,9 +111,6 @@ func _bench_grid() -> void:
 		radii.append(rng.randf_range(20.0, 200.0))
 	for i in 100:
 		_grid.query_radius(centers[i % _queries], radii[i % _queries], &"")
-	_grid_total_us = 0
-	_grid_max_us = 0
-	_grid_results = 0
 	for i in _queries:
 		var filter: StringName = &"" if i % 2 == 0 else &"traffic"
 		var started := Time.get_ticks_usec()
@@ -122,19 +124,16 @@ func _bench_grid() -> void:
 func _report() -> void:
 	var frame_mean := _avg(_frame_ms)
 	var frame_p95 := _pct(_frame_ms, 0.95)
-	var proc_mean := _avg(_process_ms)
 	var proc_p95 := _pct(_process_ms, 0.95)
-	var phys_mean := _avg(_physics_ms)
 	var phys_p95 := _pct(_physics_ms, 0.95)
 	var draws := _avg(_draws)
 	var primitives := _avg(_primitives)
-	print("")
-	print("== línea base real (%d fotogramas) ==" % _frame_ms.size())
+	print("\n== línea base real (%d fotogramas) ==" % _frame_ms.size())
 	print("frame total : media %.2f ms (%.1f fps) | p95 %.2f ms (%.1f fps)" % [
 		frame_mean, _fps(frame_mean), frame_p95, _fps(frame_p95)])
 	print("CPU process : media %.2f ms | p95 %.2f ms (monitor ~1 Hz)" % [
-		proc_mean, proc_p95])
-	print("CPU physics : media %.2f ms | p95 %.2f ms" % [phys_mean, phys_p95])
+		_avg(_process_ms), proc_p95])
+	print("CPU physics : media %.2f ms | p95 %.2f ms" % [_avg(_physics_ms), phys_p95])
 	print("draw calls  : %.0f/frame | primitivas: %.0f/frame" % [draws, primitives])
 	print("SpatialGrid : %d consultas en %.2f ms | media %.2f µs | máx %d µs | %.1f resultados/consulta" % [
 		_queries, float(_grid_total_us) / 1000.0,
@@ -152,8 +151,11 @@ func _report() -> void:
 		print("nota: en headless no hay render real; draw calls/primitivas pueden ser 0.")
 	print("nota: los monitores TIME_PROCESS/TIME_PHYSICS_PROCESS se refrescan a ~1 Hz;")
 	print("      el frame total es por fotograma y manda para los objetivos de FPS.")
+	_solver = _solver_stats(_district, {"veh": 0, "veh_on": 0, "wheels": 0,
+		"wheels_on": 0, "bodies": 0, "bodies_on": 0, "static": 0, "peds_full": 0})
 	_audit()
 	_bottlenecks(frame_p95, proc_p95, phys_p95, draws, primitives)
+	_print_render()
 
 
 func _audit() -> void:
@@ -166,31 +168,95 @@ func _audit() -> void:
 	var hoods := PackedStringArray()
 	for hood in CityConfig.NEIGHBORHOODS:
 		hoods.append(String(hood))
+	var s := _solver
 	print("")
 	print("== auditoría de la escena principal ==")
 	print("vehículos: %d | clases: %s" % [traffic, str(mix)])
-	print("peatones: %d | barrios: %s" % [peds, ", ".join(hoods)])
+	print("peatones: %d (física completa %d) | barrios: %s" % [
+		peds, s["peds_full"], ", ".join(hoods)])
 	print("mallas: %d | ruedas: %d | cuerpos físicos: %d" % [
 		_count_class(_district, "MeshInstance3D") \
-			+ _count_class(_district, "MultiMeshInstance3D"),
-		_count_class(_district, "VehicleWheel3D"),
-		_count_class(_district, "RigidBody3D") \
-			+ _count_class(_district, "CharacterBody3D")])
+			+ _count_class(_district, "MultiMeshInstance3D"), s["wheels"], s["bodies"]])
+	print("solver (al final del muestreo): vehículos: %d (activos %d, congelados %d) | ruedas: %d (activas %d) | cuerpos: %d (activos %d, estáticos %d)" % [
+		s["veh"], s["veh_on"], s["veh"] - s["veh_on"], s["wheels"], s["wheels_on"],
+		s["bodies"], s["bodies_on"], s["static"]])
+	_print_ai_scheduler()
+
+
+## Contadores de AiScheduler; se carga por ruta para compilar también sin él.
+func _print_ai_scheduler() -> void:
+	var script: Script = load(AI_SCHEDULER) if FileAccess.file_exists(AI_SCHEDULER) else null
+	if script == null:
+		return
+	var parts := PackedStringArray()
+	for key in ["ticks_near", "ticks_far_run", "ticks_far_skipped"]:
+		if script.get(key) != null:
+			parts.append("%s %d" % [key, int(script.get(key))])
+	if not parts.is_empty():
+		print("AiScheduler: %s" % " | ".join(parts))
+
+
+## Escalado 3D activo, contadores de RenderOptimizer (por ruta: compila sin él;
+## contrato `static func stats() -> Dictionary`) y mallas vivas al final.
+func _print_render() -> void:
+	var vp := root as Viewport
+	print("\n== render ==")
+	print("escalado 3D: %s (modo %d) | scale %.2f | MSAA 3D %d | AA pantalla %d | TAA %s" % [
+		SCALING.get(vp.scaling_3d_mode, "?"), vp.scaling_3d_mode, vp.scaling_3d_scale,
+		vp.msaa_3d, vp.screen_space_aa, vp.use_taa])
+	var meshes := _count_class(root, "MeshInstance3D")
+	var script: Script = load(RENDER_OPTIMIZER) if ResourceLoader.exists(RENDER_OPTIMIZER) else null
+	var has_stats := script != null and script.get_script_method_list().any(
+		func(m: Dictionary) -> bool: return m["name"] == "stats")
+	if not has_stats:
+		print("render_optimizer: no instalado")
+	else:
+		var st: Dictionary = script.call("stats")
+		var removed := int(st.get("meshes_removed", 0))
+		print("render_optimizer: %d MultiMeshInstance3D creados (%d mallas agrupadas) | MeshInstance3D individuales -%d (%.1f%%) | sombras off %d | rango %d | raíces %d" % [
+			int(st.get("batches_created", 0)), int(st.get("meshes_batched", 0)), removed,
+			100.0 * removed / maxf(float(removed + meshes), 1.0),
+			int(st.get("shadows_disabled", 0)), int(st.get("ranged", 0)),
+			int(st.get("roots", 0))])
+	print("vivos al final: MeshInstance3D %d | MultiMeshInstance3D %d" % [
+		meshes, _count_class(root, "MultiMeshInstance3D")])
+
+
+## Lo instanciado frente a lo que integra el solver ahora mismo: vehículos y
+## cuerpos rígidos sin freeze, ruedas de un VehicleBody3D no congelado y
+## CharacterBody3D con _physics_process activo. StaticBody3D va aparte.
+func _solver_stats(node: Node, s: Dictionary) -> Dictionary:
+	if node is VehicleBody3D:
+		s["veh"] += 1
+		s["veh_on"] += 0 if node.freeze else 1
+	elif node is VehicleWheel3D:
+		s["wheels"] += 1
+		var body := node.get_parent() as VehicleBody3D
+		s["wheels_on"] += 1 if body != null and not body.freeze else 0
+	if node is RigidBody3D or node is CharacterBody3D:
+		var on: bool = not node.freeze if node is RigidBody3D else node.is_physics_processing()
+		s["bodies"] += 1
+		s["bodies_on"] += 1 if on else 0
+		s["peds_full"] += 1 if on and node is CharacterBody3D \
+			and node.is_in_group("pedestrians") else 0
+	elif node is StaticBody3D:
+		s["static"] += 1
+	for child in node.get_children():
+		_solver_stats(child, s)
+	return s
 
 
 func _bottlenecks(frame_p95: float, proc_p95: float, phys_p95: float,
 		draws: float, primitives: float) -> void:
 	var traffic := get_nodes_in_group("traffic").size()
 	var peds := get_nodes_in_group("pedestrians").size()
-	var wheels := _count_class(_district, "VehicleWheel3D")
-	var bodies := _count_class(_district, "RigidBody3D") \
-		+ _count_class(_district, "CharacterBody3D")
+	var s := _solver
 	var meshes := _count_class(_district, "MeshInstance3D") \
 		+ _count_class(_district, "MultiMeshInstance3D")
 	var rows: Array[Dictionary] = [
 		{"name": "Física de tráfico y peatones", "ms": phys_p95,
-			"detail": "%d vehículos, %d peatones, %d ruedas, %d cuerpos" % [
-				traffic, peds, wheels, bodies]},
+			"detail": "%d vehículos (%d activos), %d peatones, %d/%d ruedas activas, %d cuerpos activos" % [
+				s["veh"], s["veh_on"], peds, s["wheels_on"], s["wheels"], s["bodies_on"]]},
 		{"name": "Proceso/IA de tráfico y peatones", "ms": proc_p95,
 			"detail": "%d vehículos y %d peatones con scripts" % [traffic, peds]},
 	]
@@ -208,12 +274,10 @@ func _bottlenecks(frame_p95: float, proc_p95: float, phys_p95: float,
 
 
 func _avg(values: PackedFloat64Array) -> float:
-	if values.is_empty():
-		return 0.0
 	var total := 0.0
 	for value in values:
 		total += value
-	return total / float(values.size())
+	return total / float(maxi(values.size(), 1))
 
 
 func _pct(values: PackedFloat64Array, p: float) -> float:
@@ -221,9 +285,7 @@ func _pct(values: PackedFloat64Array, p: float) -> float:
 		return 0.0
 	var sorted := values.duplicate()
 	sorted.sort()
-	var index := clampi(int(ceil(float(sorted.size()) * p)) - 1, 0,
-		sorted.size() - 1)
-	return sorted[index]
+	return sorted[clampi(int(ceil(float(sorted.size()) * p)) - 1, 0, sorted.size() - 1)]
 
 
 func _fps(ms: float) -> float:

@@ -137,11 +137,11 @@ func _toggle_action() -> void:
 
 func _nearest_vehicle():
 	var best = null
-	var best_distance := ENTER_RANGE
-	for node in get_tree().get_nodes_in_group("vehicles"):
+	var best_distance := ENTER_RANGE * ENTER_RANGE
+	for node in AiScheduler.nodes(&"vehicles"):
 		if node.is_in_group("wrecks"):
 			continue
-		var distance: float = player.global_position.distance_to(node.global_position)
+		var distance: float = player.global_position.distance_squared_to(node.global_position)
 		if distance < best_distance:
 			best_distance = distance
 			best = node

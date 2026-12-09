@@ -43,6 +43,7 @@ var _economy_rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	AiScheduler.install(get_tree())
 	_rng.seed = 987654321
 	_traffic_rng.seed = 20261205
 	_economy_rng.seed = 20261205

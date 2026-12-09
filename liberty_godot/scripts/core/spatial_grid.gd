@@ -82,6 +82,90 @@ func query_radius(center: Vector3, radius: float,
 	return out
 
 
+## Cuenta los ids dentro del radio sin crear arrays (mismo recorrido que
+## query_radius). Radio <= 0 devuelve 0, igual que query_radius.
+func count_in_radius(center: Vector3, radius: float,
+		tag_filter: StringName = &"") -> int:
+	if radius <= 0.0:
+		return 0
+	var flat := Vector2(center.x, center.z)
+	var radius_sq := radius * radius
+	var filtered := tag_filter != &""
+	var min_cell := _cell_of(flat - Vector2(radius, radius))
+	var max_cell := _cell_of(flat + Vector2(radius, radius))
+	var total := 0
+	for cx in range(min_cell.x, max_cell.x + 1):
+		for cz in range(min_cell.y, max_cell.y + 1):
+			var cell := Vector2i(cx, cz)
+			if not _cells.has(cell):
+				continue
+			for id in _cells[cell]:
+				if filtered and _tag.get(id, &"") != tag_filter:
+					continue
+				var point: Vector2 = _pos[id]
+				if point.distance_squared_to(flat) <= radius_sq:
+					total += 1
+	return total
+
+
+## Id del más cercano dentro del radio (excluyendo `exclude_id`), o 0 si no hay.
+## Sin arrays: guarda solo el mejor candidato y su distancia². El id 0 queda
+## reservado como "ninguno" (con el exclude_id por defecto nunca se devuelve).
+func first_in_radius(center: Vector3, radius: float,
+		tag_filter: StringName = &"", exclude_id: int = 0) -> int:
+	if radius <= 0.0:
+		return 0
+	var flat := Vector2(center.x, center.z)
+	var best_sq := radius * radius
+	var best_id := 0
+	var filtered := tag_filter != &""
+	var min_cell := _cell_of(flat - Vector2(radius, radius))
+	var max_cell := _cell_of(flat + Vector2(radius, radius))
+	for cx in range(min_cell.x, max_cell.x + 1):
+		for cz in range(min_cell.y, max_cell.y + 1):
+			var cell := Vector2i(cx, cz)
+			if not _cells.has(cell):
+				continue
+			for id in _cells[cell]:
+				if id == exclude_id:
+					continue
+				if filtered and _tag.get(id, &"") != tag_filter:
+					continue
+				var point: Vector2 = _pos[id]
+				var dist_sq := point.distance_squared_to(flat)
+				# `<=` en el primero acepta el borde exacto del radio; luego `<`.
+				if dist_sq < best_sq or (best_id == 0 and dist_sq <= best_sq):
+					best_sq = dist_sq
+					best_id = id
+	return best_id
+
+
+## ¿Hay algún id dentro del radio (excluyendo `exclude_id`)? Sale al primero.
+func any_in_radius(center: Vector3, radius: float,
+		tag_filter: StringName = &"", exclude_id: int = 0) -> bool:
+	if radius <= 0.0:
+		return false
+	var flat := Vector2(center.x, center.z)
+	var radius_sq := radius * radius
+	var filtered := tag_filter != &""
+	var min_cell := _cell_of(flat - Vector2(radius, radius))
+	var max_cell := _cell_of(flat + Vector2(radius, radius))
+	for cx in range(min_cell.x, max_cell.x + 1):
+		for cz in range(min_cell.y, max_cell.y + 1):
+			var cell := Vector2i(cx, cz)
+			if not _cells.has(cell):
+				continue
+			for id in _cells[cell]:
+				if id == exclude_id:
+					continue
+				if filtered and _tag.get(id, &"") != tag_filter:
+					continue
+				var point: Vector2 = _pos[id]
+				if point.distance_squared_to(flat) <= radius_sq:
+					return true
+	return false
+
+
 ## Ids registrados; útil para diagnósticos y pruebas.
 func count() -> int:
 	return _pos.size()

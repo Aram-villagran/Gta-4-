@@ -220,7 +220,7 @@ func _police_near(radius: float) -> bool:
 	if player == null:
 		return false
 	for group in ["police", "police_officers"]:
-		for node in get_tree().get_nodes_in_group(group):
+		for node in AiScheduler.nodes(group):
 			var body := node as Node3D
 			if body != null and body.global_position.distance_to(player.global_position) <= radius:
 				return true

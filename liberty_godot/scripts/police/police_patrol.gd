@@ -165,7 +165,7 @@ func _chase_point(stars: int, delta: float) -> Vector3:
 		_update_patrol(delta)
 		return _patrol_target
 	if not _has_los and _lost_timer >= LOST_PATROL_TIME:
-		return _dry_point(RoadGraph.nearest_crossing(_last_known))
+		return _dry_point(AiScheduler.nearest_crossing(_last_known))
 	var target: Vector3 = _dry_point(WantedManager.search_center() if WantedManager.recognized() else _last_known)
 	if _has_los and WantedManager.recognized():
 		target = _dry_point(_player_ref.global_position)
@@ -198,7 +198,7 @@ func _pick_crossing() -> Vector3:
 		var score := global_position.distance_to(cross)
 		if cross.distance_to(WantedManager.search_center()) < PATROL_PLAYER_CLEARANCE:
 			score -= 120.0
-		for other in get_tree().get_nodes_in_group("police"):
+		for other in AiScheduler.nodes(&"police"):
 			if other != self and other is Node3D \
 					and cross.distance_to(other.global_position) < PATROL_NEAR_OTHER:
 				score -= 60.0

@@ -150,7 +150,7 @@ func _add_box(parent: Node3D, node_name: String, size: Vector3,
 	parent.add_child(instance)
 
 func _update_vehicles(delta: float) -> void:
-	var vehicles := get_tree().get_nodes_in_group("vehicles")
+	var vehicles := AiScheduler.nodes(&"vehicles")
 	for i in mini(vehicles.size(), MAX_VEHICLES):
 		var vehicle = vehicles[i]
 		if not is_instance_valid(vehicle) or not (vehicle is RigidBody3D):

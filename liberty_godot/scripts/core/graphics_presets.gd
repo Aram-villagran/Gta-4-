@@ -1,30 +1,34 @@
 extends RefCounted
 ## Tabla de calidad gráfica y su persistencia en user://graphics.cfg.
-## "alta" reproduce exactamente los valores de district_01.tscn: es el aspecto
-## de siempre. "media" y "baja" conservan todo el contenido visible y recortan
-## resolución interna, niebla volumétrica y calidad de sombras.
+## "alta" reproduce los valores de project.godot y district_01.tscn (FSR 1.0 al
+## 80 % + SMAA, sol en 2 cortes a 60 m con filtro suave muy bajo). "media" y "baja" conservan todo el
+## contenido visible y recortan resolución interna, niebla volumétrica y sombras.
+## Medido en iGPU Ryzen 7730U a 720p: FSR 2.2 al 80 % cuesta ~6 ms de GPU más
+## que FSR 1.0 (19 frente a 13 ms), así que FSR 2.2 queda fuera de los presets.
 
 const PATH := "user://graphics.cfg"
 const DEFAULT := "alta"
 const IDS: Array[String] = ["baja", "media", "alta"]
 
-## scale = resolución interna; fxaa = suavizado barato que compensa el escalado;
-## lod = umbral de malla; shadow_mode = reparto de sombras direccionales.
+## scale = resolución interna que FSR 1.0 reescala; smaa = antialias de pantalla
+## (FSR 1.0 no lo trae); lod = umbral de malla; shadow_mode = cortes del sol/luna;
+## shadow_filter = filtro suave direccional (0 duro, 1 muy bajo). Sombras a 60 m y
+## filtro 1 ahorran ~0.9 y ~0.8 ms de GPU (A/B intercalado en la 7730U).
 const PRESETS := {
 	"baja": {
-		"scale": 0.70, "fxaa": true, "lod": 1.75, "volumetric": false,
+		"scale": 0.67, "smaa": false, "lod": 1.75, "volumetric": false,
 		"fog": true, "glow": true, "ssao": false, "shadow_mode": 0,
-		"shadow_distance": 50.0, "far": 240.0,
+		"shadow_distance": 40.0, "shadow_filter": 0, "far": 240.0,
 	},
 	"media": {
-		"scale": 0.85, "fxaa": true, "lod": 1.25, "volumetric": true,
+		"scale": 0.75, "smaa": true, "lod": 1.25, "volumetric": true,
 		"fog": true, "glow": true, "ssao": false, "shadow_mode": 1,
-		"shadow_distance": 70.0, "far": 320.0,
+		"shadow_distance": 50.0, "shadow_filter": 1, "far": 320.0,
 	},
 	"alta": {
-		"scale": 1.0, "fxaa": false, "lod": 1.0, "volumetric": true,
-		"fog": true, "glow": true, "ssao": false, "shadow_mode": 2,
-		"shadow_distance": 100.0, "far": 400.0,
+		"scale": 0.8, "smaa": true, "lod": 1.0, "volumetric": true,
+		"fog": true, "glow": true, "ssao": false, "shadow_mode": 1,
+		"shadow_distance": 60.0, "shadow_filter": 1, "far": 400.0,
 	},
 }
 
@@ -48,20 +52,23 @@ static func save_id(id: String) -> void:
 
 ## Aplica el preset en caliente. Todo es opcional: si falta la escena, el
 ## entorno o la cámara (herramientas, arranques raros), se omite esa parte.
-## No toca SSR (lo gobierna WetLook), ni densidades de niebla ni luces
-## (las reescribe DayNight cada frame).
+## SSR, SSIL, SDFGI y SSAO quedan apagados en todos los presets (la iGPU no los
+## paga). No toca densidades de niebla ni energía/sombra on-off de sol y luna:
+## las reescribe DayNight cada frame.
 static func apply(tree: SceneTree, viewport: Viewport, id: String) -> void:
 	var preset: Dictionary = PRESETS.get(id, PRESETS[DEFAULT])
 	if viewport != null:
 		viewport.scaling_3d_scale = preset.scale
-		viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
 		viewport.msaa_3d = Viewport.MSAA_DISABLED
-		viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if preset.fxaa \
-			else Viewport.SCREEN_SPACE_AA_DISABLED
+		viewport.screen_space_aa = (Viewport.SCREEN_SPACE_AA_SMAA if preset.smaa
+				else Viewport.SCREEN_SPACE_AA_DISABLED)
+		viewport.use_taa = false
 		viewport.mesh_lod_threshold = preset.lod
 		var camera := viewport.get_camera_3d()
 		if camera != null:
 			camera.far = preset.far
+	RenderingServer.directional_soft_shadow_filter_set_quality(preset.shadow_filter)
 	if tree == null:
 		return
 	var world := tree.get_first_node_in_group("world_environment") as WorldEnvironment
@@ -70,7 +77,10 @@ static func apply(tree: SceneTree, viewport: Viewport, id: String) -> void:
 		env.volumetric_fog_enabled = preset.volumetric
 		env.fog_enabled = preset.fog
 		env.glow_enabled = preset.glow
-		env.ssao_enabled = preset.ssao
+		env.ssao_enabled = false
+		env.ssr_enabled = false
+		env.ssil_enabled = false
+		env.sdfgi_enabled = false
 	for group in ["sun", "moon"]:
 		var light := tree.get_first_node_in_group(group) as DirectionalLight3D
 		if light != null:
