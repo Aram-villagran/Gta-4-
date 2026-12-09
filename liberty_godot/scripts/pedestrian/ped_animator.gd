@@ -128,7 +128,7 @@ func _near() -> bool:
 	if _player != null and _body.global_position.distance_squared_to(
 			_player.global_position) > DETAIL_RANGE * DETAIL_RANGE:
 		return false
-	var lod: Variant = _visual.get(&"_lod")
+	var lod: Variant = _visual.get(&"_lod") if _visual != null else null
 	return lod == null or int(lod) == SimLevels.FULL
 
 
