@@ -199,7 +199,7 @@ func _stage_club() -> void:
 	root.add_child(club)
 	club.setup(get_first_node_in_group("player"))
 	_check(club.get_node_or_null("BarCounter") != null and club.has_method("interact"),
-		"el club construye la barra y expone interacción")
+		"el club construye la barra y expone interacción"); club.free()
 
 
 func _stage_garage_setup() -> void:

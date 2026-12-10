@@ -34,6 +34,9 @@ var _shot_budget := ThreatRules.SHOT_CAP
 var _shot_timer := 0.0
 var _police_hit_time := NEVER
 var _lockdown_contact := 0.0
+## Refugio (The Triangle): la búsqueda queda anclada al perímetro del local.
+var _refuge := false
+var _refuge_point := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -54,6 +57,8 @@ func _process(delta: float) -> void:
 			clear_wanted()
 		return
 	_player_dead = false
+	if _refuge:
+		_last_seen_time = _time
 	if threat <= 0.0 or _time - _last_seen_time < ThreatRules.GRACE:
 		return
 	threat = ThreatRules.decay(threat, delta)
@@ -151,7 +156,17 @@ func apply_witness_load(pos: Vector3, load: float, min_threat: float) -> void:
 
 
 func search_center() -> Vector3:
-	return _search_center
+	return _refuge_point if _refuge else _search_center
+
+
+## Dentro del refugio la policía conoce el sitio, no entra y espera fuera.
+func set_refuge(active: bool, point := Vector3.ZERO) -> void:
+	_refuge = active
+	_refuge_point = point
+
+
+func in_refuge() -> bool:
+	return _refuge
 
 
 ## Firma que la policía aprende al ver al jugador en ese instante.
@@ -161,6 +176,8 @@ func current_signature() -> String:
 
 ## ¿La policía sabe quién es: firma vista, delito reciente o cierre total?
 func recognized() -> bool:
+	if _refuge:
+		return true
 	if _time - _last_crime_seen_time <= CRIME_MEMORY:
 		return true
 	if not _seen_signature.is_empty() and _seen_signature == _current_signature():

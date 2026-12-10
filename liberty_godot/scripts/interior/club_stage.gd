@@ -1,6 +1,7 @@
 extends Node3D
 ## Escenario principal de The Triangle: plataforma, barra de pole dance,
-## reflectores giratorios y tres bailarinas con coreografía en bucle.
+## reflectores giratorios y tres bailarinas con el rig humanoide, que aporta
+## the_triangle_cast.gd y el escenario adopta.
 
 const STAGE_POS := Vector3(0.0, 0.0, -11.5)
 
@@ -13,7 +14,6 @@ func _ready() -> void:
 	_build_platform()
 	_build_pole()
 	_build_spotlights()
-	_build_dancers()
 
 
 func _build_platform() -> void:
@@ -88,64 +88,9 @@ func _build_spotlights() -> void:
 		tween.tween_property(spot, "rotation", base, 1.6)
 
 
-func _build_dancers() -> void:
-	var colors: Array[Color] = [
-		Color(0.95, 0.3, 0.55), Color(0.35, 0.5, 1.0), Color(0.95, 0.8, 0.25)]
-	var offsets: Array[Vector3] = [
-		Vector3(-1.5, 0.0, 0.0), Vector3(0.0, 0.0, 0.0), Vector3(1.5, 0.0, 0.0)]
-	for i in 3:
-		var dancer := _make_silhouette(colors[i])
-		dancer.name = "PoleDancer%d" % i
-		add_child(dancer)
-		dancer.position = STAGE_POS + offsets[i] + Vector3(0.0, 0.95, 0.35)
-		_dancers.append(dancer)
-		_loop_choreography(dancer, i)
-
-
-func _make_silhouette(color: Color) -> Node3D:
-	var root := Node3D.new()
-	var body := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.27
-	capsule.height = 1.55
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.emission_enabled = true
-	material.emission = color
-	material.emission_energy_multiplier = 0.7
-	capsule.material = material
-	body.mesh = capsule
-	root.add_child(body)
-
-	var head := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.2
-	sphere.height = 0.4
-	sphere.material = material
-	head.mesh = sphere
-	head.position = Vector3(0.0, 1.05, 0.0)
-	root.add_child(head)
-	return root
-
-
-## Coreografía en bucle: subida por la barra, giro completo y contoneo.
-func _loop_choreography(dancer: Node3D, index: int) -> void:
-	var base_y: float = dancer.position.y
-	var phase: float = index * 0.35
-	var rise := dancer.create_tween().set_loops()
-	rise.tween_interval(phase)
-	rise.tween_property(dancer, "position:y", base_y + 1.25, 0.9) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	rise.tween_property(dancer, "rotation:y", dancer.rotation.y + PI * 2.0, 1.4)
-	rise.tween_property(dancer, "position:y", base_y, 0.9) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	rise.tween_property(dancer, "rotation:y", dancer.rotation.y, 0.3)
-	rise.tween_interval(0.2)
-
-	var sway := dancer.create_tween().set_loops()
-	sway.tween_property(dancer, "rotation:z", deg_to_rad(9.0), 0.45)
-	sway.tween_property(dancer, "rotation:z", deg_to_rad(-9.0), 0.9)
-	sway.tween_property(dancer, "rotation:z", 0.0, 0.45)
+## Las bailarinas las crea el reparto de The Triangle con el rig humanoide.
+func adopt_dancer(dancer: Node3D) -> void:
+	_dancers.append(dancer)
 
 
 func dancer_count() -> int:

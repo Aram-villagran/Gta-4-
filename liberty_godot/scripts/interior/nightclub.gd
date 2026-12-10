@@ -7,6 +7,9 @@ const ClubMusic := preload("res://scripts/interior/club_music.gd")
 const ClubStage := preload("res://scripts/interior/club_stage.gd")
 const ClubVip := preload("res://scripts/interior/club_vip.gd")
 const ClubInteractions := preload("res://scripts/interior/club_interactions.gd")
+const TriangleLayout := preload("res://scripts/world/the_triangle_layout.gd")
+const TriangleCast := preload("res://scripts/world/the_triangle_cast.gd")
+const TriangleZone := preload("res://scripts/world/the_triangle_zone.gd")
 
 const VIP_COST_HEALTH := 50
 const VIP_PRIVATE_COST := 100
@@ -28,7 +31,6 @@ var _interactions: Node = null
 
 func _ready() -> void:
 	_build_interior()
-	_build_dancers()
 	_stage = ClubStage.new()
 	add_child(_stage)
 	_vip = ClubVip.new()
@@ -39,6 +41,7 @@ func _ready() -> void:
 	_interactions = ClubInteractions.new()
 	_interactions.name = "ClubInteractions"
 	add_child(_interactions)
+	_build_triangle()
 
 
 func set_music_active(value: bool) -> void:
@@ -244,29 +247,17 @@ func _add_neon_sign(text: String, position3: Vector3, color: Color) -> void:
 	add_child(light)
 
 
-func _build_dancers() -> void:
-	# 8 NPCs bailando en la pista
-	for i in 8:
-		var dancer := MeshInstance3D.new()
-		var capsule := CapsuleMesh.new()
-		capsule.radius = 0.3
-		capsule.height = 1.7
-		var mat := StandardMaterial3D.new()
-		var colors := [Color(0.9, 0.3, 0.5), Color(0.3, 0.5, 0.9), Color(0.9, 0.8, 0.2), Color(0.5, 0.9, 0.4)]
-		mat.albedo_color = colors[i % colors.size()]
-		mat.emission_enabled = true
-		mat.emission = colors[i % colors.size()]
-		mat.emission_energy_multiplier = 0.3
-		capsule.material = mat
-		dancer.mesh = capsule
-		dancer.position = Vector3(randf_range(-7, 7), 1.0, randf_range(-2, 7))
-		add_child(dancer)
-		# Animación de baile con tween
-		var tween := create_tween().set_loops()
-		var base_y := dancer.position.y
-		tween.tween_property(dancer, "position:y", base_y + 0.15, 0.4)
-		tween.tween_property(dancer, "position:y", base_y, 0.4)
-		tween.parallel().tween_property(dancer, "rotation:y", dancer.rotation.y + PI, 0.8)
+## The Triangle: decorado por zonas, reparto con el rig y activación por distancia.
+func _build_triangle() -> void:
+	var layout := TriangleLayout.new()
+	add_child(layout)
+	layout.build()
+	var cast := TriangleCast.new()
+	add_child(cast)
+	cast.build(_stage, _vip)
+	var zone := TriangleZone.new()
+	add_child(zone)
+	zone.setup(self, cast, layout, _stage)
 
 
 func get_exit_position() -> Vector3:

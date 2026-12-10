@@ -1,8 +1,8 @@
 extends Node3D
 ## Fachada y seguridad de The Triangle: marquesina, neones rosa/rojo, alfombra
-## roja, cordones de terciopelo y dos guardias corpulentos. Entrar armado o
-## con estrellas activa una advertencia de 2 s; si persiste, los guardias se
-## vuelven hostiles y expulsan al jugador a golpes.
+## roja, cordones de terciopelo y dos guardias con el rig humanoide. Con estrellas
+## se entra libre (la casa es refugio); apuntar un arma activa una advertencia de
+## 2 s y, si persiste, los guardias se vuelven hostiles y expulsan a golpes.
 
 const ALERT_TIME := 2.0
 const ENGAGE_RANGE := 6.0
@@ -10,9 +10,14 @@ const CALM_RANGE := 16.0
 const STRIKE_RANGE := 2.6
 const STRIKE_DAMAGE := 9.0
 const STRIKE_INTERVAL := 1.1
+const TriangleCast := preload("res://scripts/world/the_triangle_cast.gd")
+const ANIM_STEP := 1.0 / 15.0
 
 var _guards: Array[Node3D] = []
-var _bodies: Array[MeshInstance3D] = []
+var _rigs: Array[Node3D] = []
+var _anims: Array[AnimationPlayer] = []
+var _anim_time := 0.0
+var _glow := false
 var _player = null
 var _alert := 0.0
 var _hostile := false
@@ -102,38 +107,13 @@ func _build_guard(side: float) -> void:
 	var guard := Node3D.new()
 	guard.name = "Guard%d" % int(side)
 	guard.position = Vector3(side, 0.0, -2.4)
-	var body := MeshInstance3D.new()
-	var torso := CapsuleMesh.new()
-	torso.radius = 0.38
-	torso.height = 1.75
-	var suit := StandardMaterial3D.new()
-	suit.albedo_color = Color(0.04, 0.04, 0.05)
-	suit.roughness = 0.65
-	torso.material = suit
-	body.mesh = torso
-	body.position = Vector3(0.0, 0.95, 0.0)
-	guard.add_child(body)
-	_bodies.append(body)
-	var head := MeshInstance3D.new()
-	var skull := SphereMesh.new()
-	skull.radius = 0.16
-	skull.height = 0.32
-	var skin := StandardMaterial3D.new()
-	skin.albedo_color = Color(0.62, 0.45, 0.34)
-	skin.roughness = 0.7
-	skull.material = skin
-	head.mesh = skull
-	head.position = Vector3(0.0, 1.98, 0.0)
-	guard.add_child(head)
-	var face := MeshInstance3D.new()
-	var glasses := BoxMesh.new()
-	glasses.size = Vector3(0.3, 0.06, 0.05)
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.02, 0.02, 0.02)
-	face.mesh = glasses
-	face.material_override = dark
-	face.position = Vector3(0.0, 2.0, -0.14)
-	guard.add_child(face)
+	var rig := TriangleCast.make_npc(false, TriangleCast.Role.GUARD)
+	guard.add_child(rig)
+	_rigs.append(rig)
+	var anim := rig.get_node("Anim") as AnimationPlayer
+	anim.play(TriangleCast.IDLE)
+	anim.advance(0.0)
+	_anims.append(anim)
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.4
@@ -154,6 +134,8 @@ func _process(delta: float) -> void:
 		if _player == null:
 			return
 	var distance: float = _player.global_position.distance_to(global_position)
+	if distance <= CALM_RANGE:
+		_animate(delta)
 	if distance > CALM_RANGE:
 		_alert = 0.0
 		_hostile = false
@@ -165,6 +147,9 @@ func _process(delta: float) -> void:
 		if distance <= STRIKE_RANGE and _strike_timer <= 0.0:
 			_strike_timer = STRIKE_INTERVAL
 			_strike()
+			for anim in _anims:
+				anim.play(TriangleCast.JAB, 0.1)
+				anim.queue(TriangleCast.IDLE)
 		return
 	if distance > ENGAGE_RANGE or not _threat():
 		_alert = maxf(_alert - delta, 0.0)
@@ -177,18 +162,10 @@ func _process(delta: float) -> void:
 		_raise_star()
 
 
-## Amenaza visible: estrellas activas o arma apuntando.
+## Amenaza visible: arma apuntando. Las estrellas no cierran la puerta.
 func _threat() -> bool:
-	if _stars() > 0:
-		return true
 	var weapons = _player.get_node_or_null("WeaponSystem") if _player != null else null
 	return weapons != null and bool(weapons.get("_aiming"))
-
-
-## Estrellas de búsqueda sin depender del autoload en tiempo de parseo.
-func _stars() -> int:
-	var wanted = get_node_or_null("/root/WantedManager")
-	return int(wanted.stars) if wanted != null else 0
 
 
 func _raise_star() -> void:
@@ -205,13 +182,22 @@ func _strike() -> void:
 	_player.take_damage(STRIKE_DAMAGE, impulse.normalized() * 6.0, false)
 
 
+## Avance manual de las poses a 15 Hz, solo con el jugador cerca.
+func _animate(delta: float) -> void:
+	_anim_time += delta
+	if _anim_time < ANIM_STEP:
+		return
+	for anim in _anims:
+		anim.advance(_anim_time)
+	_anim_time = 0.0
+
+
 func _set_glow(active: bool) -> void:
-	for body in _bodies:
-		var material := body.mesh.material as StandardMaterial3D
-		if material == null:
-			continue
-		material.albedo_color = Color(0.32, 0.03, 0.03) if active \
-			else Color(0.04, 0.04, 0.05)
+	if active == _glow:
+		return
+	_glow = active
+	for rig in _rigs:
+		TriangleCast.paint(rig, TriangleCast.Role.HOSTILE if active else TriangleCast.Role.GUARD)
 
 
 func is_hostile() -> bool:

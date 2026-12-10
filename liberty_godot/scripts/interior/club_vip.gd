@@ -20,7 +20,6 @@ var _previous_camera: Camera3D = null
 func _ready() -> void:
 	name = "VIPCabins"
 	_build_booths()
-	_build_dancer()
 	_build_camera()
 
 
@@ -85,24 +84,10 @@ func _make_curtain(material: Material) -> MeshInstance3D:
 	return curtain
 
 
-func _build_dancer() -> void:
-	_dancer = Node3D.new()
-	_dancer.name = "PrivateDancer"
-	var body := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.28
-	capsule.height = 1.6
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.9, 0.25, 0.55)
-	material.emission_enabled = true
-	material.emission = Color(0.9, 0.2, 0.5)
-	material.emission_energy_multiplier = 0.6
-	capsule.material = material
-	body.mesh = capsule
-	_dancer.add_child(body)
-	_dancer.position = Vector3(12.0, 0.95, -9.6)
-	_dancer.visible = false
-	add_child(_dancer)
+## La bailarina privada es del reparto de The Triangle (rig humanoide).
+func adopt_dancer(dancer: Node3D) -> void:
+	_dancer = dancer
+	dancer.visible = false
 
 
 func _build_camera() -> void:
@@ -127,16 +112,15 @@ func start_private_dance(duration: float = DANCE_TIME, stars: int = 1) -> bool:
 	GlobalMoney.spend(COST)
 	_dancing = true
 	_previous_camera = get_viewport().get_camera_3d()
-	_dancer.visible = true
+	_set_dancer(true)
 	_open_curtains()
-	_choreograph()
 	_camera.make_current()
 	await get_tree().create_timer(duration).timeout
 	if not is_inside_tree():
 		_dancing = false
 		return false
 	_close_curtains()
-	_dancer.visible = false
+	_set_dancer(false)
 	_restore_player(stars)
 	if _previous_camera != null and is_instance_valid(_previous_camera):
 		_previous_camera.make_current()
@@ -144,14 +128,9 @@ func start_private_dance(duration: float = DANCE_TIME, stars: int = 1) -> bool:
 	return true
 
 
-func _choreograph() -> void:
-	var base := _dancer.position
-	var tween := _dancer.create_tween().set_loops(3)
-	tween.tween_property(_dancer, "rotation:y", _dancer.rotation.y + PI * 2.0, 2.0)
-	tween.parallel().tween_property(_dancer, "position:y", base.y + 0.35, 1.0)
-	tween.parallel().tween_property(_dancer, "rotation:z", deg_to_rad(12.0), 1.0)
-	tween.tween_property(_dancer, "position:y", base.y, 1.0)
-	tween.parallel().tween_property(_dancer, "rotation:z", deg_to_rad(-12.0), 1.0)
+func _set_dancer(shown: bool) -> void:
+	if _dancer != null and is_instance_valid(_dancer):
+		_dancer.visible = shown
 
 
 func _open_curtains() -> void:
