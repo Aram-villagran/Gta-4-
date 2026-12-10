@@ -1,0 +1,135 @@
+extends RefCounted
+## Rebanada 8, pasos [41e]: muerte limpia. Lanza un ragdoll de NPC y el ragdoll
+## de muerte del jugador (_spawn_death_ragdoll) con impulsos desmesurados y
+## comprueba el corte de pose, la capa propia de los huesos, el tope de
+## impulso, que no estallan y que acaban dormidos y quietos en el suelo.
+## Slice8Checks encadena los pasos.
+
+const SPAWNER := "res://scripts/pedestrian/ragdoll_spawner.gd"
+const HUGE := Vector3(400.0, 300.0, -500.0)
+
+var _tree: SceneTree = null
+var _player = null
+var _check: Callable = Callable()
+var _spawner = null
+var _npc: Node3D = null
+var _own: Node3D = null
+var _anchor := {}
+
+
+func setup(tree: SceneTree, player, check_cb: Callable) -> void:
+	_tree = tree; _player = player; _check = check_cb
+
+
+func spawn_step() -> void:
+	print("[41e] Muerte limpia: ragdoll de NPC y del jugador sin espasmos")
+	_spawner = load(SPAWNER)
+	if _player == null or _spawner == null:
+		_check.call(false, "hay jugador y generador de ragdolls")
+		return
+	_check.call(_spawner.capped_impulse(HUGE).length() <= _spawner.MAX_IMPULSE + 0.001,
+		"el impulso de muerte tiene tope (%.0f → %.0f)" % [HUGE.length(), _spawner.capped_impulse(HUGE).length()])
+	var side: Vector3 = _player.global_transform.basis.x
+	side = Vector3(side.x, 0.0, side.z).normalized()
+	_npc = _spawner.spawn(_tree.root, Transform3D(Basis(), _player.global_position + side * 4.0 + Vector3.UP * 0.9),
+		null, HUGE, 30.0, 0)
+	_player.call("_spawn_death_ragdoll", HUGE)
+	_own = _player.get("_ragdoll")
+	for pair in [[_npc, "NPC"], [_own, "jugador"]]:
+		_transition(pair[0], pair[1])
+
+
+func _transition(body: Node3D, who: String) -> void:
+	if body == null:
+		_check.call(false, "aparece el ragdoll del %s" % who)
+		return
+	var animating := 0
+	for mixer in body.find_children("*", "AnimationMixer", true, false):
+		if (mixer as AnimationMixer).active:
+			animating += 1
+	_check.call(animating == 0, "corte limpio de pose en el ragdoll del %s (%d animadores)" % [who, animating])
+	var bones := _bones(body)
+	var layered := not bones.is_empty()
+	for bone in bones:
+		layered = layered and bone.collision_layer == _spawner.BONE_LAYER \
+			and (bone.collision_mask & _spawner.BONE_LAYER) == 0 \
+			and bone.get_collision_exceptions().has(_player)
+	_check.call(layered, "los huesos del %s no chocan entre sí ni con la cápsula del jugador (%d)" % [who, bones.size()])
+	var rest = body.get_node_or_null("RagdollRest")
+	_check.call(rest != null and not rest.settled, "el ragdoll del %s cae antes de dormirse" % who)
+
+
+func motion_step() -> void:
+	for pair in [[_npc, "NPC"], [_own, "jugador"]]:
+		if pair[0] != null:
+			var top := _max_speed(pair[0])
+			_check.call(top < 25.0, "el ragdoll del %s no sale disparado (%.1f m/s)" % [pair[1], top])
+
+
+func settle_step() -> void:
+	for pair in [[_npc, "NPC"], [_own, "jugador"]]:
+		var body: Node3D = pair[0]
+		if body == null or not is_instance_valid(body):
+			continue
+		var rest = body.get_node_or_null("RagdollRest")
+		_check.call(rest != null and rest.settled and _asleep(body),
+			"el ragdoll del %s reposa dormido en el suelo (%s, %.1f s, giro %.2f rad/s)" % [pair[1],
+				rest != null and rest.settled, rest._age if rest != null else -1.0, _max_spin(body)])
+		_anchor[pair[1]] = _snapshot(body)
+
+
+func still_step() -> void:
+	for pair in [[_npc, "NPC"], [_own, "jugador"]]:
+		var body: Node3D = pair[0]
+		if body == null or not is_instance_valid(body) or not _anchor.has(pair[1]):
+			continue
+		var drift := 0.0
+		var before: Array = _anchor[pair[1]]
+		var bones := _bones(body)
+		for i in mini(before.size(), bones.size()):
+			drift = maxf(drift, bones[i].global_position.distance_to(before[i]))
+		_check.call(drift < 0.01 and _asleep(body) and _max_speed(body) < 0.05,
+			"el ragdoll del %s ya no vibra (%.4f m)" % [pair[1], drift])
+	if _npc != null and is_instance_valid(_npc):
+		_npc.queue_free()
+	_player.call("_clear_ragdoll")
+	var rig = _tree.get_first_node_in_group("camera")
+	if rig != null and rig.has_method("set_target"):
+		rig.set_target(_player, false)
+	_npc = null; _own = null
+
+
+func _bones(body: Node) -> Array[PhysicalBone3D]:
+	var out: Array[PhysicalBone3D] = []
+	for node in body.find_children("PhysicalBone_*", "PhysicalBone3D", true, false):
+		out.append(node as PhysicalBone3D)
+	return out
+
+
+func _max_speed(body: Node) -> float:
+	var top := 0.0
+	for bone in _bones(body):
+		top = maxf(top, bone.linear_velocity.length())
+	return top
+
+
+func _asleep(body: Node) -> bool:
+	var bones := _bones(body)
+	for bone in bones:
+		if not PhysicsServer3D.body_get_state(bone.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING):
+			return false
+	return not bones.is_empty()
+
+
+func _snapshot(body: Node) -> Array:
+	var out: Array = []
+	for bone in _bones(body):
+		out.append(bone.global_position)
+	return out
+
+
+func _max_spin(body: Node) -> float:
+	var top := 0.0
+	for bone in _bones(body):
+		top = maxf(top, bone.angular_velocity.length())
+	return top

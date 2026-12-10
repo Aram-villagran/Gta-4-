@@ -5,6 +5,16 @@ extends RefCounted
 const MALE_MODEL := "res://assets/quaternius/universal_base_characters/Superhero_Male_FullBody.gltf"
 const FEMALE_MODEL := "res://assets/quaternius/universal_base_characters/Superhero_Female_FullBody.gltf"
 const Rig := preload("res://scripts/visual/character_rig_visual.gd")
+const RagdollRest := preload("res://scripts/pedestrian/ragdoll_rest.gd")
+## Capa propia de los huesos (10): chocan con el mundo y los coches, pero no
+## entre sí (cápsulas solapadas en cadera y hombros = espasmos) ni con balas.
+const BONE_LAYER := 1 << 9
+const BONE_MASK := 1 | 2
+## Tope del impulso de muerte: explosiones y atropellos no lanzan el cuerpo a
+## velocidades que las articulaciones no pueden seguir.
+const MAX_IMPULSE := 20.0
+const BASE_LINEAR_DAMP := 0.3
+const BASE_ANGULAR_DAMP := 1.5
 const TARGET_HEIGHT := 1.8
 const HALF_HEIGHT := TARGET_HEIGHT * 0.5
 ## [hueso, hijo que marca su extremo, articulación, masa, radio de cápsula]
@@ -48,7 +58,13 @@ static func spawn(parent: Node, transform3d: Transform3D, material: Material,
 	if skeleton == null:
 		ragdoll.queue_free()
 		return null
-	_launch(_build_rig(skeleton), impulse)
+	var bones := _build_rig(skeleton)
+	_ignore_player(bones, parent.get_tree())
+	_launch(bones, impulse)
+	var rest := RagdollRest.new()
+	rest.name = "RagdollRest"
+	rest.bones = bones
+	ragdoll.add_child(rest)
 
 	var timer := Timer.new()
 	timer.wait_time = lifetime
@@ -102,6 +118,11 @@ static func _pose_idle(ragdoll: Node3D, model: Node3D) -> void:
 	player.play("rig/Idle")
 	player.advance(0.4)
 	player.stop(true)
+	# Corte limpio: nada anima el esqueleto una vez que manda la física.
+	ragdoll.remove_child(player)
+	player.free()
+	for mixer in model.find_children("*", "AnimationMixer", true, false):
+		(mixer as AnimationMixer).active = false
 
 
 ## Materiales teñidos compartidos entre ragdolls: se conservan vivos para que
@@ -177,6 +198,8 @@ static func _make_bone(skeleton: Skeleton3D, spec: Array) -> PhysicalBone3D:
 	bone.bone_name = spec[0]
 	bone.mass = spec[3]
 	bone.joint_type = _joint_type(spec[2])
+	bone.collision_layer = BONE_LAYER
+	bone.collision_mask = BONE_MASK
 	bone.add_child(collision)
 	return bone
 
@@ -189,16 +212,32 @@ static func _joint_type(name: String) -> PhysicalBone3D.JointType:
 	return PhysicalBone3D.JOINT_TYPE_NONE
 
 
-## Lanza todo el cuerpo con la velocidad del impacto y un empujón extra al pecho.
+static func capped_impulse(impulse: Vector3) -> Vector3:
+	return impulse.limit_length(MAX_IMPULSE)
+
+
+## El jugador vivo (y su cápsula) no empuja ni es empujado por los cuerpos.
+static func _ignore_player(bones: Array[PhysicalBone3D], tree: SceneTree) -> void:
+	var player := tree.get_first_node_in_group("player") as PhysicsBody3D
+	if player == null:
+		return
+	for bone in bones:
+		bone.add_collision_exception_with(player)
+
+
+## Lanza todo el cuerpo con la velocidad del impacto (con tope) y un empujón
+## extra al pecho. Un solo giro para todos los huesos: giros distintos por
+## hueso hacían pelear a las articulaciones desde el primer tick.
 static func _launch(bones: Array[PhysicalBone3D], impulse: Vector3) -> void:
+	impulse = capped_impulse(impulse)
 	var push := impulse * 0.5
+	var spin := Vector3(randf_range(-1.5, 1.5), randf_range(-1.0, 1.0), randf_range(-1.5, 1.5))
 	var trunk: PhysicalBone3D = null
 	for bone in bones:
 		bone.linear_velocity = push
-		bone.angular_velocity = Vector3(
-			randf_range(-3.0, 3.0), randf_range(-3.0, 3.0), randf_range(-3.0, 3.0))
-		if damp_next > 0.0:
-			bone.linear_damp = damp_next; bone.angular_damp = damp_next * 2.0
+		bone.angular_velocity = spin
+		bone.linear_damp = maxf(damp_next, BASE_LINEAR_DAMP)
+		bone.angular_damp = maxf(damp_next * 2.0, BASE_ANGULAR_DAMP)
 		if bone.bone_name == "spine_02":
 			trunk = bone
 	damp_next = 0.0

@@ -264,7 +264,7 @@ func _drop_money(amount: int) -> void:
 
 
 func _disable_character_mode() -> void:
-	set_physics_process(false)
+	set_physics_process(false); _animation_player.stop()
 	if _collision_shape:
 		_collision_shape.disabled = true
 	if _mesh_instance:
