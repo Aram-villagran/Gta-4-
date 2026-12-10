@@ -2,14 +2,13 @@ extends Node
 ## Rebanada 8: manos libres, pitch y ADS de cámara y persecución (A*, acercamiento, reversa).
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
 const Slice8Unarmed := preload("res://tools/slice8_unarmed.gd"); const Slice8Melee := preload("res://tools/slice8_melee.gd")
-const MouseLook := preload("res://scripts/player/mouse_look.gd")
+const MouseLook := preload("res://scripts/player/mouse_look.gd"); const Slice8PatrolHud := preload("res://tools/slice8_patrol_hud.gd")
 const CityGrid := preload("res://scripts/world/city_grid.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const PATROL_SCENE := "res://scenes/police/police_patrol.tscn"
 ## Ruta de prueba entre dos cruces opuestos (una L de 150 × 75 m por el asfalto).
 const ROUTE_FROM := Vector3(-100.0, 0.5, -50.0)
-const ROUTE_TO := Vector3(50.0, 0.5, 25.0)
-const ROUTE_LENGTH := 225.0
+const ROUTE_TO := Vector3(50.0, 0.5, 25.0); const ROUTE_LENGTH := 225.0
 ## Persecución y desatasco sobre un suelo temporal lejos de la ciudad construida.
 const STUCK_START := Vector3(700.0, 1.5, 720.0)
 const STUCK_PLAYER := Vector3(700.0, 1.0, 700.0)
@@ -17,7 +16,7 @@ const STUCK_WALL := Vector3(700.0, 3.0, 716.8)
 
 var _tree: SceneTree = null; var _check: Callable = Callable()
 var _signals: Node = null; var _wanted: Node = null; var _district: Node = null
-var _player = null; var _rig = null; var _ws = null
+var _player = null; var _rig = null; var _ws = null; var _patrol_hud = Slice8PatrolHud.new()
 var _wall: StaticBody3D = null; var _floor: StaticBody3D = null
 var _patrol = null; var _muted: Array[Node] = []; var _unarmed = Slice8Unarmed.new(); var _melee = Slice8Melee.new()
 var _chase_gap := 0.0; var _stuck_gap := 0.0; var _steps: Array = []; var _step := 0; var _wait := 0.0
@@ -30,13 +29,14 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_player = tree.get_first_node_in_group("player")
 	_rig = tree.get_first_node_in_group("camera")
 	if _player != null: _ws = _player.get_node_or_null("WeaponSystem")
+	_patrol_hud.setup(tree, district, _player, check_cb)
 	_unarmed.setup(tree, _player, _ws, check_cb); _melee.setup(tree, _player, _ws, check_cb)
 	_steps = [
 		[_unarmed.default_step, 0.2], [_unarmed.key_one_step, 0.2], [_unarmed.key_two_step, 0.1],
 		[_melee.start_step, 0.2], [_melee.jab_step, 0.4], [_melee.cross_step, 0.55], [_melee.hook_step, 0.5],
 		[_melee.lethal_step, 0.25], [_melee.ragdoll_step, 0.9], [_melee.recover_step, 0.1],
-		[_pitch_up, 0.8], [_pitch_down, 0.8], [_pitch_check, 0.7],
-		[_rifle_ads, 0.7], [_sniper_zoom, 0.1], [_wall_setup, 0.7],
+		[_patrol_hud.board_step, 1.5], [_patrol_hud.ride_step, 1.4], [_patrol_hud.exit_step, 0.1],
+		[_pitch_up, 0.8], [_pitch_down, 0.8], [_pitch_check, 0.7], [_rifle_ads, 0.7], [_sniper_zoom, 0.1], [_wall_setup, 0.7],
 		[_wall_clear, 0.7], [_look_up_wall, 0.1], [_pursuit, 0.2],
 		[_chase_setup, 10.0], [_chase_check, 0.1], [_stuck_setup, 1.3],
 		[_stuck_check, 1.6], [_stuck_free, 0.1], [_cleanup, 0.0],

@@ -24,6 +24,9 @@ const SHOT_KICK_DECAY := 60.0
 const HITMARKER_TIME := 0.12
 
 var _vehicle = null
+## Caja de cambios del coche conducido, o null si no tiene (patrulleros de la
+## policía): se cachea al subir para no preguntar por ella en cada frame.
+var _drivetrain = null
 var _player = null
 var _weapon_system = null
 var _eliminated: Control = null
@@ -66,8 +69,9 @@ func _on_player_damaged(amount: float, direction: Vector3) -> void:
 
 func set_vehicle(vehicle) -> void:
 	_vehicle = vehicle
+	_drivetrain = vehicle.get(&"drivetrain") if vehicle != null else null
 	_speed.visible = vehicle != null
-	_gear.visible = vehicle != null
+	_gear.visible = _drivetrain != null
 	_minimap.set_vehicle(vehicle)
 
 
@@ -269,9 +273,11 @@ func _process(delta: float) -> void:
 		var station: String = radio.current_name()
 		if station != "" and station != "Radio apagada":
 			_speed.text += " · ♪ " + station
+	if _drivetrain == null:
+		return
 	if "reversing" in _vehicle and _vehicle.reversing:
-		_gear.text = "R · %d rpm" % roundi(_vehicle.drivetrain.rpm)
+		_gear.text = "R · %d rpm" % roundi(_drivetrain.rpm)
 	else:
-		_gear.text = "Marcha %d · %d rpm" % [_vehicle.drivetrain.gear, roundi(_vehicle.drivetrain.rpm)]
-	if _vehicle.drivetrain.is_shifting():
+		_gear.text = "Marcha %d · %d rpm" % [_drivetrain.gear, roundi(_drivetrain.rpm)]
+	if _drivetrain.is_shifting():
 		_gear.text += " · Cambiando"
