@@ -26,7 +26,7 @@ const RETROCESO_TOPE := 14.0
 const PIE_ARMA := 0.09
 const PIE_APOYA := 0.04
 const REFRACTARIO_PIE := 0.18
-const REFRACTARIO_PASO := 0.12
+const Gait := preload("res://scripts/player/locomotion_gait.gd")
 const UMBRAL_PASO := 0.35
 
 
@@ -97,6 +97,7 @@ var _reposo := PackedFloat32Array([0.0, 0.0])
 var _espera := PackedFloat32Array([0.0, 0.0])
 var _armados := 0
 var _espera_paso := 0.0
+var _aire := 0.0
 var _sincroniza := false
 var _pasos := 0
 
@@ -202,7 +203,7 @@ func _al_disparar(posicion: Vector3, arma: int) -> void:
 ## Pasos al apoyar cada pie mientras corre el árbol de locomoción; si no, los
 ## devuelve al cómputo por distancia de PlayerAudio.
 func _seguir_pasos(delta: float, velocidad: float, a_pie: bool) -> void:
-	_espera_paso = maxf(_espera_paso - delta, 0.0)
+	_espera_paso = maxf(_espera_paso - delta, _aterrizaje(delta))
 	_espera[0] = maxf(_espera[0] - delta, 0.0)
 	_espera[1] = maxf(_espera[1] - delta, 0.0)
 	var vale: bool = _esqueleto != null and _pies[0] >= 0 and _pies[1] >= 0 and a_pie \
@@ -223,9 +224,20 @@ func _seguir_pasos(delta: float, velocidad: float, a_pie: bool) -> void:
 				_pisar(k, velocidad)
 
 
+## Cuenta el tiempo en el aire; al tocar suelo tras un salto real devuelve el
+## silencio que deja sonar solo el aterrizaje de PlayerAudio.
+func _aterrizaje(delta: float) -> float:
+	if not _jugador.is_on_floor():
+		_aire += delta
+		return 0.0
+	var silencio := Gait.silencio_tras_aire(_aire)
+	_aire = 0.0
+	return silencio
+
+
 func _pisar(k: int, velocidad: float) -> void:
 	_espera[k] = REFRACTARIO_PIE
-	_espera_paso = REFRACTARIO_PASO
+	_espera_paso = Gait.hueco_paso(velocidad)
 	_pasos += 1
 	if not _sincroniza:
 		return

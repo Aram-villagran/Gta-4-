@@ -36,8 +36,8 @@ const RESPAWN_DELAY := 3.0
 const DEATH_SLOWMO := 2.5
 const DEATH_TIME_SCALE := 0.4
 const MEDICAL_FEE := 100
-## Velocidad con la que la malla se alinea con el rumbo de marcha (1/s).
-const VISUAL_TURN_RATE := 11.0
+## La malla gira hacia la marcha según rapidez y apoyo (ver LocomotionGait).
+const Gait := preload("res://scripts/player/locomotion_gait.gd")
 const VISUAL_MIN_SPEED := 0.4
 
 var active := true
@@ -182,7 +182,7 @@ func _update_visual(delta: float) -> void:
 			and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		var local_velocity: Vector3 = global_transform.basis.inverse() * horizontal
 		target = atan2(-local_velocity.x, -local_velocity.z)
-	_visual_yaw = lerp_angle(_visual_yaw, target, 1.0 - exp(-VISUAL_TURN_RATE * delta))
+	_visual_yaw = lerp_angle(_visual_yaw, target, 1.0 - exp(-Gait.giro(horizontal.length(), is_on_floor()) * delta))
 	_visual.rotation.y = _visual_yaw
 
 func _unhandled_input(event: InputEvent) -> void:

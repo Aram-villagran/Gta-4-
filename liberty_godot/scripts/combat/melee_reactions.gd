@@ -33,6 +33,7 @@ static func apply(body: Node, velocity: Vector3, knockdown: bool) -> bool:
 	body.set_meta(&"melee_v", velocity)
 	var push := Vector3(velocity.x, 0.0, velocity.z)
 	body.set_meta(&"melee_a", Vector3.UP.cross(push.normalized()) if push.length() > 0.01 else Vector3.RIGHT)
+	body.remove_meta(&"talk_t"); body.remove_meta(&"talk_p")  # un golpe corta la charla (NpcTalk)
 	return true
 
 

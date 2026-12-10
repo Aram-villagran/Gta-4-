@@ -4,14 +4,23 @@ extends Node3D
 ## Los módulos deciden su propio radio de alcance y devuelven "" si el jugador
 ## está lejos, así que aquí solo se elige el más próximo con texto válido.
 
-const GROUP := "interactables"
+const GROUP := &"interactables"
+## Se consulta cada frame: la lista del grupo se cachea y solo se renueva
+## cuando cambia su tamaño, para no asignar un Array nuevo por frame.
+var _nodes: Array[Node] = []
+var _count := -1
 
 
 func _candidate(player) -> Node3D:
 	var best: Node3D = null
 	var best_distance := INF
-	for node in get_tree().get_nodes_in_group(GROUP):
+	var count := get_tree().get_node_count_in_group(GROUP)
+	if count != _count:
+		_count = count
+		_nodes = get_tree().get_nodes_in_group(GROUP)
+	for node in _nodes:
 		if not is_instance_valid(node) or not node is Node3D:
+			_count = -1
 			continue
 		if not node.has_method("get_prompt") or not node.has_method("interact"):
 			continue

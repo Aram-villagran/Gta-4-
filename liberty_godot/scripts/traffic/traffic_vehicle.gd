@@ -12,6 +12,7 @@ const DriveControls := preload("res://scripts/vehicle/drive_controls.gd")
 const TrafficAI := preload("res://scripts/traffic/traffic_ai.gd")
 const TrafficRespawn := preload("res://scripts/traffic/traffic_respawn.gd")
 const SteerAssist := preload("res://scripts/vehicle/steer_assist.gd")
+const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 
 @export var wheel_radius := 0.33
 @export var wheelbase := 2.60
@@ -103,6 +104,7 @@ func _physics_process(delta: float) -> void:
 		_player_reference = get_tree().get_first_node_in_group("player")
 		if _player_reference == null:
 			return
+	if has_meta(&"parked") and VehicleAccess.parked(self, _player_reference, RECYCLE_DISTANCE): return  # robado y aparcado
 
 	drivetrain.update(_throttle, forward_speed, delta)
 	_check_recycle()

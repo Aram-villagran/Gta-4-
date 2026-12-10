@@ -18,7 +18,7 @@ const INCLINACION_MAX := 5.0
 const BALANCEO_MAX := 5.0
 ## Segundos de giro que equivalen al balanceo máximo (evita el latigazo).
 const GIRO_PARA_BALANCEO := 2.8
-const SUAVIZADO := 8.0
+const Gait := preload("res://scripts/player/locomotion_gait.gd")
 
 var _jugador: CharacterBody3D
 var _visual: Node3D
@@ -121,7 +121,7 @@ func _inclinar(delta: float) -> void:
 	var lateral := deg_to_rad(BALANCEO_MAX) * clampf(giro * 0.35, -1.0, 1.0)
 	if rapidez < 1.0 or _en_vehiculo():
 		lateral = 0.0
-	var suave := 1.0 - exp(-SUAVIZADO * delta)
+	var suave := 1.0 - exp(-Gait.asentamiento(rapidez, _jugador.is_on_floor()) * delta)
 	_inclinacion = lerpf(_inclinacion, -avance, suave)
 	_balanceo = lerpf(_balanceo, lateral, suave)
 	_visual.rotation.x = _inclinacion

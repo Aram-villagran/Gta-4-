@@ -7,6 +7,7 @@ const PedestrianNav := preload("res://scripts/pedestrian/pedestrian_nav.gd")
 const PedestrianAnim := preload("res://scripts/pedestrian/pedestrian_anim.gd")
 const PedAnimator := preload("res://scripts/pedestrian/ped_animator.gd")
 const MeleeReactions := preload("res://scripts/combat/melee_reactions.gd")
+const NpcTalk := preload("res://scripts/pedestrian/npc_talk.gd")
 
 const WALK_SPEED := 2.2
 const FLEE_SPEED := 6.5
@@ -51,6 +52,7 @@ func _physics_process(delta: float) -> void:
 	if not _active:
 		return
 	if has_meta(&"melee_t") and MeleeReactions.tick(self, delta): return  # golpe recibido
+	if has_meta(&"talk_t") and NpcTalk.tick(self, delta): return  # charla con el jugador
 
 	if not is_instance_valid(_player_ref):
 		_player_ref = get_tree().get_first_node_in_group("player")

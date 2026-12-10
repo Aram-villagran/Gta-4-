@@ -8,6 +8,7 @@ const EngineSynth := preload("res://scripts/audio/engine_synth.gd")
 const ZANCADA_CAMINAR := 1.8
 const ZANCADA_CORRER := 2.5
 const ZANCADA_AGACHADO := 1.3
+const Gait := preload("res://scripts/player/locomotion_gait.gd")
 const UMBRAL_CORRER := 6.2
 const UMBRAL_PASO := 0.35
 const VELOCIDAD_MAXIMA := 9.0
@@ -117,9 +118,7 @@ func _actualizar_aire() -> void:
 
 
 func _zancada(velocidad: float) -> float:
-	if _agachado():
-		return ZANCADA_AGACHADO
-	return ZANCADA_CORRER if velocidad > UMBRAL_CORRER else ZANCADA_CAMINAR
+	return Gait.zancada(velocidad, _agachado())
 
 
 func _tipo_paso(velocidad: float) -> String:

@@ -1,0 +1,88 @@
+extends RefCounted
+## Subida y bajada del jugador en un vehículo, en funciones estáticas que
+## comparten game_manager, VehicleBoarding y TrafficVehicle:
+## - can_board: solo coches vivos, en escena, sin chatarra ni conductor.
+## - take/release: activan y sueltan `controlled` solo si el vehículo lo tiene
+##   (sirve igual para un sedán, un coche civil con caja de cambios o un
+##   patrullero sin drivetrain) y dejan motor y freno en un estado limpio.
+## - parked: un coche civil robado queda aparcado con freno de mano al bajar, en
+##   vez de que su IA de tráfico se lo lleve sin conductor.
+## - exit_side: baja por la puerta del conductor salvo que esté tapada.
+
+## Freno con el que queda un coche al bajarse el jugador.
+const PARK_BRAKE := 800.0
+## Meta con la posición donde se aparcó un coche civil robado.
+const PARKED := &"parked"
+## Si el coche aparece lejos de donde se aparcó (reciclado), vuelve al tráfico.
+const PARK_DRIFT := 30.0
+## Puerta del conductor (izquierda) a ras de suelo, en coordenadas del coche.
+const DOOR_PROBE := Vector3(-1.58, 1.0, 0.42)
+const DOOR_RADIUS := 0.35
+## Mundo y vehículos tapan la puerta.
+const DOOR_MASK := 1 | 2
+
+
+## ¿Se puede subir el jugador a este vehículo ahora mismo?
+static func can_board(vehicle) -> bool:
+	if not is_instance_valid(vehicle) or not (vehicle is VehicleBody3D) or not vehicle.is_inside_tree():
+		return false
+	if vehicle.is_in_group(&"wrecks") or vehicle.is_in_group(&"player_vehicle"):
+		return false
+	var salud = vehicle.get_node_or_null(^"VehicleHealth")
+	return salud == null or salud.get(&"health") == null or float(salud.get(&"health")) > 0.0
+
+
+## El jugador toma el volante: la IA (si la hay) cede y el coche arranca libre.
+static func take(vehicle) -> void:
+	if vehicle.get(&"controlled") != null:
+		vehicle.controlled = true
+	vehicle.engine_force = 0.0
+	vehicle.brake = 0.0
+	if vehicle.has_meta(PARKED):
+		vehicle.remove_meta(PARKED)
+	vehicle.add_to_group(&"player_vehicle")
+
+
+## El jugador suelta el volante: sin motor, con freno y, si era tráfico, aparcado.
+static func release(vehicle, brake := PARK_BRAKE) -> void:
+	vehicle.remove_from_group(&"player_vehicle")
+	if vehicle.get(&"controlled") != null:
+		vehicle.controlled = false
+	vehicle.engine_force = 0.0
+	vehicle.brake = brake
+	if vehicle.is_in_group(&"traffic") and not vehicle.is_in_group(&"wrecks"):
+		vehicle.set_meta(PARKED, vehicle.global_position)
+
+
+## Tick del coche civil aparcado: true mientras deba seguir quieto. Lo suelta
+## cuando el jugador se aleja más que `release_distance` (para que el tráfico
+## lo recicle) o si otro sistema ya lo movió lejos de donde se aparcó.
+static func parked(car: VehicleBody3D, player: Node3D, release_distance: float) -> bool:
+	var spot: Vector3 = car.get_meta(PARKED, car.global_position)
+	if car.global_position.distance_to(spot) > PARK_DRIFT \
+			or (player != null and car.global_position.distance_to(player.global_position) > release_distance):
+		car.remove_meta(PARKED)
+		return false
+	car.engine_force = 0.0
+	car.brake = PARK_BRAKE
+	return true
+
+
+## Lado de salida: 1 = puerta del conductor (izquierda), -1 = derecha. Solo se
+## cambia si la izquierda está tapada y la derecha libre.
+static func exit_side(vehicle: VehicleBody3D, player: CollisionObject3D) -> float:
+	if not is_instance_valid(vehicle) or not vehicle.is_inside_tree():
+		return 1.0
+	var espacio := vehicle.get_world_3d().direct_space_state
+	var forma := SphereShape3D.new()
+	forma.radius = DOOR_RADIUS
+	var consulta := PhysicsShapeQueryParameters3D.new()
+	consulta.shape = forma
+	consulta.collision_mask = DOOR_MASK
+	consulta.exclude = [vehicle.get_rid()] if player == null else [vehicle.get_rid(), player.get_rid()]
+	for signo in [1.0, -1.0]:
+		var punto := Vector3(DOOR_PROBE.x * signo, DOOR_PROBE.y, DOOR_PROBE.z)
+		consulta.transform = Transform3D(Basis(), vehicle.to_global(punto))
+		if espacio.intersect_shape(consulta, 1).is_empty():
+			return signo
+	return 1.0

@@ -45,6 +45,10 @@ func _ready() -> void:
 	hub.name = "InteractHub"
 	hub.set_script(load("res://scripts/world/interact_hub.gd"))
 	add_child(hub)
+	var npc := Node3D.new()
+	npc.name = "NpcInteraction"
+	npc.set_script(load("res://scripts/world/npc_interaction.gd"))
+	add_child(npc)
 
 
 func _spawn(node_name: String, path: String, anchor: Vector3) -> Node3D:

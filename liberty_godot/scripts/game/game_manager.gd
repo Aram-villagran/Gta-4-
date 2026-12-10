@@ -12,6 +12,7 @@ const PROMPT_EJECT := "¡Sin cinturón! Has salido eyectado por el parabrisas"
 const CLUB_BUILD_Y := -200.0
 
 const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
+const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 
 @onready var player = $Player
 @onready var camera_rig = $CameraRig
@@ -127,7 +128,7 @@ func _toggle_action() -> void:
 			_try_exit_club()
 	elif _vehicle != null:
 		_exit_vehicle()
-	elif _near != null:
+	elif VehicleAccess.can_board(_near):
 		_enter_vehicle(_near)
 	elif _near_club:
 		_enter_club()
@@ -139,7 +140,7 @@ func _nearest_vehicle():
 	var best = null
 	var best_distance := ENTER_RANGE * ENTER_RANGE
 	for node in AiScheduler.nodes(&"vehicles"):
-		if node.is_in_group("wrecks"):
+		if not VehicleAccess.can_board(node):
 			continue
 		var distance: float = player.global_position.distance_squared_to(node.global_position)
 		if distance < best_distance:
@@ -154,6 +155,8 @@ func _is_near_club() -> bool:
 
 
 func _enter_vehicle(vehicle) -> void:
+	if not VehicleAccess.can_board(vehicle):
+		return
 	# El conductor civil puede reaccionar al robo antes de ceder el coche.
 	var reaction = vehicle.get_node_or_null("TheftReaction")
 	if reaction != null and vehicle.is_in_group("traffic") \
@@ -162,9 +165,7 @@ func _enter_vehicle(vehicle) -> void:
 		_notify(reaction.message())
 	_vehicle = vehicle
 	var was_traffic: bool = vehicle.is_in_group("traffic")
-	if vehicle.get("controlled") != null: vehicle.controlled = true
-	vehicle.engine_force = 0.0; vehicle.brake = 0.0
-	vehicle.add_to_group("player_vehicle")
+	VehicleAccess.take(vehicle)
 	var extras = vehicle.get_node_or_null("VehicleExtras")
 	if extras != null:
 		if extras.has_signal("ejected") and not extras.ejected.is_connected(_on_ejected):
@@ -182,9 +183,7 @@ func _exit_vehicle() -> void:
 	var vehicle = _vehicle
 	if vehicle == null:
 		return
-	vehicle.remove_from_group("player_vehicle")
-	if vehicle.get("controlled") != null: vehicle.controlled = false
-	vehicle.engine_force = 0.0
+	VehicleAccess.release(vehicle)
 	var extras = vehicle.get_node_or_null("VehicleExtras")
 	if extras != null and extras.has_method("clear_driver"):
 		extras.clear_driver()
@@ -201,10 +200,7 @@ func _exit_vehicle() -> void:
 func _on_vehicle_destroyed(vehicle) -> void:
 	if vehicle != _vehicle:
 		return
-	vehicle.remove_from_group("player_vehicle")
-	if vehicle.get("controlled") != null:
-		vehicle.controlled = false
-	vehicle.engine_force = 0.0
+	VehicleAccess.release(vehicle, 0.0)
 	var extras = vehicle.get_node_or_null("VehicleExtras")
 	if extras != null and extras.has_method("clear_driver"):
 		extras.clear_driver()
@@ -227,10 +223,7 @@ func _on_vehicle_destroyed(vehicle) -> void:
 func _on_ejected(direction: Vector3, vehicle) -> void:
 	if vehicle != _vehicle:
 		return
-	vehicle.remove_from_group("player_vehicle")
-	vehicle.controlled = false
-	vehicle.engine_force = 0.0
-	vehicle.brake = 900.0
+	VehicleAccess.release(vehicle, 900.0)
 	var extras = vehicle.get_node_or_null("VehicleExtras")
 	if extras != null and extras.has_method("clear_driver"):
 		extras.clear_driver()

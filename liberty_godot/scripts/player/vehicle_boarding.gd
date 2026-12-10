@@ -13,6 +13,7 @@ const FASE_PUERTA := 0.62
 const ASIENTO := Vector3(-0.37, 0.40, 0.18)
 const PUERTA := Vector3(-1.42, 0.05, 0.35)
 const SUELO := Vector3(-1.58, 0.05, 0.42)
+const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 
 var _jugador: CharacterBody3D
 var _visual: Node3D
@@ -30,11 +31,18 @@ var _suelo := Vector3.ZERO
 var _salud_inicial := -1.0
 var _conduciendo := false
 var _asiento_local := Vector3.ZERO
+## Lado de la puerta: 1 = conductor (izquierda), -1 = derecha si aquella está tapada.
+var _lado := 1.0
 
 
 func setup(jugador: CharacterBody3D, visual: Node3D) -> void:
 	_jugador = jugador
 	_visual = visual
+
+
+## Lado por el que entró o salió por última vez (1 izquierda, -1 derecha).
+func exit_side() -> float:
+	return _lado
 
 
 func busy() -> bool:
@@ -53,6 +61,7 @@ func board(vehicle) -> void:
 		return
 	_vehiculo = vehicle as VehicleBody3D
 	var rapidez := Vector2(_vehiculo.linear_velocity.x, _vehiculo.linear_velocity.z).length()
+	_lado = 1.0
 	_preparar_puntos()
 	_origen = _jugador.global_position
 	_origen_yaw = _jugador.rotation.y
@@ -77,6 +86,7 @@ func leave(vehicle) -> void:
 	if not (vehicle is VehicleBody3D):
 		return
 	_vehiculo = vehicle as VehicleBody3D
+	_lado = VehicleAccess.exit_side(_vehiculo, _jugador)
 	_preparar_puntos()
 	_conduciendo = false
 	var rapidez := Vector2(_vehiculo.linear_velocity.x, _vehiculo.linear_velocity.z).length()
@@ -178,12 +188,14 @@ func _finalizar_salida() -> void:
 
 func _preparar_puntos() -> void:
 	var base := _vehiculo.global_transform.basis
-	_puerta = _vehiculo.global_position + base * PUERTA + Vector3.UP * _altura_suelo(
-		_vehiculo.global_position + base * PUERTA)
+	var puerta := Vector3(PUERTA.x * _lado, PUERTA.y, PUERTA.z)
+	var suelo := Vector3(SUELO.x * _lado, SUELO.y, SUELO.z)
+	_puerta = _vehiculo.global_position + base * puerta + Vector3.UP * _altura_suelo(
+		_vehiculo.global_position + base * puerta)
 	_asiento = _vehiculo.global_position + base * ASIENTO + Vector3.UP * _altura_suelo(
 		_vehiculo.global_position + base * Vector3(ASIENTO.x, 0.0, ASIENTO.z))
-	_suelo = _vehiculo.global_position + base * SUELO + Vector3.UP * _altura_suelo(
-		_vehiculo.global_position + base * SUELO)
+	_suelo = _vehiculo.global_position + base * suelo + Vector3.UP * _altura_suelo(
+		_vehiculo.global_position + base * suelo)
 	_asiento_local = _vehiculo.to_local(_asiento)
 
 
