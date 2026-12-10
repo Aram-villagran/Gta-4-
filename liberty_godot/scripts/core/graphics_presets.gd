@@ -54,7 +54,7 @@ static func save_id(id: String) -> void:
 ## entorno o la cámara (herramientas, arranques raros), se omite esa parte.
 ## SSR, SSIL, SDFGI y SSAO quedan apagados en todos los presets (la iGPU no los
 ## paga). No toca densidades de niebla ni energía/sombra on-off de sol y luna:
-## las reescribe DayNight cada frame.
+## las escribe DayNight cuando cambia la hora.
 static func apply(tree: SceneTree, viewport: Viewport, id: String) -> void:
 	var preset: Dictionary = PRESETS.get(id, PRESETS[DEFAULT])
 	if viewport != null:

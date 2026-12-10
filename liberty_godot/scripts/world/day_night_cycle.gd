@@ -11,6 +11,10 @@ const DUSK_START := 210.0
 const NIGHT_START := 270.0
 const DAWN_START := 420.0
 const DAWN_END := 470.0
+## Cambio mínimo del factor solar para reescribir cielo, entorno y luces. Cada
+## escritura al ProceduralSkyMaterial recalcula su radiancia en GPU (~2,4 ms en
+## la iGPU), así que de día y de noche (factor fijo) no se escribe nada.
+const SUN_EPSILON := 0.004
 
 const DAY_SUN_COLOR := Color(1.0, 0.95, 0.84)
 const DUSK_SUN_COLOR := Color(1.0, 0.56, 0.3)
@@ -43,9 +47,16 @@ var _sky: ProceduralSkyMaterial = null
 var _lights: Array[Dictionary] = []
 var _emissives: Array[Dictionary] = []
 var _registered_ids: Dictionary = {}
+## Factor solar aplicado por última vez; -1 obliga a aplicar en el próximo ciclo.
+var _applied_sun := -1.0
 
 
 func _ready() -> void:
+	# Las luces del grupo "night_lights" se registran al entrar al árbol, no
+	# con una búsqueda por frame (que asignaba un Array cada cuadro).
+	get_tree().node_added.connect(_on_node_added)
+	for node in get_tree().get_nodes_in_group(&"night_lights"):
+		_on_node_added(node)
 	_update_cycle()
 
 
@@ -59,6 +70,7 @@ func set_time(seconds: float) -> void:
 	time_of_day = fmod(seconds, day_length)
 	if time_of_day < 0.0:
 		time_of_day += day_length
+	_applied_sun = -1.0
 	_update_cycle()
 
 
@@ -86,9 +98,20 @@ func _update_cycle() -> void:
 	if night_now != night:
 		night = night_now
 		phase_changed.emit(night)
+	if not _needs_apply(sun):
+		return
+	_applied_sun = sun
 	_apply_sky(sun)
 	_apply_sun_and_moon(sun)
 	_apply_night_sources()
+
+
+## Solo se reescribe si el factor solar se movió lo bastante o si llegó a un
+## extremo exacto (0 o 1), para que el día y la noche queden en su valor final.
+func _needs_apply(sun: float) -> bool:
+	if _applied_sun < 0.0 or absf(sun - _applied_sun) >= SUN_EPSILON:
+		return true
+	return sun != _applied_sun and (sun == 0.0 or sun == 1.0)
 
 
 ## Fracción de luz solar: 1 de día, 0 de noche, con crepúsculos suaves.
@@ -109,22 +132,35 @@ func _bind_scene() -> void:
 	if tree == null:
 		return
 	if _sun == null or not is_instance_valid(_sun):
-		_sun = tree.get_first_node_in_group("sun") as DirectionalLight3D
+		_sun = tree.get_first_node_in_group(&"sun") as DirectionalLight3D
+		if _sun != null:
+			_applied_sun = -1.0
 	if _moon == null or not is_instance_valid(_moon):
-		_moon = tree.get_first_node_in_group("moon") as DirectionalLight3D
+		_moon = tree.get_first_node_in_group(&"moon") as DirectionalLight3D
+		if _moon != null:
+			_applied_sun = -1.0
 	if _environment == null:
-		var world_env := tree.get_first_node_in_group("world_environment") as WorldEnvironment
+		var world_env := tree.get_first_node_in_group(&"world_environment") as WorldEnvironment
 		if world_env != null:
 			_environment = world_env.environment
+			_applied_sun = -1.0
 	if _environment != null and _sky == null and _environment.sky != null:
 		var material := _environment.sky.sky_material
 		if material is ProceduralSkyMaterial:
 			_sky = material
-	# Luces marcadas en la escena con el grupo "night_lights".
-	for node in tree.get_nodes_in_group("night_lights"):
-		if node is Light3D and not _registered_ids.has(node.get_instance_id()):
-			_registered_ids[node.get_instance_id()] = true
-			_lights.append({"node": weakref(node), "base": node.light_energy})
+			_applied_sun = -1.0
+
+
+## Luces marcadas en la escena con el grupo "night_lights" (los grupos de un
+## .tscn ya están puestos cuando el nodo entra al árbol).
+func _on_node_added(node: Node) -> void:
+	if not node is Light3D or not node.is_in_group(&"night_lights"):
+		return
+	if _registered_ids.has(node.get_instance_id()):
+		return
+	_registered_ids[node.get_instance_id()] = true
+	_lights.append({"node": weakref(node), "base": (node as Light3D).light_energy})
+	_applied_sun = -1.0
 
 
 func _apply_sky(sun: float) -> void:
