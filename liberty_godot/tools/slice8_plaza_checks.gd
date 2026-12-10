@@ -7,12 +7,12 @@ extends RefCounted
 const URBAN_TEST := "res://tools/slice8_urban_plazas.gd"
 const POOL_TEST := "res://tools/slice8_pool_party.gd"
 
-## [nombre en Slice7World, ancla esperada, lleva marca en el radar]
+## [nombre en Slice7World, ancla esperada, nombre de su marca en el radar]
 const MOUNTED := [
-	["MarketPlaza", Vector3(-31.0, 0.18, -42.0), true],
-	["FountainPlaza", Vector3(19.0, 0.18, 58.0), false],
-	["CheckpointPlaza", Vector3(83.5, 0.18, -56.5), false],
-	["PoolParty", Vector3(312.0, 0.4, 0.0), true],
+	["MarketPlaza", Vector3(-31.0, 0.18, -42.0), "Mercado Norte"],
+	["FountainPlaza", Vector3(19.0, 0.18, 58.0), "Plaza Sur"],
+	["CheckpointPlaza", Vector3(83.5, 0.18, -56.5), "Retén Noreste"],
+	["PoolParty", Vector3(312.0, 0.4, 0.0), "Pool Party SFW"],
 ]
 
 var _tree: SceneTree = null
@@ -56,7 +56,7 @@ func world_step() -> void:
 		_check.call(not zone.is_awake(), "[42w] la fiesta duerme con el jugador lejos (sin coste en el centro)")
 
 
-func _check_mounted(node: Node3D, label: String, anchor: Vector3, marker: bool) -> void:
+func _check_mounted(node: Node3D, label: String, anchor: Vector3, marker: String) -> void:
 	_check.call(node != null, "[42w] %s instanciada en el mundo" % label)
 	if node == null:
 		return
@@ -65,5 +65,8 @@ func _check_mounted(node: Node3D, label: String, anchor: Vector3, marker: bool) 
 	var batches := root.find_children("*", "MultiMeshInstance3D", true, false).size()
 	_check.call(root.has_meta(&"render_optimized") and batches > 0,
 		"[42w] %s pasa por RenderOpt.optimize_world (%d lotes)" % [label, batches])
-	_check.call(node.is_in_group(&"map_markers") == marker and (not marker or node.has_meta(&"map_color")),
-		"[42w] %s %s marca en el minimapa" % [label, "con" if marker else "sin"])
+	# El radar dibuja cada nodo de "map_markers" en su global_position con su "map_color".
+	var flat := Vector2(node.global_position.x - anchor.x, node.global_position.z - anchor.z)
+	_check.call(node.is_in_group(&"map_markers") and node.get_meta(&"map_color", null) is Color
+		and node.get_meta(&"map_label", "") == marker and flat.length() < 0.01,
+		"[42w] marca de minimapa «%s» en (%.1f, %.1f)" % [marker, anchor.x, anchor.z])

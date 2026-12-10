@@ -122,6 +122,8 @@ func _check_locomotion() -> void:
 	if visual == null or arbol == null:
 		return
 	await _bajar()
+	# Cruce (-50, 25) con calle libre en los cuatro sentidos: tras [93] podía quedar contra un muro.
+	_player.global_position = Vector3(-50.0, 1.0, 25.0)
 	await _esperar_hasta(func(): return bool(_player.call("is_on_floor")) \
 		and String(visual.call("current_action")) == "", TICKS_MAX)
 	_raton(MOUSE_BUTTON_RIGHT, false)

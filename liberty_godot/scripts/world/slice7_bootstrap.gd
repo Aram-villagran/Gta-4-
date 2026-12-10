@@ -41,7 +41,16 @@ const MARKERS := {
 	"PawnShop": Color(1.0, 0.8, 0.25),
 	"Wardrobe": Color(0.9, 0.4, 1.0),
 	"MarketPlaza": Color(1.0, 0.62, 0.2),
+	"FountainPlaza": Color(0.35, 0.75, 1.0),
+	"CheckpointPlaza": Color(0.95, 0.3, 0.35),
 	"PoolParty": Color(0.25, 0.9, 0.95),
+}
+## Nombre de la marca (meta "map_label"): se fija una vez al montar, no por frame.
+const MARKER_LABELS := {
+	"MarketPlaza": "Mercado Norte",
+	"FountainPlaza": "Plaza Sur",
+	"CheckpointPlaza": "Retén Noreste",
+	"PoolParty": "Pool Party SFW",
 }
 
 
@@ -75,6 +84,7 @@ func _spawn(node_name: String, path: String, anchor: Vector3) -> Node3D:
 	if MARKERS.has(node_name):
 		node.add_to_group("map_markers")
 		node.set_meta("map_color", MARKERS[node_name])
+		node.set_meta("map_label", MARKER_LABELS.get(node_name, node_name))
 	return node
 
 
