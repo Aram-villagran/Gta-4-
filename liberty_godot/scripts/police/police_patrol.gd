@@ -246,7 +246,7 @@ func _player_velocity() -> Vector3:
 
 
 func _deploy_officers() -> void:
-	var officer_scene = load("res://scenes/police/police_officer.tscn")
+	var officer_scene = preload("res://scenes/police/police_officer.tscn")
 	for i in 2:
 		var officer = officer_scene.instantiate()
 		officer.set_player_target(_player_ref)

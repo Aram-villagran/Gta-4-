@@ -5,6 +5,7 @@ extends RefCounted
 ## el tráfico sacan sus rutas de aquí.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const RoadGraphIndex := preload("res://scripts/world/road_graph_index.gd")
 
 ## Intersecciones que se prueban como entrada y salida de una ruta.
 const CANDIDATES := 3
@@ -107,18 +108,8 @@ static func _usable(astar: AStar3D, id: int) -> bool:
 
 ## Id del cruce seco con conexiones más cercano a una posición.
 static func _nearest_dry_id(position3: Vector3) -> int:
-	var astar := graph()
-	var reference := Vector3(position3.x, CityConfig.ROAD_Y, position3.z)
-	var best_id := -1
-	var best_dist := INF
-	for id in astar.get_point_count():
-		if not _usable(astar, id):
-			continue
-		var dist := astar.get_point_position(id).distance_to(reference)
-		if dist < best_dist:
-			best_dist = dist
-			best_id = id
-	return best_id
+	var ids := RoadGraphIndex.nearest(graph(), position3, 1)
+	return ids[0] if not ids.is_empty() else -1
 
 
 ## Nodo de la ciudad más cercano a un punto, limitado a los bordes. Si el
@@ -230,8 +221,9 @@ static func route(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var points := PackedVector3Array()
 	var best_cost := INF
 	var best_ids := PackedInt64Array()
+	var ends := _nearest(to)
 	for start in _nearest(from):
-		for end in _nearest(to):
+		for end in ends:
 			var ids := astar.get_id_path(start, end)
 			if ids.is_empty():
 				continue
@@ -288,13 +280,4 @@ static func blockade_point(from: Vector3, forward: Vector3) -> Vector3:
 ## lejana. Probar unas cuantas evita que la ruta arranque hacia atrás cuando el
 ## coche va a mitad de calle.
 static func _nearest(position3: Vector3) -> Array[int]:
-	var ids: Array[int] = []
-	var astar := graph()
-	var reference := Vector3(position3.x, CityConfig.ROAD_Y, position3.z)
-	for id in astar.get_point_count():
-		if _usable(astar, id):
-			ids.append(id)
-	ids.sort_custom(func(a: int, b: int) -> bool:
-		return astar.get_point_position(a).distance_to(reference) \
-			< astar.get_point_position(b).distance_to(reference))
-	return ids.slice(0, CANDIDATES)
+	return RoadGraphIndex.nearest(graph(), position3, CANDIDATES).duplicate()
