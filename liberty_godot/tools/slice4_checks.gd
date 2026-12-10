@@ -49,6 +49,7 @@ func advance(delta: float) -> void:
 	_time += delta
 	match _stage:
 		0:
+			_arm_pistol()  # la mira solo aparece con un arma empuñada
 			_stage_cycle()
 			_next()
 		1:
@@ -122,6 +123,14 @@ func _find_lamp() -> OmniLight3D:
 	for node in _district.find_children("LampLight", "OmniLight3D", true, false):
 		return node as OmniLight3D
 	return null
+
+
+## El jugador empieza con las manos libres (sin mira): empuña la pistola.
+func _arm_pistol() -> void:
+	var player := _tree.get_first_node_in_group("player")
+	var weapons: Node = player.get_node_or_null("WeaponSystem") if player != null else null
+	if weapons != null:
+		weapons.call("_switch_weapon", 0)
 
 
 func _stage_crosshair() -> void:

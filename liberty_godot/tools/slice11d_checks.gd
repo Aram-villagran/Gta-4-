@@ -112,7 +112,7 @@ func _rest_hour() -> void:
 	_check.call(is_equal_approx(fmod(before + 120.0, 480.0),
 		float(_day_night.get("time_of_day"))), "dormir adelanta 6 horas")
 
-## [123] La tecla 0 deja las manos vacías; elegir arma la devuelve a la mano.
+## [123] La tecla 1 deja las manos libres; elegir arma la devuelve a la mano.
 func _empty_hands() -> void:
 	print("[123] 5: manos vacías y arma en la mano derecha")
 	var weapons: Node = _player.get_node_or_null("WeaponSystem") if _player != null else null
@@ -129,14 +129,15 @@ func _empty_hands() -> void:
 	_check.call(bone != null and bone.bone_name == "hand_r",
 		"la malla cuelga del hueso de la mano derecha")
 	var pivot: Node3D = bone.get_node_or_null("WeaponPivot") if bone != null else null
-	_check.call(bool(weapons.call("is_armed")), "al empezar va armado")
+	weapons.call("_switch_weapon", int(weapons.call("current_index")))
 	await _esperar(3)
-	_check.call(pivot != null and pivot.visible, "el arma se ve sujeta en la mano")
-	weapons.call("_toggle_holster")
+	_check.call(bool(weapons.call("is_armed")) and pivot != null and pivot.visible,
+		"empuñada, el arma se ve sujeta en la mano")
+	weapons.call("select_slot", -1)  # ranura UNARMED (tecla 1)
 	await _esperar(3)
 	_check.call(not bool(weapons.call("is_armed")) \
 		and (pivot == null or not pivot.visible),
-		"la tecla 0 deja las manos vacías y sin malla")
+		"la ranura de manos libres deja la mano vacía y sin malla")
 	weapons.call("_switch_weapon", int(weapons.call("current_index")))
 	await _esperar(3)
 	_check.call(bool(weapons.call("is_armed")) and pivot != null and pivot.visible,

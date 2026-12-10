@@ -1,5 +1,5 @@
 extends Node
-## Armas del jugador (pistola a pulso): disparo, recarga, zoom y manos vacías.
+## Armas del jugador: disparo, recarga, zoom y manos libres (UNARMED, por defecto).
 
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
 const WeaponADS := preload("res://scripts/combat/weapon_ads.gd")
@@ -10,10 +10,7 @@ const MuzzleFlash := preload("res://scripts/combat/muzzle_flash.gd")
 const TracerFX := preload("res://scripts/visual/tracer_fx.gd")
 const WeaponProp := preload("res://scripts/combat/weapon_prop.gd")
 const ThreatRules := preload("res://scripts/police/threat_rules.gd")
-const KEY_SLOTS := {
-	KEY_1: WeaponDefs.PISTOL, KEY_2: WeaponDefs.RIFLE, KEY_3: WeaponDefs.ROCKET, KEY_4: WeaponDefs.SHOTGUN,
-	KEY_5: WeaponDefs.SNIPER, KEY_6: WeaponDefs.GRENADE, KEY_7: WeaponDefs.MOLOTOV, KEY_8: WeaponDefs.GRAVITY,
-}
+const WeaponSlots := preload("res://scripts/combat/weapon_slots.gd")
 const HEADSHOT_MULT := 2.4
 var _weapons: Array[Dictionary] = []
 var _current_weapon := WeaponDefs.PISTOL
@@ -21,8 +18,7 @@ var _fire_timer := 0.0
 var _reloading := false
 var _reload_timer := 0.0
 var _aiming := false
-var _holstered := false
-var _toggle_prev := false
+var _holstered := true  # UNARMED por defecto: manos libres al empezar
 var _gravity_unlocked := false
 var _ads = WeaponADS.new()
 var _player_ref = null
@@ -34,6 +30,7 @@ func _ready() -> void:
 	_weapons = WeaponDefs.build()
 	if _player_ref != null and _player_ref.is_in_group("player"):
 		add_child(WeaponProp.new())
+	_emit_weapon.call_deferred()  # el HUD arranca mostrando las manos libres
 
 func _get_camera():
 	if _camera_ref != null and is_instance_valid(_camera_ref): return _camera_ref
@@ -59,11 +56,8 @@ func _process(delta: float) -> void:
 
 func _handle_input() -> void:
 	if GlobalSignals.ui_blocking or GlobalSignals.is_player_dead: return
-	if Input.is_key_pressed(KEY_0) and not _toggle_prev: _toggle_holster()
-	_toggle_prev = Input.is_key_pressed(KEY_0)
-	for key in KEY_SLOTS:
-		if Input.is_key_pressed(key):
-			_switch_weapon(KEY_SLOTS[key])
+	var slot := WeaponSlots.pressed_slot()
+	if slot != WeaponSlots.NONE: select_slot(slot)
 	_aiming = not _holstered and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	if _holstered: return
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
@@ -80,13 +74,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not event is InputEventMouseButton: return
 	var button := event as InputEventMouseButton
-	if not button.pressed: return
-	if not _aiming or not _weapons[_current_weapon].has("zoom"):
+	if not button.pressed or GlobalSignals.ui_blocking or GlobalSignals.is_player_dead \
+			or (button.button_index != MOUSE_BUTTON_WHEEL_UP \
+			and button.button_index != MOUSE_BUTTON_WHEEL_DOWN):
 		return
-	if button.button_index == MOUSE_BUTTON_WHEEL_UP:
-		_ads.adjust_zoom(0.8)
-	elif button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-		_ads.adjust_zoom(-0.8)
+	var up := button.button_index == MOUSE_BUTTON_WHEEL_UP
+	# Apuntando con mira telescópica la rueda es zoom; si no, cambia de ranura.
+	if _aiming and _weapons[_current_weapon].has("zoom"):
+		_ads.adjust_zoom(0.8 if up else -0.8)
+	else:
+		select_slot(WeaponSlots.cycle(current_slot(), -1 if up else 1, _gravity_unlocked))
 	get_viewport().set_input_as_handled()
 
 ## FOV que pide a la cámara; 0 significa que no manda (en coche).
@@ -109,11 +106,15 @@ func _switch_weapon(index: int) -> void:
 	_holstered = false
 	_emit_weapon()
 
-## Tecla 0: enfunda (sin apuntar, sin disparar ni recargar) o desenfundar.
-func _toggle_holster() -> void:
-	_holstered = not _holstered
-	_reloading = false
-	_emit_weapon()
+## Teclas 1-9 y rueda (weapon_slots.gd). UNARMED: sin apuntar, disparar ni recargar.
+func select_slot(slot: int) -> void:
+	if slot != WeaponSlots.UNARMED: _switch_weapon(slot)
+	elif not _holstered:
+		_holstered = true; _reloading = false; _aiming = false
+		_emit_weapon()
+
+## Ranura activa: UNARMED con las manos libres o el índice del arma empuñada.
+func current_slot() -> int: return WeaponSlots.UNARMED if _holstered else _current_weapon
 
 func unlock_gravity() -> void:
 	_gravity_unlocked = true
@@ -123,7 +124,7 @@ func is_gravity_unlocked() -> bool: return _gravity_unlocked
 
 func _emit_weapon() -> void:
 	var data := _weapons[_current_weapon]
-	if _holstered: data = {"name": "Manos vacías", "ammo_current": 0, "ammo_max": 0}
+	if _holstered: data = {"name": "Manos libres", "ammo_current": 0, "ammo_max": 0}
 	emit_signal("weapon_changed", _current_weapon, data["name"],
 		data["ammo_current"], data["ammo_max"])
 

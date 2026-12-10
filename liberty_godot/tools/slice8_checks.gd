@@ -1,6 +1,7 @@
 extends Node
-## Rebanada 8: pitch y ADS de la cámara y persecución (ruta A*, acercamiento y reversa).
+## Rebanada 8: manos libres, pitch y ADS de cámara y persecución (A*, acercamiento, reversa).
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
+const Slice8Unarmed := preload("res://tools/slice8_unarmed.gd")
 const MouseLook := preload("res://scripts/player/mouse_look.gd")
 const CityGrid := preload("res://scripts/world/city_grid.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
@@ -18,10 +19,8 @@ var _tree: SceneTree = null; var _check: Callable = Callable()
 var _signals: Node = null; var _wanted: Node = null; var _district: Node = null
 var _player = null; var _rig = null; var _ws = null
 var _wall: StaticBody3D = null; var _floor: StaticBody3D = null
-var _patrol = null
-var _muted: Array[Node] = []
-var _chase_gap := 0.0; var _stuck_gap := 0.0
-var _steps: Array = []; var _step := 0; var _wait := 0.0
+var _patrol = null; var _muted: Array[Node] = []; var _unarmed = Slice8Unarmed.new()
+var _chase_gap := 0.0; var _stuck_gap := 0.0; var _steps: Array = []; var _step := 0; var _wait := 0.0
 
 
 func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
@@ -30,9 +29,10 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_wanted = tree.root.get_node_or_null("WantedManager")
 	_player = tree.get_first_node_in_group("player")
 	_rig = tree.get_first_node_in_group("camera")
-	if _player != null:
-		_ws = _player.get_node_or_null("WeaponSystem")
+	if _player != null: _ws = _player.get_node_or_null("WeaponSystem")
+	_unarmed.setup(tree, _player, _ws, check_cb)
 	_steps = [
+		[_unarmed.default_step, 0.2], [_unarmed.key_one_step, 0.2], [_unarmed.key_two_step, 0.1],
 		[_pitch_up, 0.8], [_pitch_down, 0.8], [_pitch_check, 0.7],
 		[_rifle_ads, 0.7], [_sniper_zoom, 0.1], [_wall_setup, 0.7],
 		[_wall_clear, 0.7], [_look_up_wall, 0.1], [_pursuit, 0.2],

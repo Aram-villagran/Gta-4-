@@ -134,7 +134,7 @@ func _check_drive_by() -> void:
 	_check.call(bool(weapons._weapons[0].get("drive_by")),
 		"la pistola lleva la marca drive_by")
 	_vehicle.add_to_group("player_vehicle")
-	weapons._current_weapon = 0
+	weapons._current_weapon = 0; weapons._holstered = false  # empuña la pistola
 	weapons._fire_timer = 0.0
 	var before: int = weapons._weapons[0]["ammo_current"]
 	weapons._try_fire()

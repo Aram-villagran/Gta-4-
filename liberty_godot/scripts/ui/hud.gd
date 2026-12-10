@@ -155,8 +155,8 @@ func _build_threat_indicator() -> void:
 	add_child(indicator)
 
 
-func _on_weapon_changed(_index: int, weapon_name: String, ammo: int, _ammo_max: int) -> void:
-	_weapon.text = "%s · %d" % [weapon_name, ammo]
+func _on_weapon_changed(_index: int, weapon_name: String, ammo: int, ammo_max: int) -> void:
+	_weapon.text = weapon_name if ammo_max <= 0 else "%s · %d" % [weapon_name, ammo]
 	_last_ammo = ammo
 
 
