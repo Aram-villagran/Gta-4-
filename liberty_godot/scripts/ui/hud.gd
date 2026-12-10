@@ -22,11 +22,15 @@ const MOVE_SPREAD_PX := 12.0
 const SHOT_SPREAD_PX := 6.0
 const SHOT_KICK_DECAY := 60.0
 const HITMARKER_TIME := 0.12
+const TEXT_INTERVAL := 0.07
 
 var _vehicle = null
 ## Caja de cambios del coche conducido, o null si no tiene (patrulleros de la
 ## policía): se cachea al subir para no preguntar por ella en cada frame.
 var _drivetrain = null
+## Radio del coche cacheada al subir; null si el vehículo no tiene.
+var _radio = null
+var _text_accum := 0.0
 var _player = null
 var _weapon_system = null
 var _eliminated: Control = null
@@ -70,6 +74,7 @@ func _on_player_damaged(amount: float, direction: Vector3) -> void:
 func set_vehicle(vehicle) -> void:
 	_vehicle = vehicle
 	_drivetrain = vehicle.get(&"drivetrain") if vehicle != null else null
+	_radio = vehicle.get_node_or_null("VehicleRadio") if vehicle != null else null
 	_speed.visible = vehicle != null
 	_gear.visible = _drivetrain != null
 	_minimap.set_vehicle(vehicle)
@@ -260,24 +265,35 @@ func _process(delta: float) -> void:
 		_hitmarker.visible = _hit_timer > 0.0 and not GlobalSignals.is_player_dead
 	if _eliminated != null:
 		_eliminated.visible = GlobalSignals.is_player_dead
-	if _player != null and is_instance_valid(_player):
-		_health.text = "Salud: %d · Chaleco: %d" % [roundi(_player.health), roundi(_player.armor)]
-		if _player.has_method("is_in_cover") and _player.is_in_cover():
-			_health.text += " · Cubierto"
+	_text_accum += delta
+	if _text_accum >= TEXT_INTERVAL:
+		_text_accum = 0.0
+		_update_texts()
 
+
+## Textos a ~14 Hz; solo se asigna .text si cambia lo formateado.
+func _update_texts() -> void:
+	if _player != null and is_instance_valid(_player):
+		var health := "Salud: %d · Chaleco: %d" % [roundi(_player.health), roundi(_player.armor)]
+		if _player.has_method("is_in_cover") and _player.is_in_cover():
+			health += " · Cubierto"
+		if health != _health.text:
+			_health.text = health
 	if _vehicle == null or not is_instance_valid(_vehicle):
 		return
-	_speed.text = "%d km/h" % roundi(_vehicle.speed_kmh())
-	var radio = _vehicle.get_node_or_null("VehicleRadio")
-	if radio != null and radio.has_method("current_name"):
-		var station: String = radio.current_name()
+	var speed := "%d km/h" % roundi(_vehicle.speed_kmh())
+	if _radio != null and is_instance_valid(_radio) and _radio.has_method("current_name"):
+		var station: String = _radio.current_name()
 		if station != "" and station != "Radio apagada":
-			_speed.text += " · ♪ " + station
+			speed += " · ♪ " + station
+	if speed != _speed.text:
+		_speed.text = speed
 	if _drivetrain == null:
 		return
-	if "reversing" in _vehicle and _vehicle.reversing:
-		_gear.text = "R · %d rpm" % roundi(_drivetrain.rpm)
-	else:
-		_gear.text = "Marcha %d · %d rpm" % [_drivetrain.gear, roundi(_drivetrain.rpm)]
+	var gear := "R · %d rpm" % roundi(_drivetrain.rpm) \
+		if "reversing" in _vehicle and _vehicle.reversing \
+		else "Marcha %d · %d rpm" % [_drivetrain.gear, roundi(_drivetrain.rpm)]
 	if _drivetrain.is_shifting():
-		_gear.text += " · Cambiando"
+		gear += " · Cambiando"
+	if gear != _gear.text:
+		_gear.text = gear

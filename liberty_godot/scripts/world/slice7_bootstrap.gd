@@ -9,6 +9,7 @@ const TransitShelters := preload("res://scripts/world/transit_shelters.gd")
 const HarborBoardwalk := preload("res://scripts/world/harbor_boardwalk.gd")
 const StreetProps := preload("res://scripts/world/street_props.gd")
 const RooftopDetails := preload("res://scripts/world/rooftop_details.gd")
+const NeonSigns := preload("res://scripts/world/street_neon_signs.gd")
 ## Módulos de geometría fija que RenderOptimizer funde en MultiMesh (los vagones
 ## y la superficie del agua quedan protegidos por el propio optimizador). Las
 ## plazas y la fiesta llevan script: se optimiza su raíz (o su layout) aparte.
@@ -66,6 +67,7 @@ func _ready() -> void:
 	HarborBoardwalk.build(self)
 	StreetProps.build(self)
 	RooftopDetails.build(self)
+	NeonSigns.build(self)
 	var hub := Node3D.new()
 	hub.name = "InteractHub"
 	hub.set_script(load("res://scripts/world/interact_hub.gd"))

@@ -13,6 +13,7 @@ var _screech: AudioStreamPlayer3D = null
 var _siren: AudioStreamPlayer3D = null
 var _brake: AudioStreamPlayer3D = null
 var _ui: AudioStreamPlayer = null
+var _patrol: Node3D = null  # patrulla que arrastra la sirena; caché del grupo
 
 
 func _ready() -> void:
@@ -52,12 +53,13 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if _siren == null:
 		return
-	var patrol := get_tree().get_first_node_in_group("police")
-	if patrol == null:
+	if not is_instance_valid(_patrol) or not _patrol.is_in_group("police"):
+		_patrol = get_tree().get_first_node_in_group("police") as Node3D
+	if _patrol == null:
 		if _siren.playing:
 			_siren.stop()
 		return
-	_siren.global_position = patrol.global_position
+	_siren.global_position = _patrol.global_position
 	if not _siren.playing:
 		_siren.play()
 

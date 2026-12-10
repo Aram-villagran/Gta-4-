@@ -118,6 +118,10 @@ func layout_step() -> void:
 			tops += 1
 	_check.call(roofs != null and roofs.get_child_count() > 0 and tops == roofs.get_child_count(),
 		"[42x] RooftopDetails en escena con %d azoteas vestidas" % tops)
+	var neon: Node = world.get_node_or_null("StreetNeonSigns")
+	var neon_labels := neon.find_children("*", "Label3D", false, false).size() if neon != null else 0
+	_check.call(neon != null and neon_labels == 24 and neon.get_node_or_null("Frames") != null,
+		"[42x] StreetNeonSigns en escena con sus 24 letreros (%d)" % neon_labels)
 	var spray := _plan(_tree.root.find_child("PayNSpray", true, false))
 	for label in ["GunStore", "Safehouse"]:
 		var box := _plan(world.get_node_or_null(label))

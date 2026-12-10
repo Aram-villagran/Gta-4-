@@ -24,6 +24,7 @@ var _ads = WeaponADS.new()
 var _player_ref = null
 var _camera_ref = null
 var _muzzle_flash: GPUParticles3D = null
+var _vehicle_cache: Node = null  # coche conducido; se revalida contra el grupo
 
 func _ready() -> void:
 	_player_ref = get_parent()
@@ -39,9 +40,9 @@ func _get_camera():
 	return _camera_ref
 
 func _player_vehicle():
-	for node in get_tree().get_nodes_in_group("player_vehicle"):
-		if is_instance_valid(node): return node
-	return null
+	if not is_instance_valid(_vehicle_cache) or not _vehicle_cache.is_in_group("player_vehicle"):
+		_vehicle_cache = get_tree().get_first_node_in_group("player_vehicle")
+	return _vehicle_cache
 
 func _process(delta: float) -> void:
 	if _fire_timer > 0.0: _fire_timer -= delta

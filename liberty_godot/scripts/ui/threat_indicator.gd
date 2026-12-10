@@ -13,6 +13,9 @@ const LABEL_SIZE := 10
 
 var _time := 0.0
 var _witness = null
+var _last_threat := -1
+var _last_state := ""
+var _last_flags := -1
 
 
 func _ready() -> void:
@@ -22,8 +25,27 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	visible = WantedManager.threat >= 15.0 or _witness_calling()
-	queue_redraw()
+	var threat: float = WantedManager.threat
+	var state := WantedManager.threat_state()
+	var calling := _witness_calling()
+	var flags := 1 if calling else 0
+	if threat > 0.0 and WantedManager.unseen_for() > ThreatRules.GRACE:
+		flags |= 2
+	var step := roundi(threat * 2.0)
+	if step != _last_threat or state != _last_state or flags != _last_flags:
+		_last_threat = step
+		_last_state = state
+		_last_flags = flags
+		queue_redraw()
+	var shown := threat >= 15.0 or calling
+	if shown != visible:
+		visible = shown
+		queue_redraw()
+	# El pulso de lockdown se anima con modulate: sin un redibujo por frame.
+	if state == ThreatRules.STATE_LOCKDOWN:
+		modulate.a = 0.7 + 0.3 * sin(_time * TAU)
+	elif modulate.a != 1.0:
+		modulate.a = 1.0
 
 
 func _draw() -> void:
@@ -31,9 +53,6 @@ func _draw() -> void:
 	var calling := _witness_calling()
 	var state := WantedManager.threat_state()
 	var color := _state_color(state)
-	if state == ThreatRules.STATE_LOCKDOWN:
-		# Pulso suave de 1 Hz; no cambia tamaño ni posición.
-		color.a = 0.7 + 0.3 * sin(_time * TAU)
 	var center := Vector2(RADIUS + 6.0, size.y * 0.5)
 	var track := color
 	track.a = 0.22

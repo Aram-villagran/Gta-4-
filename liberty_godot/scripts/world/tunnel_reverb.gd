@@ -33,6 +33,7 @@ var _effect_index := -1
 var _reverb: AudioEffectReverb = null
 var _reverb_on := false
 var _player_inside := false
+var _player: Node3D = null  # jugador cacheado mientras siga vivo
 
 func _init() -> void:
 	# El grupo queda disponible incluso antes de entrar al árbol.
@@ -166,7 +167,7 @@ func _add_static_box(box_name: String, size: Vector3, position3: Vector3,
 func _physics_process(_delta: float) -> void:
 	# La comprobación por límites cubre también los teletransportes, que no
 	# disparan body_entered si el cuerpo aparece ya dentro del área.
-	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var player := _find_player()
 	if player == null:
 		if _player_inside:
 			exit(null)
@@ -176,6 +177,12 @@ func _physics_process(_delta: float) -> void:
 		enter(player)
 	elif not inside and _player_inside:
 		exit(player)
+
+## Jugador cacheado: el grupo se consulta solo cuando la referencia deja de valer.
+func _find_player() -> Node3D:
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+	return _player
 
 func _on_body_entered(body: Node3D) -> void:
 	if body.is_in_group("player"):

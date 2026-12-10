@@ -62,6 +62,9 @@ var _pitch := 0.0
 var _pitch_target := 0.0
 var _recoil := 0.0
 var _weapon_system: Node = null
+## Rayo de suelo reutilizado: cada tick solo se mueven los extremos.
+var _ray := PhysicsRayQueryParameters3D.new()
+var _ray_exclude: Array[RID] = []
 
 
 func _ready() -> void:
@@ -69,6 +72,8 @@ func _ready() -> void:
 	arm.margin = COLLISION_MARGIN
 	arm.collision_mask = 1
 	arm.spring_length = FOOT_LENGTH
+	_ray.collision_mask = 1
+	_ray.exclude = _ray_exclude
 
 
 func set_crouched(value: bool) -> void:
@@ -83,6 +88,10 @@ func set_target(target: Node3D, driving: bool) -> void:
 	_mode = 0
 	_look_yaw = 0.0
 	_look_idle = 0.0
+	_ray_exclude.clear()
+	if target != null and target is CollisionObject3D:
+		_ray_exclude.append((target as CollisionObject3D).get_rid())
+	_ray.exclude = _ray_exclude
 	if target != null and target is CollisionObject3D:
 		arm.add_excluded_object((target as CollisionObject3D).get_rid())
 	_apply_mode()
@@ -201,11 +210,9 @@ func _physics_process(delta: float) -> void:
 func _lift_above_ground() -> void:
 	var floor_y := _target.global_position.y
 	if _target is CollisionObject3D:
-		var query := PhysicsRayQueryParameters3D.create(
-			_target.global_position + Vector3.UP * 1.5,
-			_target.global_position + Vector3.DOWN * 3.0, 1,
-			[_target.get_rid()])
-		var hit: Dictionary = _target.get_world_3d().direct_space_state.intersect_ray(query)
+		_ray.from = _target.global_position + Vector3.UP * 1.5
+		_ray.to = _target.global_position + Vector3.DOWN * 3.0
+		var hit: Dictionary = _target.get_world_3d().direct_space_state.intersect_ray(_ray)
 		if not hit.is_empty():
 			floor_y = hit["position"].y
 	var lowest := floor_y + GROUND_CLEARANCE
