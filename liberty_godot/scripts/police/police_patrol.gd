@@ -5,7 +5,7 @@ const VehicleMotion := preload("res://scripts/vehicle/vehicle_motion.gd")
 const VehicleFX := preload("res://scripts/visual/vehicle_fx.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
-const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
+const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd"); const PatrolDriver := preload("res://scripts/police/patrol_driver.gd")
 const WHEEL_RADIUS := 0.33
 const WHEELBASE := 2.60
 const TRACK_WIDTH := 1.55
@@ -53,6 +53,9 @@ var _deploy_timer := 0.0
 var _officers_deployed := 0
 var _max_officers := 2
 var _override := false
+## Lo conduce el jugador (game_manager): la IA se apaga, ver patrol_driver.gd.
+var controlled := false:
+	set(v): controlled = v; PatrolDriver.on_control(self, v)
 var _aim_point: Vector3 = Vector3.ZERO
 
 var _route_target: Vector3 = Vector3.ZERO
@@ -84,6 +87,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if controlled: PatrolDriver.read(self)
 	if _override:
 		var manual_speed := linear_velocity.dot(-global_transform.basis.z)
 		_drive(manual_speed, delta)

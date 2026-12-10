@@ -1,7 +1,9 @@
 extends RefCounted
 ## Rebanada 8, pasos [41d]: el HUD aguanta que el jugador conduzca un patrullero,
 ## que no tiene caja de cambios (drivetrain). Un Logger cuenta los errores que
-## salgan de hud.gd mientras dura la prueba. Slice8Checks encadena los pasos.
+## salgan de hud.gd mientras dura la prueba. También comprueba que la IA del
+## patrullero no conduce mientras lo lleva el jugador ni tras bajarse.
+## Slice8Checks encadena los pasos.
 
 const PATROL_SCENE := "res://scenes/police/police_patrol.tscn"
 
@@ -25,6 +27,7 @@ var _check: Callable = Callable()
 var _hud = null
 var _patrol = null
 var _errors := HudErrors.new()
+var _start := Vector3.ZERO
 
 
 func setup(tree: SceneTree, district: Node, player, check_cb: Callable) -> void:
@@ -43,10 +46,10 @@ func board_step() -> void:
 	_tree.root.add_child(_patrol)
 	var side: Vector3 = _player.global_transform.basis.x
 	_patrol.global_position = _player.global_position + Vector3(side.x, 0.0, side.z).normalized() * 3.0 + Vector3.UP * 0.5
-	_patrol.set_physics_process(false)  # sin IA: el coche no arranca solo
 	_patrol.set("_max_officers", 0)
 	_check.call(_patrol.get(&"drivetrain") == null, "el patrullero no tiene drivetrain")
 	_district.call("_enter_vehicle", _patrol)
+	_start = _patrol.global_position
 	_check.call(_hud._vehicle == _patrol and _hud._speed.visible and not _hud._gear.visible,
 		"el HUD muestra la velocidad del patrullero y oculta la marcha")
 
@@ -58,6 +61,7 @@ func ride_step() -> void:
 	_check.call(String(_hud._speed.text).contains("km/h"), "el velocímetro sigue al patrullero (%s)" % _hud._speed.text)
 	_check.call(_errors.count == 0, "conducir el patrullero no dispara errores en el HUD (%d %s)"
 		% [_errors.count, _errors.last])
+	_check.call(_patrol.get(&"controlled") == true and not _ai_ran(), "la IA del patrullero no conduce con el jugador al volante (%.2f m)" % _drift())
 	_district.call("_exit_vehicle")
 
 
@@ -67,6 +71,8 @@ func exit_step() -> void:
 	_check.call(_errors.count == 0 and _hud._vehicle == null and not _hud._gear.visible,
 		"al bajar del patrullero el HUD vuelve a pie sin errores")
 	_check.call(not bool(_player.call("is_boarding")), "el jugador termina de bajar del patrullero")
+	_check.call(_patrol.get(&"controlled") != true and not _ai_ran() and _drift() < 1.5,
+		"al bajar, el patrullero queda aparcado sin IA (%.2f m)" % _drift())
 	OS.remove_logger(_errors)
 	_patrol.queue_free()
 	_patrol = null
@@ -84,3 +90,13 @@ func exit_step() -> void:
 	_check.call(_hud._gear.visible and (gear.begins_with("Marcha") or gear.begins_with("R ")),
 		"un coche civil sigue mostrando la marcha (%s)" % gear)
 	_hud.set_vehicle(null)
+
+
+## La IA toma al jugador como objetivo en su primer tick: si no lo tiene, no corrió.
+func _ai_ran() -> bool:
+	return is_instance_valid(_patrol.get(&"_player_ref"))
+
+
+func _drift() -> float:
+	var d: Vector3 = _patrol.global_position - _start
+	return Vector2(d.x, d.z).length()
