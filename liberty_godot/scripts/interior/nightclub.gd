@@ -10,8 +10,8 @@ const ClubInteractions := preload("res://scripts/interior/club_interactions.gd")
 const TriangleLayout := preload("res://scripts/world/the_triangle_layout.gd")
 const TriangleCast := preload("res://scripts/world/the_triangle_cast.gd")
 const TriangleZone := preload("res://scripts/world/the_triangle_zone.gd")
+const TriangleInteract := preload("res://scripts/world/the_triangle_interact.gd")
 
-const VIP_COST_HEALTH := 50
 const VIP_PRIVATE_COST := 100
 const INTERACT_RANGE := 3.0
 
@@ -25,6 +25,7 @@ var _music: Node = null
 var _stage: Node = null
 var _vip: Node = null
 var _interactions: Node = null
+var _triangle: Node = null
 
 @onready var _hud_prompt = null
 
@@ -72,14 +73,10 @@ func _process(_delta: float) -> void:
 	_near_station = ""
 	_prompt = ""
 
-	if p.distance_to(_station_world(_bar_position)) < INTERACT_RANGE:
-		_near_station = "bar"
-		_prompt = "E — Comprar bebida (+salud, $%d)" % VIP_COST_HEALTH
-	elif p.distance_to(_station_world(_vip_position)) < INTERACT_RANGE:
-		_near_station = "vip"
-		_prompt = "E — Cabina VIP: baile privado ($%d) · salud y chaleco al 100%% · -1 estrella" \
-			% VIP_PRIVATE_COST
-	elif p.distance_to(_station_world(_exit_position)) < INTERACT_RANGE:
+	# Barra y privados los decide The Triangle (desarmado y con fiesta).
+	_near_station = _triangle.station(to_local(p))
+	_prompt = _triangle.prompt()
+	if _near_station == "" and p.distance_to(_station_world(_exit_position)) < INTERACT_RANGE:
 		_near_station = "exit"
 		_prompt = "E — Salir del club"
 
@@ -96,27 +93,15 @@ func interact() -> void:
 		return
 	match _near_station:
 		"bar":
-			_buy_health()
-		"vip":
-			_buy_vip()
+			_triangle.order_drink()
+		"private":
+			_triangle.toggle_private()
 		"exit":
 			GlobalSignals.emit_exit_interior()
 
 
 func get_near_station() -> String:
 	return _near_station
-
-
-func _buy_health() -> void:
-	if has_money(VIP_COST_HEALTH):
-		_spend(VIP_COST_HEALTH)
-		if _player_ref.has_method("heal"):
-			_player_ref.heal(40.0)
-
-
-func _buy_vip() -> void:
-	if _vip != null:
-		_vip.start_private_dance()
 
 
 func has_money(amount: int) -> bool:
@@ -258,6 +243,9 @@ func _build_triangle() -> void:
 	var zone := TriangleZone.new()
 	add_child(zone)
 	zone.setup(self, cast, layout, _stage)
+	_triangle = TriangleInteract.new()
+	add_child(_triangle)
+	_triangle.setup(self, zone, cast, _vip, layout.zone("Bar"))
 
 
 func get_exit_position() -> Vector3:
@@ -270,3 +258,7 @@ func get_stage() -> Node:
 
 func get_vip() -> Node:
 	return _vip
+
+
+func get_triangle_interact() -> Node:
+	return _triangle

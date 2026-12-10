@@ -189,12 +189,18 @@ func _stage_bar() -> void:
 	money.add(100)
 	_bar_money = money.money
 	_player.health = 50.0
+	var ws = _player.get_node_or_null("WeaponSystem")
+	var slot: int = ws.current_slot() if ws != null else -1
+	if ws != null:
+		ws.select_slot(-1)  # la barra solo atiende desarmado
 	_club._near_station = "bar"
 	_club.interact()
-	_check.call(money.money == _bar_money - 50,
-		"la barra de bebidas cobra $50")
-	_check.call(_player.health == 90.0,
-		"la bebida cura 40 de salud (%d)" % roundi(_player.health))
+	_check.call(money.money == _bar_money - 25,
+		"la barra de bebidas cobra $25")
+	_check.call(_player.health == 75.0,
+		"la bebida cura 25 de salud (%d)" % roundi(_player.health))
+	if ws != null:
+		ws.select_slot(slot)
 
 
 ## El jugador sube al sedán y un barril detona junto a la puerta: el coche

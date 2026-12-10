@@ -84,9 +84,9 @@ func _update_label() -> void:
 	if station == "bar":
 		for i in DRINKS.size():
 			lines.append("%d — %s ($%d)" % [i + 1, DRINKS[i]["name"], DRINKS[i]["cost"]])
-		lines.append("E — Bebida de la casa ($50)")
-	elif station == "vip" and _vip != null:
-		lines.append("E — Baile privado ($100 · 12 s · -%d estrellas)" % PRIVATE_STARS)
+		lines.append("E — Pedir bebida ($25) · agua gratis sin saldo")
+	elif station == "private":
+		lines.append("Privado: rutina del reparto · la búsqueda baja un 25 % más rápido")
 	elif station != "":
 		lines.append("T — Propina ($%d) · F — No tocar" % TIP_COST)
 	if _drunk > 0.0:

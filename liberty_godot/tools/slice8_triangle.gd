@@ -5,6 +5,8 @@ extends RefCounted
 ## del reparto y pelea dentro (huida, guardias, búsqueda y dos agentes).
 
 const Cast := preload("res://scripts/world/the_triangle_cast.gd")
+const Interact := preload("res://scripts/world/the_triangle_interact.gd")
+const ThreatRules := preload("res://scripts/police/threat_rules.gd")
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
 const WeaponSlots := preload("res://scripts/combat/weapon_slots.gd")
 const CLUB_SCENE := "res://scenes/interior/nightclub.tscn"
@@ -17,18 +19,21 @@ var _tree: SceneTree = null; var _district: Node = null; var _player = null; var
 var _check: Callable = Callable(); var _wanted: Node = null; var _club: Node3D = null
 var _zone: Node = null; var _cast: Node3D = null; var _layout: Node3D = null
 var _home := Vector3.ZERO; var _slot := WeaponSlots.UNARMED; var _anim_pos := 0.0
+var _interact: Node = null; var _cash := 0; var _money: Node = null
 
 
 func setup(tree: SceneTree, district: Node, player, check_cb: Callable) -> void:
 	_tree = tree; _district = district; _player = player; _check = check_cb
 	_wanted = tree.root.get_node_or_null("WantedManager")
+	_money = tree.root.get_node_or_null("GlobalMoney")
 	if _player != null:
 		_ws = _player.get_node_or_null("WeaponSystem")
 
 
 func steps() -> Array:
 	return [[spawn_step, 0.2], [build_step, 0.0], [cast_step, 0.0], [enter_step, 0.4],
-		[refuge_step, 0.2], [budget_step, 0.25], [brawl_step, 0.3], [exit_step, 0.0]]
+		[refuge_step, 0.2], [bar_step, 0.0], [private_step, 0.0], [budget_step, 0.25],
+		[block_step, 0.3], [brawl_step, 0.3], [exit_step, 0.0]]
 
 
 func spawn_step() -> void:
@@ -132,12 +137,87 @@ func budget_step() -> void:
 		_cast._process(1.0 / 75.0)
 	var average := float(Time.get_ticks_usec() - start) / 60.0
 	_check.call(average < BUDGET_USEC, "el reparto cuesta %.0f µs por cuadro (< %.0f)" % [average, BUDGET_USEC])
-	print("[41n] Pelea dentro: se corta la fiesta y reaccionan guardias y policía")
-	var melee = _player.get_node_or_null("PlayerMelee")
-	if melee != null:
-		melee.swings += 1
-	else:
+
+
+func bar_step() -> void:
+	print("[41p] Barra desarmado: bebida de $25 (+25 HP), gesto de 1,4 s y enfriamiento de 4 s")
+	_interact = _club.get_node_or_null("TheTriangleInteract")
+	var file := FileAccess.open("res://scripts/world/the_triangle_interact.gd", FileAccess.READ)
+	var lines := file.get_as_text().split("\n").size() - 1 if file != null else 9999
+	_check.call(_interact != null and lines <= 220, "the_triangle_interact.gd existe con ≤ 220 líneas (%d)" % lines)
+	if _interact == null:
+		return
+	_cash = _money.money
+	_money.money = 60
+	_player.health = 50.0
+	_check.call(_interact.station(Interact.BAR) == "bar" and _interact.prompt() == Interact.PROMPT_DRINK,
+		"en la barra aparece «%s»" % _interact.prompt())
+	var bartender: AnimationPlayer = _interact.get("_bartender_anim")
+	_check.call(_interact.order_drink() and _player.health == 75.0 and _money.money == 35,
+		"la bebida cura +25 HP (%d) y cobra $25 ($%d)" % [roundi(_player.health), _money.money])
+	_check.call(_interact.is_serving() and _interact.glass().visible and bartender != null
+		and bartender.current_animation == Interact.SERVE_CLIP, "el camarero sirve con el vaso cacheado")
+	_check.call(not _interact.order_drink() and _player.health == 75.0 and _money.money == 35,
+		"el enfriamiento de 4 s bloquea una segunda bebida")
+	_interact._process(Interact.COOLDOWN + 0.1)
+	_check.call(not _interact.is_serving() and not _interact.glass().visible
+		and _interact.cooldown_left() == 0.0, "al terminar el gesto el vaso se guarda")
+	_money.money = 0
+	_interact.station(Interact.BAR)
+	_check.call(_interact.prompt() == Interact.PROMPT_WATER and _interact.order_drink()
+		and _player.health == 100.0 and _money.money == 0, "sin saldo el agua es gratis y también cura")
+	_interact._process(Interact.COOLDOWN + 0.1)
+
+
+func private_step() -> void:
+	print("[41q] Privado desarmado: asiento de $100, cámara ambiental y búsqueda 25 % más rápida")
+	if _interact == null or _wanted == null:
+		return
+	_money.money = 150
+	var spot: Vector3 = _player.global_position
+	var camera := _tree.root.get_viewport().get_camera_3d()
+	_check.call(_interact.station(Interact.PRIVATE) == "private" and _interact.toggle_private()
+		and _interact.is_seated() and not _player.active and _money.money == 50,
+		"E sienta al jugador en el privado y cobra $100")
+	_check.call(_interact.private_camera() != null
+		and _tree.root.get_viewport().get_camera_3d() == _interact.private_camera()
+		and _cast.is_partying(), "cámara ambiental del privado con la rutina del reparto")
+	var before: float = _wanted.threat
+	_wanted._process(1.0)
+	var seated_drop: float = before - _wanted.threat
+	var normal_drop: float = before - ThreatRules.decay(before, 1.0)
+	_check.call(seated_drop > 0.0 and absf(seated_drop - (before - ThreatRules.decay(before, 1.25))) < 0.001
+		and seated_drop > normal_drop * 1.2, "sentado la búsqueda decae un 25 %% más rápido (%.3f frente a %.3f)"
+		% [seated_drop, normal_drop])
+	_check.call(_interact.station(Interact.PRIVATE) == "private" and _interact.toggle_private()
+		and not _interact.is_seated() and _player.active and _player.global_position.distance_to(spot) < 0.01
+		and _tree.root.get_viewport().get_camera_3d() == camera, "E le levanta limpio en su sitio y con su cámara")
+	before = _wanted.threat
+	_wanted._process(1.0)
+	_check.call(_wanted.threat == before and _wanted.in_refuge(), "de pie en el club la búsqueda queda congelada")
+	_wanted.set_stars(2)
+
+
+func block_step() -> void:
+	print("[41r] Sacar un arma apaga barra y privados y corta la fiesta")
+	if _interact == null or _ws == null:
 		_zone.trigger_brawl()
+		return
+	_ws.select_slot(WeaponDefs.PISTOL)
+	_check.call(_interact.station(Interact.BAR) == "" and _interact.station(Interact.PRIVATE) == ""
+		and not _interact.order_drink() and not _interact.sit_private(), "armado no hay barra ni privado")
+	_ws.select_slot(WeaponSlots.UNARMED)
+	_money.money = 100
+	_check.call(_interact.sit_private(), "desarmado vuelve a poder sentarse")
+	_ws.select_slot(WeaponDefs.PISTOL)
+	_interact._process(0.1)
+	_check.call(not _interact.is_seated() and _player.active and _zone.in_brawl() and not _interact.can_use(),
+		"al desenfundar sentado se levanta y estalla la pelea")
+	_ws.select_slot(WeaponSlots.UNARMED)
+	_check.call(_interact.station(Interact.BAR) == "" and not _interact.order_drink(),
+		"con la fiesta cortada la barra deja de atender")
+	_money.money = _cash
+	print("[41n] Pelea dentro: se corta la fiesta y reaccionan guardias y policía")
 
 
 func brawl_step() -> void:

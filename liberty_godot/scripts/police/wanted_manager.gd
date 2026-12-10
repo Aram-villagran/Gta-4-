@@ -37,6 +37,8 @@ var _lockdown_contact := 0.0
 ## Refugio (The Triangle): la búsqueda queda anclada al perímetro del local.
 var _refuge := false
 var _refuge_point := Vector3.ZERO
+## Ritmo de decaimiento dentro del refugio: 0 lo congela, 1.25 es un 25 % más rápido.
+var _refuge_rate := 0.0
 
 
 func _ready() -> void:
@@ -59,6 +61,8 @@ func _process(delta: float) -> void:
 	_player_dead = false
 	if _refuge:
 		_last_seen_time = _time
+		if _refuge_rate > 0.0 and threat > 0.0:
+			threat = ThreatRules.decay(threat, delta * _refuge_rate); _sync()
 	if threat <= 0.0 or _time - _last_seen_time < ThreatRules.GRACE:
 		return
 	threat = ThreatRules.decay(threat, delta)
@@ -163,6 +167,11 @@ func search_center() -> Vector3:
 func set_refuge(active: bool, point := Vector3.ZERO) -> void:
 	_refuge = active
 	_refuge_point = point
+	_refuge_rate = _refuge_rate if active else 0.0
+
+
+func set_refuge_rate(rate: float) -> void:
+	_refuge_rate = maxf(rate, 0.0)
 
 
 func in_refuge() -> bool:
