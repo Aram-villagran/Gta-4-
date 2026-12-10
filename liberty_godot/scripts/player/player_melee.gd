@@ -87,7 +87,8 @@ func tick(delta: float) -> void:
 ## Manos libres, a pie, en el suelo, vivo y sin menús ni rehén en brazos.
 ## El modo puños de MeleeCombat (tecla X) tiene su propio clic.
 func can_attack() -> bool:
-	if _player == null or GlobalSignals.ui_blocking or GlobalSignals.is_player_dead:
+	if _player == null or not is_instance_valid(_player) or not _player.is_inside_tree() \
+			or GlobalSignals.ui_blocking or GlobalSignals.is_player_dead:
 		return false
 	if GlobalSignals.melee_mode or not _player.active or _player.is_dead():
 		return false
@@ -163,10 +164,10 @@ func _strike() -> void:
 	var results: Array[Dictionary] = _player.get_world_3d().direct_space_state.intersect_shape(_query, MAX_HITS)
 	var victim: Node = null
 	for result in results:
-		var body: Node = result["collider"]
-		if body == null or not body.has_method("take_damage") or not (body is Node3D):
+		var body = result.get("collider")
+		if not is_instance_valid(body) or not (body is Node3D) or not body.has_method("take_damage"):
 			continue
-		var id := body.get_instance_id()
+		var id: int = body.get_instance_id()
 		if _hit_ids.has(id):
 			continue
 		var to_target: Vector3 = (body as Node3D).global_position - origin
@@ -178,7 +179,7 @@ func _strike() -> void:
 		_hit_ids[_hit_count] = id
 		_hit_count += 1
 		_hit(body, direction)
-		if victim == null:
+		if victim == null and is_instance_valid(body):
 			victim = body
 	if victim != null:
 		_alert(origin, victim)
@@ -189,8 +190,14 @@ func _hit(body: Node, direction: Vector3) -> void:
 	body.take_damage(DAMAGE[_step], velocity, true)
 	RagdollSpawner.damp_next = 0.0
 	landed += 1
-	if body.get(&"_active") != false:
+	if is_instance_valid(body) and not _inactive(body):
 		MeleeReactions.apply(body, velocity, _step == DAMAGE.size() - 1)
+
+## Fuera de juego solo si `_active` es un bool en false: ExplosiveProp usa un
+## `static var _active` entero (contador) y compararlo con false rompía el golpe.
+static func _inactive(node: Object) -> bool:
+	var flag = node.get(&"_active")
+	return flag is bool and not flag
 
 ## Los civiles a menos de 14 m huyen y el más cercano denuncia la agresión.
 func _alert(position: Vector3, victim: Node) -> void:
@@ -202,10 +209,10 @@ func _alert(position: Vector3, victim: Node) -> void:
 	var nearest: Node = null
 	var best := limit
 	for ped in get_tree().get_nodes_in_group("pedestrians"):
-		if ped == victim or not (ped is Node3D) or ped.get(&"_active") == false:
+		if ped == victim or not is_instance_valid(ped) or not (ped is Node3D) or _inactive(ped):
 			continue
 		var d2 := position.distance_squared_to((ped as Node3D).global_position)
-		if d2 > limit or not ped.has_method("get_state"):
+		if d2 > limit or not ped.has_method("get_state") or not ped.has_method("trigger_panic"):
 			continue
 		if d2 < best and ped.get_state() != "dead" and ped.get_state() != "downed":
 			best = d2
