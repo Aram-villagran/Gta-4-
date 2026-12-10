@@ -1,0 +1,69 @@
+extends RefCounted
+## [42w] Plazas urbanas y fiesta en la piscina montadas en el mundo: delega en las
+## pruebas aisladas ([42u] y [42p]) y comprueba el montaje de Slice7World (anclas,
+## lotes de RenderOpt, marcas de radar y layout de la fiesta sin doble desplazamiento).
+## Se cargan en ejecución: con -s el runner compila antes de registrar los autoloads
+## y las plazas usan GlobalMoney, así que un preload las dejaría sin script.
+const URBAN_TEST := "res://tools/slice8_urban_plazas.gd"
+const POOL_TEST := "res://tools/slice8_pool_party.gd"
+
+## [nombre en Slice7World, ancla esperada, lleva marca en el radar]
+const MOUNTED := [
+	["MarketPlaza", Vector3(-31.0, 0.18, -42.0), true],
+	["FountainPlaza", Vector3(19.0, 0.18, 58.0), false],
+	["CheckpointPlaza", Vector3(83.5, 0.18, -56.5), false],
+	["PoolParty", Vector3(312.0, 0.4, 0.0), true],
+]
+
+var _tree: SceneTree = null
+var _player = null
+var _check: Callable = Callable()
+
+
+func setup(tree: SceneTree, player, _weapons, check_cb: Callable) -> void:
+	_tree = tree; _player = player; _check = check_cb
+
+
+func steps() -> Array:
+	return [[isolated_step, 0.2], [world_step, 0.1]]
+
+
+## Las pruebas aisladas montan y liberan sus propias instancias de forma síncrona.
+func isolated_step() -> void:
+	load(URBAN_TEST).run(_check)
+	load(POOL_TEST).run(_check)
+
+
+func world_step() -> void:
+	var world: Node = _tree.root.find_child("Slice7World", true, false)
+	_check.call(world != null, "[42w] Slice7World montado en el distrito")
+	if world == null:
+		return
+	for spec in MOUNTED:
+		_check_mounted(world.get_node_or_null(spec[0]), spec[0], spec[1], spec[2])
+	var zone: Node3D = world.get_node_or_null("PoolParty")
+	if zone == null:
+		return
+	var layout: Node3D = zone.layout()
+	_check.call(layout != null and layout.global_position.distance_to(zone.global_position) < 0.01,
+		"[42w] el layout de la fiesta coincide con su zona (sin doble ancla)")
+	var stall: Node3D = zone.bar_stall()
+	_check.call(stall != null and stall.is_in_group(&"interactables")
+		and stall.global_position.distance_to(zone.global_position) < 30.0,
+		"[42w] la barra de la fiesta es interactuable y está junto a la piscina")
+	if _player != null and _player.global_position.distance_to(zone.global_position) > 120.0:
+		zone.update_activation(_player.global_position)
+		_check.call(not zone.is_awake(), "[42w] la fiesta duerme con el jugador lejos (sin coste en el centro)")
+
+
+func _check_mounted(node: Node3D, label: String, anchor: Vector3, marker: bool) -> void:
+	_check.call(node != null, "[42w] %s instanciada en el mundo" % label)
+	if node == null:
+		return
+	_check.call(node.global_position.distance_to(anchor) < 0.01, "[42w] %s en su ancla %s" % [label, anchor])
+	var root: Node = node.layout() if node.has_method(&"layout") else node
+	var batches := root.find_children("*", "MultiMeshInstance3D", true, false).size()
+	_check.call(root.has_meta(&"render_optimized") and batches > 0,
+		"[42w] %s pasa por RenderOpt.optimize_world (%d lotes)" % [label, batches])
+	_check.call(node.is_in_group(&"map_markers") == marker and (not marker or node.has_meta(&"map_color")),
+		"[42w] %s %s marca en el minimapa" % [label, "con" if marker else "sin"])

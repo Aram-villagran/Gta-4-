@@ -6,8 +6,10 @@ extends Node3D
 
 const RenderOpt := preload("res://scripts/world/render_optimizer.gd")
 ## Módulos de geometría fija que RenderOptimizer funde en MultiMesh (los vagones
-## y la superficie del agua quedan protegidos por el propio optimizador).
-const OPTIMIZED := ["HarborWater", "ElevatedTrain"]
+## y la superficie del agua quedan protegidos por el propio optimizador). Las
+## plazas y la fiesta llevan script: se optimiza su raíz (o su layout) aparte.
+const OPTIMIZED := ["HarborWater", "ElevatedTrain", "MarketPlaza", "FountainPlaza",
+	"CheckpointPlaza", "PoolParty"]
 
 const MODULES := [
 	["HarborWater", "res://scripts/world/harbor_water.gd", Vector3.ZERO],
@@ -25,6 +27,10 @@ const MODULES := [
 	["LibertyDiner", "res://scripts/world/liberty_diner.gd", Vector3(-25.0, 0.18, 67.0)],
 	["PawnShop", "res://scripts/world/pawn_shop.gd", Vector3(75.0, 0.18, 67.0)],
 	["Wardrobe", "res://scripts/world/wardrobe.gd", Vector3(-12.0, 0.18, 17.0)],
+	["MarketPlaza", "res://scripts/world/urban_market_plaza.gd", Vector3(-31.0, 0.18, -42.0)],
+	["FountainPlaza", "res://scripts/world/urban_fountain_plaza.gd", Vector3(19.0, 0.18, 58.0)],
+	["CheckpointPlaza", "res://scripts/world/urban_checkpoint_plaza.gd", Vector3(83.5, 0.18, -56.5)],
+	["PoolParty", "res://scripts/world/pool_party_zone.gd", Vector3(312.0, 0.4, 0.0)],
 ]
 
 ## Locales con marca propia en el radar: color del punto en el minimapa.
@@ -34,6 +40,8 @@ const MARKERS := {
 	"LibertyDiner": Color(1.0, 0.45, 0.3),
 	"PawnShop": Color(1.0, 0.8, 0.25),
 	"Wardrobe": Color(0.9, 0.4, 1.0),
+	"MarketPlaza": Color(1.0, 0.62, 0.2),
+	"PoolParty": Color(0.25, 0.9, 0.95),
 }
 
 
@@ -62,7 +70,7 @@ func _spawn(node_name: String, path: String, anchor: Vector3) -> Node3D:
 		node.setup(anchor)
 	add_child(node)
 	if node_name in OPTIMIZED:
-		RenderOpt.optimize_world(node)
+		RenderOpt.optimize_world(node.layout() if node.has_method(&"layout") else node)
 	# Los locales entrables llevan su punto de color en el radar.
 	if MARKERS.has(node_name):
 		node.add_to_group("map_markers")
