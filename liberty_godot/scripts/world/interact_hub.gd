@@ -5,14 +5,21 @@ extends Node3D
 ## está lejos, así que aquí solo se elige el más próximo con texto válido.
 
 const GROUP := &"interactables"
-## Se consulta cada frame: la lista del grupo se cachea y solo se renueva
-## cuando cambia su tamaño, para no asignar un Array nuevo por frame.
+## Un barrido sirve a prompt_for e interact durante este intervalo (~10 Hz).
+const REFRESH_MS := 100
+## La lista del grupo se cachea y solo se renueva cuando cambia su tamaño.
 var _nodes: Array[Node] = []
 var _count := -1
+var _player = null
+var _stamp := -REFRESH_MS
+var _best: Node3D = null
+var _best_text := ""
 
 
-func _candidate(player) -> Node3D:
-	var best: Node3D = null
+## Una sola pasada: sin arrays ni diccionarios temporales por barrido.
+func _scan(player) -> void:
+	_best = null
+	_best_text = ""
 	var best_distance := INF
 	var count := get_tree().get_node_count_in_group(GROUP)
 	if count != _count:
@@ -30,23 +37,33 @@ func _candidate(player) -> Node3D:
 		var distance: float = player.global_position.distance_to(node.global_position)
 		if distance < best_distance:
 			best_distance = distance
-			best = node
-	return best
+			_best = node
+			_best_text = text
+
+
+func _refresh(player) -> void:
+	var now := Time.get_ticks_msec()
+	if player == _player and now - _stamp < REFRESH_MS \
+			and (_best == null or is_instance_valid(_best)):
+		return
+	_player = player
+	_stamp = now
+	_scan(player)
 
 
 ## Texto que debe mostrar el HUD, o "" si no hay nada al alcance.
 func prompt_for(player) -> String:
 	if player == null or not is_instance_valid(player):
 		return ""
-	var node := _candidate(player)
-	return node.get_prompt(player) if node != null else ""
+	_refresh(player)
+	return _best_text
 
 
 ## Ejecuta la interacción más cercana y devuelve su mensaje.
 func interact(player) -> String:
 	if player == null or not is_instance_valid(player):
 		return ""
-	var node := _candidate(player)
-	if node == null:
+	_refresh(player)
+	if _best == null or not is_instance_valid(_best):
 		return ""
-	return str(node.interact(player))
+	return str(_best.interact(player))

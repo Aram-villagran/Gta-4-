@@ -11,6 +11,9 @@ const WALK_SPEED := 2.2
 const SHOOT_RANGE := 14.0
 const LOS_RANGE := 90.0
 const LOS_INTERVAL := 0.25
+## La evasión se recalcula a ~11 Hz y se reutiliza el vector entre ticks.
+const AVOID_INTERVAL := 0.09
+const PROBE_ANGLE := TAU / 12.0               # 30° a cada lado de la marcha
 const SHOOT_COOLDOWN := 0.9
 const DAMAGE := 12.0
 const GRAVITY := 9.8
@@ -27,6 +30,13 @@ var _has_los := false
 var _active := true
 var _collision_shape: CollisionShape3D = null
 var _mesh: Node3D = null
+# Consultas compartidas: ni el parámetro de raycast ni las exclusiones se
+# instancian por tick (solo se rellenan los mismos objetos).
+var _ray_query := PhysicsRayQueryParameters3D.new()
+var _ray_exclude: Array[RID] = []
+var _no_exclude: Array[RID] = []
+var _avoid_timer := 0.0
+var _avoid_vector := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -70,9 +80,17 @@ func _sees_player() -> bool:
 	var to: Vector3 = _player_target.global_position + Vector3.UP * 1.0
 	if from.distance_to(to) > LOS_RANGE:
 		return false
-	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var hit := _cast(from, to, _no_exclude)
 	return hit.is_empty() or to.distance_to(hit["position"]) < 1.2
+
+
+## Raycast con el parámetro compartido: rellena y reutiliza `_ray_query`.
+func _cast(from: Vector3, to: Vector3, exclude: Array[RID]) -> Dictionary:
+	_ray_query.from = from
+	_ray_query.to = to
+	_ray_query.collision_mask = 1
+	_ray_query.exclude = exclude
+	return get_world_3d().direct_space_state.intersect_ray(_ray_query)
 
 
 ## Desagro público: suelta el objetivo y exige el enfriamiento completo antes
@@ -129,7 +147,7 @@ func _physics_process(delta: float) -> void:
 		target_vel = direction * speed
 	elif dist < SHOOT_RANGE * 0.3:
 		target_vel = -direction * speed
-	target_vel += _avoidance(direction) * speed
+	target_vel += _avoid_step(direction, delta) * speed
 
 	# La bahía no tiene suelo: el oficial se detiene en el borde del muelle.
 	if CityConfig.over_water(global_position + target_vel * delta, 0.5):
@@ -154,20 +172,30 @@ func _physics_process(delta: float) -> void:
 		_shoot_at_target()
 
 
+## Evasión con throttle: recalcula a ~11 Hz y reutiliza el vector entre ticks.
+func _avoid_step(direction: Vector3, delta: float) -> Vector3:
+	_avoid_timer -= delta
+	if _avoid_timer <= 0.0:
+		_avoid_timer = AVOID_INTERVAL
+		_avoid_vector = _avoidance(direction)
+	return _avoid_vector
+
+
 ## Raycasts laterales a ±30°: si hay una pared al paso, se abre al otro lado.
 func _avoidance(direction: Vector3) -> Vector3:
 	if direction.length() < 0.1:
 		return Vector3.ZERO
-	var excluded: Array[RID] = [get_rid()]
+	_ray_exclude.resize(1)
+	_ray_exclude[0] = get_rid()
 	if _player_target is CollisionObject3D:
-		excluded.append(_player_target.get_rid())
-	var space := get_world_3d().direct_space_state
+		_ray_exclude.resize(2)
+		_ray_exclude[1] = _player_target.get_rid()
 	var from := global_position + Vector3.UP * 1.0
 	var right := Vector3(-direction.z, 0.0, direction.x)
-	for side in [-1.0, 1.0]:
-		var probe: Vector3 = direction.rotated(Vector3.UP, side * deg_to_rad(30.0)) * 2.5
-		var query := PhysicsRayQueryParameters3D.create(from, from + probe, 1, excluded)
-		if not space.intersect_ray(query).is_empty():
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		var probe: Vector3 = direction.rotated(Vector3.UP, side * PROBE_ANGLE) * 2.5
+		if not _cast(from, from + probe, _ray_exclude).is_empty():
 			return right * -side
 	return Vector3.ZERO
 
@@ -179,12 +207,9 @@ func _shoot_at_target() -> void:
 	var dir: Vector3 = (to - from).normalized()
 
 	# Verificar línea de visión
-	var space_state = get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(from, to)
-	query.collision_mask = 1
-	var result = space_state.intersect_ray(query)
+	var result := _cast(from, to, _no_exclude)
 
-	if result and result.collider != _player_target:
+	if not result.is_empty() and result.collider != _player_target:
 		return  # Obstáculo en medio
 
 	# Aplicar daño al jugador (si tiene método)

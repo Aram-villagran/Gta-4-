@@ -15,8 +15,12 @@ const WALL_HEIGHT := 4.6
 const ZONE_HALF_X := 4.2
 const ZONE_HALF_Z := 5.6
 const ZONE_MAX_Y := 2.5
+## El grupo "vehicles" se reescanea como mucho a este ritmo.
+const SEARCH_INTERVAL := 0.25
 
 var _vehicle = null
+var _cached_vehicle = null
+var _search_timer := 0.0
 var _timer := SERVICE_TIME
 var _serving := false
 var _retry_cooldown := 0.0
@@ -44,7 +48,7 @@ func _physics_process(delta: float) -> void:
 	_retry_cooldown = maxf(_retry_cooldown - delta, 0.0)
 	_update_message(delta)
 
-	var vehicle = _find_vehicle()
+	var vehicle = _refresh_vehicle(delta)
 	_vehicle = vehicle
 	if vehicle == null:
 		_serving = false
@@ -84,8 +88,21 @@ func is_serving() -> bool:
 	return _serving
 
 
+## Devuelve el vehículo cacheado y solo reescanea el grupo cada
+## SEARCH_INTERVAL, o al instante si la referencia cacheada dejó de ser válida.
+func _refresh_vehicle(delta: float):
+	_search_timer -= delta
+	if _cached_vehicle != null and is_instance_valid(_cached_vehicle) \
+			and _search_timer > 0.0:
+		return _cached_vehicle
+	_search_timer = SEARCH_INTERVAL
+	_cached_vehicle = _find_vehicle()
+	return _cached_vehicle
+
+
+## Recorrido único del grupo; AiScheduler reutiliza la lista cacheada del frame.
 func _find_vehicle():
-	for node in get_tree().get_nodes_in_group("vehicles"):
+	for node in AiScheduler.nodes(&"vehicles"):
 		if not is_instance_valid(node):
 			continue
 		var local: Vector3 = to_local(node.global_position)
@@ -184,6 +201,7 @@ func _build_sign() -> void:
 	label.pixel_size = 0.011
 	label.modulate = Color(0.14, 0.09, 0.02)
 	label.position = Vector3(0.0, WALL_HEIGHT + 1.3, front + 0.02)
+	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(label)
 
 	_status = Label3D.new()
@@ -194,6 +212,7 @@ func _build_sign() -> void:
 	_status.outline_size = 12
 	_status.outline_modulate = Color(0.05, 0.03, 0.0)
 	_status.position = Vector3(0.0, WALL_HEIGHT - 0.5, front + 0.1)
+	_status.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_status)
 
 	_sign_light = OmniLight3D.new()

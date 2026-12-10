@@ -10,6 +10,8 @@ const PROMPT_EXIT := "E — Bajar del vehículo"
 const PROMPT_CLUB := "E — Entrar al Club The Triangle"
 const PROMPT_EJECT := "¡Sin cinturón! Has salido eyectado por el parabrisas"
 const CLUB_BUILD_Y := -200.0
+## El barrido de interactuables se refresca a ~10 Hz, no en cada tick físico.
+const PROMPT_INTERVAL := 0.1
 
 const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
@@ -29,6 +31,9 @@ var _club_scene: PackedScene = null
 var _return_position := Vector3.ZERO
 var _notice := ""
 var _notice_timer := 0.0
+var _garage_text := ""
+var _hub_text := ""
+var _prompt_accum := 0.0
 
 
 func _ready() -> void:
@@ -52,25 +57,33 @@ func _physics_process(delta: float) -> void:
 	if _notice_timer > 0.0:
 		_notice_timer -= delta
 	if GlobalSignals.is_player_dead:
+		_prompt_accum = PROMPT_INTERVAL
 		hud.set_prompt("")
 		return
 	if _in_club:
 		return
-	var garage_prompt := _garage_prompt()
-	var hub_prompt := _interact_prompt()
+	_prompt_accum += delta
+	if _prompt_accum >= PROMPT_INTERVAL:
+		_prompt_accum = 0.0
+		_refresh_near()
 	if _vehicle != null:
-		hud.set_prompt(_notice if _notice_timer > 0.0 else (garage_prompt if garage_prompt != "" else (hub_prompt if hub_prompt != "" else PROMPT_EXIT)))
+		hud.set_prompt(_notice if _notice_timer > 0.0 else (_garage_text if _garage_text != "" else (_hub_text if _hub_text != "" else PROMPT_EXIT)))
 		_near = null; _near_club = false
 		return
-
-	_near = _nearest_vehicle()
-	_near_club = _is_near_club()
-
 	if _near != null: hud.set_prompt(PROMPT_ENTER)
 	elif _near_club: hud.set_prompt(PROMPT_CLUB)
-	elif garage_prompt != "": hud.set_prompt(garage_prompt)
-	elif hub_prompt != "": hud.set_prompt(hub_prompt)
+	elif _garage_text != "": hud.set_prompt(_garage_text)
+	elif _hub_text != "": hud.set_prompt(_hub_text)
 	else: hud.set_prompt("")
+
+
+## Barrido de candidatos a ~10 Hz; entre ticks se reutiliza lo cacheado.
+func _refresh_near() -> void:
+	_garage_text = _garage_prompt()
+	_hub_text = _interact_prompt()
+	if _vehicle == null:
+		_near = _nearest_vehicle()
+		_near_club = _is_near_club()
 
 
 ## Texto del comercio o punto de interés más cercano (Rebanada 7).
@@ -116,6 +129,7 @@ func _toggle_action() -> void:
 		return
 	if player.is_boarding():
 		return
+	_refresh_near()
 	if _in_club:
 		var station := ""
 		if _club != null:
