@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
+const MeleeReactions := preload("res://scripts/combat/melee_reactions.gd")
 
 ## Velocidad de carrera persiguiendo y de ronda con cero estrellas.
 const SPEED := 5.8
@@ -102,6 +103,7 @@ func _stand_guard(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not _active:
 		return
+	if has_meta(&"melee_t") and MeleeReactions.tick(self, delta): return  # golpe recibido
 	_update_senses(delta)
 	if not _is_hostile():
 		_stand_guard(delta)

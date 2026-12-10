@@ -6,6 +6,7 @@ const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 const PedestrianNav := preload("res://scripts/pedestrian/pedestrian_nav.gd")
 const PedestrianAnim := preload("res://scripts/pedestrian/pedestrian_anim.gd")
 const PedAnimator := preload("res://scripts/pedestrian/ped_animator.gd")
+const MeleeReactions := preload("res://scripts/combat/melee_reactions.gd")
 
 const WALK_SPEED := 2.2
 const FLEE_SPEED := 6.5
@@ -49,6 +50,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if not _active:
 		return
+	if has_meta(&"melee_t") and MeleeReactions.tick(self, delta): return  # golpe recibido
 
 	if not is_instance_valid(_player_ref):
 		_player_ref = get_tree().get_first_node_in_group("player")

@@ -74,8 +74,8 @@ func _ready() -> void:
 	_anim = PlayerAnim.new(); _anim.name = "AnimationDriver"
 	add_child(_anim); _anim.setup(self, _visual); add_child(PlayerAudio.new())
 	_weapon_system = _montar("WeaponSystem", "res://scripts/combat/weapon_system.gd")
-	_montar("HumanShield", "res://scripts/combat/human_shield.gd")
-	_montar("MeleeCombat", "res://scripts/combat/melee_combat.gd")
+	_montar("HumanShield", "res://scripts/combat/human_shield.gd"); _montar("MeleeCombat", "res://scripts/combat/melee_combat.gd")
+	_montar("PlayerMelee", "res://scripts/player/player_melee.gd")  # golpes con las manos libres
 
 ## Arma, escudo humano y combate a puños: cada uno es un hijo con script propio.
 func _montar(nombre: String, ruta: String) -> Node:

@@ -8,6 +8,10 @@ const Rig := preload("res://scripts/visual/character_rig_visual.gd")
 const TARGET_HEIGHT := 1.8
 const HALF_HEIGHT := TARGET_HEIGHT * 0.5
 ## [hueso, hijo que marca su extremo, articulación, masa, radio de cápsula]
+## Amortiguación de un solo uso para el próximo ragdoll (muertes a puñetazos):
+## quien la fija la devuelve a 0 tras el golpe; _launch también la consume.
+static var damp_next := 0.0
+
 const BONES := [
 	["pelvis", "spine_01", "none", 14.0, 0.13],
 	["spine_01", "spine_02", "cone", 10.0, 0.115],
@@ -193,7 +197,10 @@ static func _launch(bones: Array[PhysicalBone3D], impulse: Vector3) -> void:
 		bone.linear_velocity = push
 		bone.angular_velocity = Vector3(
 			randf_range(-3.0, 3.0), randf_range(-3.0, 3.0), randf_range(-3.0, 3.0))
+		if damp_next > 0.0:
+			bone.linear_damp = damp_next; bone.angular_damp = damp_next * 2.0
 		if bone.bone_name == "spine_02":
 			trunk = bone
+	damp_next = 0.0
 	if trunk != null:
 		trunk.apply_central_impulse(impulse * 4.0)

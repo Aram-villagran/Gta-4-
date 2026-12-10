@@ -43,6 +43,7 @@ const CRIME_DELTAS := {
 	"car_theft": 10.0,
 	"run_over": 15.0,
 	"shots_fired": 3.0,
+	"assault": 8.0,
 }
 const SHOT_DELTAS := {
 	"pistol": 3.0, "shotgun": 4.0, "rifle": 2.0, "sniper": 5.0,
