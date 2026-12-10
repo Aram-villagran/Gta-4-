@@ -8,13 +8,11 @@ const PedestrianAnim := preload("res://scripts/pedestrian/pedestrian_anim.gd")
 const PedAnimator := preload("res://scripts/pedestrian/ped_animator.gd")
 const MeleeReactions := preload("res://scripts/combat/melee_reactions.gd")
 const NpcTalk := preload("res://scripts/pedestrian/npc_talk.gd")
-
 const WALK_SPEED := 2.2
 const FLEE_SPEED := 6.5
 const ACCELERATION := 8.0
 const JUMP_VELOCITY := 4.5
 const GRAVITY := 9.8
-
 ## IA
 const SIDEWALK_HEIGHT := 0.18
 const WANDER_RADIUS := 12.0

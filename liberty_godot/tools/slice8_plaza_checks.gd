@@ -6,6 +6,9 @@ extends RefCounted
 ## y las plazas usan GlobalMoney, así que un preload las dejaría sin script.
 const URBAN_TEST := "res://tools/slice8_urban_plazas.gd"
 const POOL_TEST := "res://tools/slice8_pool_party.gd"
+const CityConfig := preload("res://scripts/world/city_config.gd")
+## [42x] Margen mínimo (m) entre un local y el bordillo de cualquier calzada.
+const CURB_MARGIN := 1.5
 
 ## [nombre en Slice7World, ancla esperada, nombre de su marca en el radar]
 const MOUNTED := [
@@ -25,7 +28,7 @@ func setup(tree: SceneTree, player, _weapons, check_cb: Callable) -> void:
 
 
 func steps() -> Array:
-	return [[isolated_step, 0.2], [world_step, 0.1]]
+	return [[isolated_step, 0.2], [world_step, 0.1], [layout_step, 0.1]]
 
 
 ## Las pruebas aisladas montan y liberan sus propias instancias de forma síncrona.
@@ -70,3 +73,68 @@ func _check_mounted(node: Node3D, label: String, anchor: Vector3, marker: String
 	_check.call(node.is_in_group(&"map_markers") and node.get_meta(&"map_color", null) is Color
 		and node.get_meta(&"map_label", "") == marker and flat.length() < 0.01,
 		"[42w] marca de minimapa «%s» en (%.1f, %.1f)" % [marker, anchor.x, anchor.z])
+
+
+## [42x] Mobiliario integrado (parabuses y paseo del muelle) y locales sin solapes.
+func layout_step() -> void:
+	var world: Node = _tree.root.find_child("Slice7World", true, false)
+	if world == null:
+		_check.call(false, "[42x] Slice7World montado para revisar el trazado")
+		return
+	var shelters: Node = world.get_node_or_null("TransitShelters")
+	var stops: Array = _tree.get_nodes_in_group(&"transit_shelter")
+	_check.call(shelters != null and shelters.is_in_group(&"transit_shelters") and stops.size() == 6,
+		"[42x] TransitShelters en escena con sus 6 parabuses (%d)" % stops.size())
+	var store := _plan(world.get_node_or_null("Store247"))
+	var clear := 0
+	for stop in stops:
+		if not _plan(stop).intersects(store):
+			clear += 1
+	_check.call(stops.size() == 6 and clear == 6, "[42x] ningún parabús pisa el 24/7")
+	var boardwalk: Node = world.get_node_or_null("HarborBoardwalk")
+	var cargo: Node = boardwalk.get_node_or_null("CargoCollision") if boardwalk != null else null
+	_check.call(cargo != null and cargo.get_child_count() == 3, "[42x] HarborBoardwalk en escena con sus 3 contenedores sólidos")
+	if boardwalk != null:
+		var deck := _plan(boardwalk)
+		var party := _plan(world.get_node_or_null("PoolParty"))
+		var stray := 0
+		for mesh in boardwalk.find_children("*", "MeshInstance3D", true, false):
+			if _plan(mesh).intersects(party):
+				stray += 1
+		_check.call(deck.position.x >= 296.0 and deck.end.x <= 330.0 and stray == 0,
+			"[42x] el paseo queda sobre el muelle (x %.1f..%.1f) y fuera de Pool Party" % [deck.position.x, deck.end.x])
+	var spray := _plan(_tree.root.find_child("PayNSpray", true, false))
+	for label in ["GunStore", "Safehouse"]:
+		var box := _plan(world.get_node_or_null(label))
+		_check.call(box.has_volume() and not _on_street(box), "[42x] %s dentro de su manzana a ≥ %.1f m de la calzada" % [label, CURB_MARGIN])
+		_check.call(box.has_volume() and not box.intersects(spray), "[42x] %s no solapa Pay 'n' Spray" % label)
+
+
+## Planta (AABB global) de la geometría visible de un nodo; vacía si no existe.
+func _plan(node: Node) -> AABB:
+	var out := AABB()
+	if node == null:
+		return out
+	var parts := node.find_children("*", "GeometryInstance3D", true, false)
+	if node is GeometryInstance3D:
+		parts.append(node)
+	var first := true
+	for part in parts:
+		if part is MultiMeshInstance3D or part is GPUParticles3D or part is Label3D:
+			continue
+		var box: AABB = part.global_transform * part.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return out
+
+
+## Cierto si la planta entra en alguna calzada ensanchada con el margen de bordillo.
+func _on_street(box: AABB) -> bool:
+	var half := CityConfig.STREET_WIDTH * 0.5 + CURB_MARGIN
+	for x in CityConfig.streets_x():
+		if box.position.x < x + half and box.end.x > x - half:
+			return true
+	for z in CityConfig.streets_z():
+		if box.position.z < z + half and box.end.z > z - half:
+			return true
+	return false

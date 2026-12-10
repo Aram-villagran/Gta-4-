@@ -5,6 +5,8 @@ extends Node3D
 ## no tumbar el resto durante el desarrollo.
 
 const RenderOpt := preload("res://scripts/world/render_optimizer.gd")
+const TransitShelters := preload("res://scripts/world/transit_shelters.gd")
+const HarborBoardwalk := preload("res://scripts/world/harbor_boardwalk.gd")
 ## Módulos de geometría fija que RenderOptimizer funde en MultiMesh (los vagones
 ## y la superficie del agua quedan protegidos por el propio optimizador). Las
 ## plazas y la fiesta llevan script: se optimiza su raíz (o su layout) aparte.
@@ -15,8 +17,8 @@ const MODULES := [
 	["HarborWater", "res://scripts/world/harbor_water.gd", Vector3.ZERO],
 	["ElevatedTrain", "res://scripts/world/elevated_train.gd", Vector3.ZERO],
 	["Tunnel", "res://scripts/world/tunnel_reverb.gd", Vector3.ZERO],
-	["GunStore", "res://scripts/shops/gun_store.gd", Vector3(106.0, 0.18, 25.0)],
-	["Safehouse", "res://scripts/world/safehouse.gd", Vector3(-25.0, 0.18, 17.0)],
+	["GunStore", "res://scripts/shops/gun_store.gd", Vector3(109.0, 0.18, 8.0)],
+	["Safehouse", "res://scripts/world/safehouse.gd", Vector3(-84.0, 0.18, 61.5)],
 	["StreetEconomy", "res://scripts/world/street_economy.gd", Vector3.ZERO],
 	["StreetRace", "res://scripts/world/street_race.gd", Vector3.ZERO],
 	["WeatherSystem", "res://scripts/world/weather_system.gd", Vector3.ZERO],
@@ -58,6 +60,8 @@ func _ready() -> void:
 	for spec in MODULES:
 		_spawn(spec[0], spec[1], spec[2])
 	_attach_parkour()
+	TransitShelters.build(self)
+	HarborBoardwalk.build(self)
 	var hub := Node3D.new()
 	hub.name = "InteractHub"
 	hub.set_script(load("res://scripts/world/interact_hub.gd"))
