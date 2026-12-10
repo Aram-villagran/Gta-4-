@@ -70,6 +70,7 @@ func _process(delta: float) -> bool:
 	_warm_time += delta
 	if _warm_time < _warmup:
 		return false
+	if _frame_ms.is_empty() and ResourceLoader.exists(AI_SCHEDULER): load(AI_SCHEDULER).call(&"reset_counters")
 	_frame_ms.append(delta * 1000.0)
 	_process_ms.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
 	_physics_ms.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)

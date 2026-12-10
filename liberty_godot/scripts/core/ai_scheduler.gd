@@ -26,6 +26,9 @@ const CROSSING_CACHE_MAX := 256
 static var ticks_near := 0
 static var ticks_far_run := 0
 static var ticks_far_skipped := 0
+## true si el último should_tick_far() devolvió un tick lejano (1 de BUCKETS):
+## quien integra tiempo en él usa far_delta() para no frenarse.
+static var far_tick := false
 
 static var _tree: SceneTree = null
 static var _grid: RefCounted = null
@@ -130,11 +133,13 @@ static func first_in_radius(center: Vector3, radius: float,
 ## cerca, en alerta o hay amenaza global (estrellas de búsqueda); si no, en
 ## 1 de cada BUCKETS frames, repartido por id.
 static func should_tick_far(entity_id: int, dist_sq: float, alert := false) -> bool:
+	far_tick = false
 	if dist_sq <= NEAR_SQ or alert or _global_threat():
 		ticks_near += 1
 		return true
 	if (Engine.get_physics_frames() + (entity_id & 0xFFFF)) % BUCKETS == 0:
 		ticks_far_run += 1
+		far_tick = true
 		return true
 	ticks_far_skipped += 1
 	return false

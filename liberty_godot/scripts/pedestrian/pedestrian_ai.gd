@@ -62,8 +62,10 @@ func _physics_process(delta: float) -> void:
 
 	_state_timer += delta
 	_check_recycle()
-	_check_nearby_threats()
-	_update_movement(delta)
+	var alerta: bool = _state != "walk" or _health < HEALTH or not AiScheduler.has_focus()
+	if AiScheduler.should_tick_far(get_instance_id(), global_position.distance_squared_to(AiScheduler.focus_pos()), alerta):
+		_check_nearby_threats()
+		_update_movement(AiScheduler.far_delta(delta) if AiScheduler.far_tick else delta)
 
 	if is_on_floor():
 		velocity.y = 0.0

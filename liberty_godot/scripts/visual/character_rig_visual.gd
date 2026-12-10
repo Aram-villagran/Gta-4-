@@ -38,6 +38,7 @@ const CIVIL_TINTS: Array[Color] = [
 ]
 const OFFICER_TINT := Color(0.34, 0.42, 0.85)
 const PLAYER_TINT := Color(1.0, 1.0, 1.0)
+const RigLod := preload("res://scripts/visual/rig_lod.gd")
 
 static var _shared_library: AnimationLibrary = null
 
@@ -245,13 +246,12 @@ static func _tabla(x: Array, y: Array, valor: float) -> float:
 		var t := inverse_lerp(float(x[i - 1]), float(x[i]), valor)
 		return lerpf(float(y[i - 1]), float(y[i]), clampf(t, 0.0, 1.0))
 	return float(y[y.size() - 1])
-## Niveles de 2C: cerca a plena frecuencia, 40-80 m a 30 Hz y más lejos parado.
+## Niveles de 2C (cerca pleno, 40-80 m a 30 Hz, lejos parado) más cámara: rig_lod.gd.
 func _actualizar_lod() -> void:
 	var p := get_tree().get_first_node_in_group("player") as Node3D
 	var d := global_position.distance_to(p.global_position) if p != null else 0.0
-	_lod = SimLevels.FULL if d <= SimLevels.RANGO_COMPLETO else \
-		(SimLevels.SIMPLIFIED if d <= SimLevels.RANGO_SIMPLIFICADO else SimLevels.INTERVAL)
-	if _action.is_empty(): _tree.active = _lod < SimLevels.INTERVAL and not _tree_off
+	_lod = RigLod.nivel(self, d, _action.is_empty()); _lod_t = RigLod.arranque(_lod, d)
+	if _action.is_empty(): _tree.active = d <= SimLevels.RANGO_SIMPLIFICADO and not _tree_off
 func _tick_action(delta: float) -> void:
 	if _action_left <= 0.0:
 		return
@@ -262,7 +262,7 @@ func _process(delta: float) -> void:
 	if _tree == null: return
 	var body := get_parent()
 	_lod_t += delta
-	if _lod_t >= 0.5: _lod_t = 0.0; _actualizar_lod()
+	if _lod_t >= RigLod.PERIODO: _actualizar_lod()
 	if _lod >= SimLevels.INTERVAL: return
 	if _lod == SimLevels.SIMPLIFIED:
 		_paso += delta
