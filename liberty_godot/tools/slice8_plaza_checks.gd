@@ -103,6 +103,21 @@ func layout_step() -> void:
 				stray += 1
 		_check.call(deck.position.x >= 296.0 and deck.end.x <= 330.0 and stray == 0,
 			"[42x] el paseo queda sobre el muelle (x %.1f..%.1f) y fuera de Pool Party" % [deck.position.x, deck.end.x])
+	var props: Node = world.get_node_or_null("StreetProps")
+	var loose := 0
+	for prop in props.get_children() if props != null else []:
+		if _on_street(_plan(prop)):
+			loose += 1
+	_check.call(props != null and props.get_child_count() > 0 and loose == 0,
+		"[42x] StreetProps en escena con %d piezas fuera de la calzada" % (props.get_child_count() if props != null else 0))
+	var roofs: Node = world.get_node_or_null("RooftopDetails")
+	var tops := 0
+	for roof in roofs.get_children() if roofs != null else []:
+		var size: Vector3 = roof.get_meta(&"roof_size", Vector3.ZERO)
+		if roof.get_child_count() >= 2 and roof.global_position.y > 15.0 and size.y >= 15.0:
+			tops += 1
+	_check.call(roofs != null and roofs.get_child_count() > 0 and tops == roofs.get_child_count(),
+		"[42x] RooftopDetails en escena con %d azoteas vestidas" % tops)
 	var spray := _plan(_tree.root.find_child("PayNSpray", true, false))
 	for label in ["GunStore", "Safehouse"]:
 		var box := _plan(world.get_node_or_null(label))

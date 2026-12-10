@@ -195,7 +195,8 @@ func _apply_sun_and_moon(sun: float) -> void:
 		var night_amount := 1.0 - sun
 		_moon.light_color = MOON_COLOR
 		_moon.light_energy = 0.9 * night_amount
-		_moon.shadow_enabled = night_amount > 0.05
+		# Excluyente con el sol: nunca dos pases de sombra direccional en el crepúsculo.
+		_moon.shadow_enabled = sun <= 0.05 and night_amount > 0.05
 		_moon.light_angular_distance = 1.2
 
 
