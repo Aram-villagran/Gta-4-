@@ -32,6 +32,8 @@ const POINT_COUNT := STREET_COLUMNS * STREET_ROWS
 static var _graph: AStar3D = null
 static var _points: Array[Vector3] = []
 static var _speeds: Dictionary = {}
+## Cruces utilizables: el grafo es fijo, así que se calculan una sola vez.
+static var _crossings: Array[Vector3] = []
 
 
 ## Grafo construido una sola vez con todos los cruces de la ciudad.
@@ -146,13 +148,16 @@ static func _nearest_id(position3: Vector3) -> int:
 	return _nearest_dry_id(position3)
 
 
+## Lista compartida de solo lectura: iterarla no asigna memoria.
 static func crossings() -> Array[Vector3]:
+	if _crossings.is_read_only():
+		return _crossings
 	var astar := graph()
-	var out: Array[Vector3] = []
 	for id in astar.get_point_count():
 		if _usable(astar, id):
-			out.append(astar.get_point_position(id))
-	return out
+			_crossings.append(astar.get_point_position(id))
+	_crossings.make_read_only()
+	return _crossings
 
 
 ## Cruce seco con conexiones más cercano a un punto, ignorando la altura.

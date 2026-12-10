@@ -5,6 +5,7 @@ const VehicleMotion := preload("res://scripts/vehicle/vehicle_motion.gd")
 const VehicleFX := preload("res://scripts/visual/vehicle_fx.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
 const WHEEL_RADIUS := 0.33
 const WHEELBASE := 2.60
 const TRACK_WIDTH := 1.55
@@ -185,7 +186,7 @@ func _update_patrol(delta: float) -> void:
 	_patrol_timer -= delta
 	if _patrol_timer > 0.0 and global_position.distance_to(_patrol_target) > CROSS_REACHED:
 		return
-	_patrol_timer = PATROL_REFRESH
+	_patrol_timer = PATROL_REFRESH * randf_range(0.75, 1.25)
 	_patrol_target = _pick_crossing()
 
 
@@ -245,15 +246,10 @@ func _player_velocity() -> Vector3:
 	return _player_ref.velocity if _player_ref is CharacterBody3D else Vector3.ZERO
 
 
+## Un oficial por tick (ver officer_deployer.gd) para no sumar dos _ready.
 func _deploy_officers() -> void:
-	var officer_scene = preload("res://scenes/police/police_officer.tscn")
-	for i in 2:
-		var officer = officer_scene.instantiate()
-		officer.set_player_target(_player_ref)
-		get_parent().add_child(officer)
-		var offset := global_transform.basis * Vector3(-1.8 + i * 3.6, 0.3, 0.0)
-		officer.global_position = global_position + offset
-		_officers_deployed += 1
+	OfficerDeployer.deploy(self, _player_ref)
+	_officers_deployed += OfficerDeployer.SIDE_OFFSETS.size()
 
 
 func _drive(forward_speed: float, delta: float) -> void:
