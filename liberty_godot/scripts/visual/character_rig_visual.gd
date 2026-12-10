@@ -127,11 +127,8 @@ func _build() -> void:
 	_build_nodes()
 	if _tree != null:
 		_tree.set(BLEND_PATH, _blend)
-func _is_female() -> bool:
-	if role != "civil": return false
-	var anchor := (get_parent() as Node3D).global_position \
-		if get_parent() is Node3D else global_position
-	return posmod(str(anchor.round()).hash(), 100) < 40
+func _is_female() -> bool:  # semilla del peatón (NpcAppearance): hash de su posición
+	return role == "civil" and NpcAppearance.is_female(NpcAppearance.seed_of(get_parent()))
 
 ## Escala el modelo a 1,8 m y lo sube para que los pies queden en y = 0.
 func _fit_model() -> void:
@@ -151,6 +148,7 @@ func _fit_model() -> void:
 
 ## Duplica los materiales de cada malla por personaje y los tiñe según el rol.
 func _apply_tint() -> void:
+	if role == "civil" and get_parent().is_in_group(&"pedestrians"): return  # pool de NpcAppearance
 	var tint := _role_tint(); var largest := -1.0; var fallback: Material = null
 	for node in _model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D

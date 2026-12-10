@@ -40,7 +40,7 @@ var _mesh_instance: Node3D = null
 func _ready() -> void:
 	add_to_group("pedestrians")
 	_collision_shape = $CollisionShape3D
-	_mesh_instance = $Visual
+	_mesh_instance = $Visual; NpcAppearance.apply(self)  # altura, complexión y colores por semilla
 	PedestrianAnim.attach(_animation_player)
 	PedAnimator.attach(self)  # dueño del rumbo, zancada, respiración y mirada
 	_pick_wander_center()
@@ -279,7 +279,7 @@ func _spawn_ragdoll(impulse: Vector3) -> void:
 	var material: Material = null
 	if _mesh_instance and _mesh_instance.has_method("get_body_material"):
 		material = _mesh_instance.get_body_material()
-	RagdollSpawner.spawn(get_parent(), global_transform, material, impulse)
+	NpcAppearance.dress_ragdoll(self, RagdollSpawner.spawn(get_parent(), global_transform, material, impulse, 10.0, get_meta(&"npc_female", -1), get_meta(&"npc_body", Vector2.ONE)))
 
 
 func _enable_character_mode() -> void:

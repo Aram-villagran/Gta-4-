@@ -1,7 +1,7 @@
 extends Node
 ## Rebanada 8: manos libres, pitch y ADS de cámara y persecución (A*, acercamiento, reversa).
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd"); const Slice8RagdollRest := preload("res://tools/slice8_ragdoll_rest.gd")
-const Slice8Unarmed := preload("res://tools/slice8_unarmed.gd"); const Slice8Melee := preload("res://tools/slice8_melee.gd"); const Slice8Locomotion := preload("res://tools/slice8_locomotion.gd"); const Slice8Triangle := preload("res://tools/slice8_triangle.gd"); const Slice8MeleeSafe := preload("res://tools/slice8_melee_safe.gd")
+const Slice8Unarmed := preload("res://tools/slice8_unarmed.gd"); const Slice8Melee := preload("res://tools/slice8_melee.gd"); const Slice8Locomotion := preload("res://tools/slice8_locomotion.gd"); const Slice8Triangle := preload("res://tools/slice8_triangle.gd"); const Slice8MeleeSafe := preload("res://tools/slice8_melee_safe.gd"); const Slice8NpcVariety := preload("res://tools/slice8_npc_variety.gd")
 const MouseLook := preload("res://scripts/player/mouse_look.gd"); const Slice8PatrolHud := preload("res://tools/slice8_patrol_hud.gd")
 const CityGrid := preload("res://scripts/world/city_grid.gd"); const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const PATROL_SCENE := "res://scenes/police/police_patrol.tscn"
@@ -17,7 +17,7 @@ var _tree: SceneTree = null; var _check: Callable = Callable()
 var _signals: Node = null; var _wanted: Node = null; var _district: Node = null
 var _player = null; var _rig = null; var _ws = null; var _patrol_hud = Slice8PatrolHud.new(); var _rest = Slice8RagdollRest.new(); var _loco = Slice8Locomotion.new(); var _tri = Slice8Triangle.new()
 var _wall: StaticBody3D = null; var _floor: StaticBody3D = null
-var _patrol = null; var _muted: Array[Node] = []; var _unarmed = Slice8Unarmed.new(); var _melee = Slice8Melee.new(); var _safe = Slice8MeleeSafe.new()
+var _patrol = null; var _muted: Array[Node] = []; var _unarmed = Slice8Unarmed.new(); var _melee = Slice8Melee.new(); var _safe = Slice8MeleeSafe.new(); var _variety = Slice8NpcVariety.new()
 var _chase_gap := 0.0; var _stuck_gap := 0.0; var _steps: Array = []; var _step := 0; var _wait := 0.0
 
 
@@ -29,11 +29,11 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_rig = tree.get_first_node_in_group("camera")
 	if _player != null: _ws = _player.get_node_or_null("WeaponSystem")
 	_patrol_hud.setup(tree, district, _player, check_cb); _rest.setup(tree, _player, check_cb); _loco.setup(tree, district, _player, check_cb); _tri.setup(tree, district, _player, check_cb)
-	_unarmed.setup(tree, _player, _ws, check_cb); _melee.setup(tree, _player, _ws, check_cb); _safe.setup(tree, _player, _ws, check_cb)
+	_unarmed.setup(tree, _player, _ws, check_cb); _melee.setup(tree, _player, _ws, check_cb); _safe.setup(tree, _player, _ws, check_cb); _variety.setup(tree, _player, _ws, check_cb)
 	_steps = [
 		[_unarmed.default_step, 0.2], [_unarmed.key_one_step, 0.2], [_unarmed.key_two_step, 0.1],
 		[_melee.start_step, 0.2], [_melee.jab_step, 0.4], [_melee.cross_step, 0.55], [_melee.hook_step, 0.5],
-		[_melee.lethal_step, 0.25], [_melee.ragdoll_step, 0.9], [_melee.recover_step, 0.1]] + _safe.steps() + [
+		[_melee.lethal_step, 0.25], [_melee.ragdoll_step, 0.9], [_melee.recover_step, 0.1]] + _safe.steps() + _variety.steps() + [
 		[_patrol_hud.board_step, 1.5], [_patrol_hud.ride_step, 1.4], [_patrol_hud.exit_step, 0.1],
 		[_rest.spawn_step, 0.5], [_rest.motion_step, 4.0], [_rest.settle_step, 0.6], [_rest.still_step, 0.1]] + _loco.steps() + _tri.steps() + [
 		[_pitch_up, 0.8], [_pitch_down, 0.8], [_pitch_check, 0.7], [_rifle_ads, 0.7], [_sniper_zoom, 0.1], [_wall_setup, 0.7],
