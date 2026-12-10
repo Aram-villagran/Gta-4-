@@ -15,6 +15,8 @@ const DAMAGE := 12.0
 const GRAVITY := 9.8
 const HEALTH := 60.0
 
+# Material del trazador compartido por todos los disparos (antes uno nuevo por tiro).
+static var _tracer_material: StandardMaterial3D
 var _player_target = null
 var _health := HEALTH
 var _shoot_timer := 0.0
@@ -200,12 +202,13 @@ func _spawn_shot_tracer(from: Vector3, to: Vector3) -> void:
 	mesh.surface_add_vertex(to)
 	mesh.surface_end()
 	line.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(1.0, 0.9, 0.3, 1.0)
-	material.emission_enabled = true
-	material.emission = Color(1.0, 0.8, 0.2, 1.0)
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	line.material_override = material
+	if _tracer_material == null:
+		_tracer_material = StandardMaterial3D.new()
+		_tracer_material.albedo_color = Color(1.0, 0.9, 0.3, 1.0)
+		_tracer_material.emission_enabled = true
+		_tracer_material.emission = Color(1.0, 0.8, 0.2, 1.0)
+		_tracer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	line.material_override = _tracer_material
 	get_tree().root.add_child(line)
 	var tween := create_tween()
 	tween.tween_interval(0.08)

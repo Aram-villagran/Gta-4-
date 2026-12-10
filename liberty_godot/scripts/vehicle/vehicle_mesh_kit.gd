@@ -6,6 +6,17 @@ extends RefCounted
 ## sombras son idénticos y solo baja el número de objetos dibujados.
 
 const MESH_CLASS := "MeshInstance3D"
+# Propiedades que fijan la forma de una primitiva (las ausentes devuelven null).
+const SHAPE_PROPS: Array[StringName] = [&"size", &"top_radius", &"bottom_radius",
+	&"height", &"radial_segments", &"rings", &"inner_radius", &"outer_radius",
+	&"ring_segments", &"radius", &"left_to_right", &"subdivide_width",
+	&"subdivide_height", &"subdivide_depth", &"cap_top", &"cap_bottom",
+	&"is_hemisphere", &"orientation", &"flip_faces"]
+
+# Firma de las piezas -> malla fundida compartida. Leer la geometría de vuelta
+# del RenderingServer cuesta ~17 ms por carrocería: solo se paga la primera vez
+# por forma; los coches siguientes ponen sus materiales como override propio.
+static var _shared := {}
 
 
 static func box(parent: Node3D, node_name: String, position3: Vector3,
@@ -47,7 +58,7 @@ static func merge_all(parent: Node3D, kept_names: Array,
 	var parts := _collect(parent, kept_names)
 	var instance := MeshInstance3D.new()
 	instance.name = node_name
-	instance.mesh = _build_mesh(parts, parent)
+	_assign_merged(instance, parts, parent)
 	parent.add_child(instance)
 	_discard(parts)
 	return instance
@@ -56,8 +67,54 @@ static func merge_all(parent: Node3D, kept_names: Array,
 ## Funde los MeshInstance3D hijos de target dentro de su propia malla.
 static func merge_into(target: MeshInstance3D) -> void:
 	var parts := _collect(target, [])
-	target.mesh = _build_mesh(parts, target)
+	_assign_merged(target, parts, target)
 	_discard(parts)
+
+
+## Pone en target la malla fundida de parts. Si otra pieza con la misma firma ya
+## se fundió, reutiliza sus arrays (sin releerlos del RenderingServer) y solo
+## crea una ArrayMesh propia con los materiales de este vehículo.
+static func _assign_merged(target: MeshInstance3D, parts: Array,
+		space: Node3D) -> void:
+	var materials: Array = []
+	var key := _signature(parts, space, materials)
+	var cached: Array = _shared.get(key, []) if not key.is_empty() else []
+	if not cached.is_empty() and cached.size() == materials.size():
+		var mesh := ArrayMesh.new()
+		for surface in cached.size():
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, cached[surface])
+			mesh.surface_set_material(surface, materials[surface] as Material)
+		target.mesh = mesh
+		return
+	var arrays: Array = []
+	target.mesh = _build_mesh(parts, space, arrays)
+	if not key.is_empty():
+		_shared[key] = arrays
+
+
+## Forma, hueco de material y transformación de cada pieza, en el orden en que
+## _build_mesh crea las superficies. Vacía si alguna pieza no es primitiva.
+static func _signature(parts: Array, space: Node3D, materials: Array) -> String:
+	var pieces := PackedStringArray()
+	for node in parts:
+		var part := node as MeshInstance3D
+		if part == null or part.mesh == null:
+			continue
+		var primitive := part.mesh as PrimitiveMesh
+		if primitive == null:
+			return ""
+		var slot := materials.find(primitive.material)
+		if slot < 0:
+			slot = materials.size()
+			materials.append(primitive.material)
+		var shape := PackedStringArray([primitive.get_class(), str(slot),
+			str(_relative_transform(part, space))])
+		for property in SHAPE_PROPS:
+			var value: Variant = primitive.get(property)
+			if value != null:
+				shape.append(str(value))
+		pieces.append(",".join(shape))
+	return "|".join(pieces)
 
 
 static func _collect(root: Node3D, kept_names: Array) -> Array:
@@ -79,7 +136,7 @@ static func _on_wheel(node: Node, root: Node3D) -> bool:
 
 
 ## Una superficie por material, en el orden en que aparecen las piezas.
-static func _build_mesh(parts: Array, space: Node3D) -> ArrayMesh:
+static func _build_mesh(parts: Array, space: Node3D, out_arrays: Array) -> ArrayMesh:
 	var buckets := {}
 	for node in parts:
 		var part := node as MeshInstance3D
@@ -101,8 +158,8 @@ static func _build_mesh(parts: Array, space: Node3D) -> ArrayMesh:
 		for entry in bucket["entries"]:
 			tool.append_from(entry[0] as Mesh, int(entry[1]), entry[2] as Transform3D)
 		var surface := merged.get_surface_count()
-		merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
-			tool.commit_to_arrays())
+		out_arrays.append(tool.commit_to_arrays())
+		merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out_arrays[surface])
 		merged.surface_set_material(surface, bucket["material"] as Material)
 	return merged
 

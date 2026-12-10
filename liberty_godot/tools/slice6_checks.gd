@@ -61,8 +61,7 @@ func _escalation_stage() -> void:
 	# Cruce despejado: el puesto, los perros y los disparos caen en calzada.
 	_player.global_position = Vector3(0.0, 0.95, -25.0)
 	_player.rotation = Vector3.ZERO
-	# clear_all reinicia temporizadores de intentos fallidos: el puesto sale ya.
-	_escalation.clear_all()
+	_escalation.clear_all()  # reinicia los intentos fallidos: el puesto sale ya
 	_signals.k9_enabled = false
 	_wanted.set_stars(3)
 	_escalation.update_escalation(0.0)
@@ -70,6 +69,7 @@ func _escalation_stage() -> void:
 	_check.call(not blocks.is_empty(), "la policía corta la avenida (%d)" % blocks.size())
 	if not blocks.is_empty():
 		var block = blocks[0]
+		block.finish_now()
 		_check.call(block.cruiser_count() == 2 and block.officer_count() == 2 \
 			and block.has_spike_strip(), "dos patrullas, dos oficiales, tira de clavos")
 	_escalation.clear_all()

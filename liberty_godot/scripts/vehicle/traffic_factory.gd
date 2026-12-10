@@ -6,6 +6,7 @@ extends RefCounted
 const TrafficScript := preload("res://scripts/traffic/traffic_vehicle.gd")
 const HealthScript := preload("res://scripts/combat/vehicle_health.gd")
 const TowHookScript := preload("res://scripts/vehicle/tow_hook.gd")
+const TheftScript := preload("res://scripts/vehicle/theft_reaction.gd")
 const VehicleBodyBuilder := preload("res://scripts/vehicle/vehicle_body_builder.gd")
 const VehicleProfiles := preload("res://scripts/vehicle/vehicle_profiles.gd")
 const VehicleCatalog := preload("res://scripts/vehicle/vehicle_catalog.gd")
@@ -113,7 +114,7 @@ static func create(kind: String, finish: float = 1.0) -> VehicleBody3D:
 	# El conductor civil reacciona si le roban el coche (huye o baja a pelear).
 	var theft := Node.new()
 	theft.name = "TheftReaction"
-	theft.set_script(load("res://scripts/vehicle/theft_reaction.gd"))
+	theft.set_script(TheftScript)
 	body.add_child(theft)
 	if profile["tow"]:
 		var hook := Node.new()
