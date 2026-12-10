@@ -72,17 +72,16 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= GRAVITY * delta
 
-	PedKinematics.move(self, delta)
-	_check_vehicle_impact()
+	# Sin move_and_slide este frame no hay colisiones nuevas que mirar.
+	if PedKinematics.move(self, delta): _check_vehicle_impact()
 
 
 func _check_vehicle_impact() -> void:
 	# Atropello: si un vehículo rápido nos golpea, salimos despedidos.
 	for i in get_slide_collision_count():
 		var collider = get_slide_collision(i).get_collider()
-		if collider == null or not collider.is_in_group("vehicles"):
-			continue
-		if not collider is RigidBody3D:
+		# El tipo primero: descarta el suelo sin buscar grupos.
+		if not collider is RigidBody3D or not collider.is_in_group("vehicles"):
 			continue
 		var vehicle_speed: Vector3 = collider.linear_velocity
 		if vehicle_speed.length() > 3.0:
