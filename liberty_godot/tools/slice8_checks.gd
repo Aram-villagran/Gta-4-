@@ -256,8 +256,7 @@ func _stuck_setup() -> void:
 	# A menos de 28 m la patrulla va en línea recta al jugador, sin callejero.
 	_patrol._last_known = STUCK_PLAYER; _patrol._has_los = true
 	_patrol._lost_timer = 0.0
-	# Arranca pegado a la pared para no ganar velocidad antes del impacto, que
-	# reiniciaría la cuenta, y con dos tercios del margen ya consumidos.
+	# Pegado a la pared: sin velocidad de impacto que reinicie la cuenta.
 	_patrol._stuck_timer = 2.0
 	_patrol._reverse_timer = 0.0
 	_wall = _make_wall("Slice8StuckWall", Vector3(16.0, 6.0, 0.5), STUCK_WALL)

@@ -147,9 +147,11 @@ func _round_trip(node: Node) -> float:
 	for level in [3, 0]:
 		var before := (node as Node3D).global_position
 		_director.force_level(node, level)
-		await _tree.process_frame
-		await _tree.process_frame
+		# El cambio se aplica en la misma llamada: se mide su desplazamiento
+		# inmediato, sin contar el avance normal de los fotogramas siguientes.
 		worst = maxf(worst, before.distance_to((node as Node3D).global_position))
+		await _tree.process_frame
+		await _tree.process_frame
 	_director.force_level(node, original)
 	await _tree.process_frame
 	return worst

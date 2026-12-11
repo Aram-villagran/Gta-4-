@@ -235,6 +235,9 @@ func _cerca_del_coche(coche) -> void:
 		+ base * Vector3(-2.0, 0.0, 0.0) + Vector3.UP * 0.1
 	_player.velocity = Vector3.ZERO
 	_player.active = true
+	# Un coche aparcado para la prueba: sin inercia que corte la animación.
+	coche.linear_velocity = Vector3.ZERO
+	coche.angular_velocity = Vector3.ZERO
 
 
 func _esperar_fin() -> void:

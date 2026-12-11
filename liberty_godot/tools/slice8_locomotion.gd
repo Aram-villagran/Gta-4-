@@ -183,7 +183,9 @@ func car_board_step() -> void:
 		return
 	_car_home = _car.global_transform; _player_home = _player.global_position
 	_freeze_traffic(true)  # que ningún otro coche embista al de la prueba
-	_car.global_position = _player.global_position + _flat(_player.global_basis.x) * 3.5 + Vector3.UP * 0.4
+	# Derecho y con el rumbo del jugador: un coche volcado por un choque previo tapa sus dos puertas.
+	_car.global_transform = Transform3D(Basis(Vector3.UP, _player.global_rotation.y),
+		_player.global_position + _flat(_player.global_basis.x) * 3.5 + Vector3.UP * 0.4)
 	_car.linear_velocity = Vector3.ZERO; _car.angular_velocity = Vector3.ZERO
 	_player.global_position = _car.global_position + _car.global_basis * Vector3(-2.0, -0.3, 0.0)
 	_check.call(VehicleAccess.can_board(_car), "se puede subir a un coche civil vivo")
