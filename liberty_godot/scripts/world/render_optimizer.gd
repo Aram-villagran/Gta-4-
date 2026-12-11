@@ -2,10 +2,12 @@ class_name RenderOptimizer
 extends RefCounted
 ## Optimiza el render de un subárbol estático (distrito, muelle…) sin tocar la física:
 ## - Funde MeshInstance3D equivalentes en MultiMeshInstance3D por celda XZ.
-## - Quita las sombras a props pequeños y a piezas planas.
+## - Quita las sombras a props pequeños, planos y medios (hasta `shadow_size`).
 ## - Pone visibility_range a los props pequeños.
 ## Solo toca MeshInstance3D "seguros": nada bajo scripts, grupos, cuerpos que se
 ## mueven o animaciones. CollisionShape3D y StaticBody3D nunca se modifican.
+## Presupuesto de 75 FPS: FSR 1.0 al 75 % + SMAA y sombras a 55 m (tabla en
+## graphics_presets.gd); aquí se recorta lo que cuesta por objeto y por sombra.
 
 ## Meta que marca una raíz ya procesada (idempotencia).
 const META_DONE := &"render_optimized"
@@ -18,9 +20,10 @@ const DYNAMIC_GROUPS: Array[StringName] = [&"player", &"player_vehicle", &"vehic
 	&"breakable_windows", &"spike_strips", &"roadblocks", &"money_pickups", &"camera"]
 const DEFAULTS := {
 	"cell": 64.0, "small_cell": 32.0,        # celda XZ (m): lotes normales / con rango
-	"min_instances": 3,                      # instancias mínimas para crear un MultiMesh
-	"small_size": 3.0, "flat_height": 0.35,  # prop pequeño (dimensión máx.) / plano (altura)
-	"range_end": 95.0, "range_margin": 10.0, # visibility_range de props pequeños (85–110)
+	"min_instances": 2,                      # instancias mínimas para crear un MultiMesh
+	"small_size": 3.0, "flat_height": 0.35,  # prop pequeño (dimensión máx.) / plano
+	"shadow_size": 6.0,                      # sin sombra por debajo de esta dimensión
+	"range_end": 85.0, "range_margin": 10.0, # visibility_range de props pequeños
 	"skip_groups": [],
 }
 const EMPTY := {"batches_created": 0, "meshes_batched": 0, "meshes_removed": 0,
@@ -41,7 +44,7 @@ static func optimize_world(root: Node3D, opts := {}) -> Dictionary:
 	root.set_meta(META_DONE, true)
 	var o: Dictionary = DEFAULTS.duplicate()
 	o.merge(opts, true)
-	o["range_end"] = clampf(float(o["range_end"]), 85.0, 110.0)
+	o["range_end"] = clampf(float(o["range_end"]), 70.0, 100.0)
 	for group in (o["skip_groups"] as Array) + Array(DYNAMIC_GROUPS):
 		if root.is_in_group(StringName(group)):
 			return result
@@ -71,19 +74,16 @@ static func optimize_world(root: Node3D, opts := {}) -> Dictionary:
 
 
 ## Cifras acumuladas desde el último reset_stats().
-static func stats() -> Dictionary:
-	return _totals.duplicate()
+static func stats() -> Dictionary: return _totals.duplicate()
 
 
-static func reset_stats() -> void:
-	_totals = EMPTY.duplicate()
+static func reset_stats() -> void: _totals = EMPTY.duplicate()
 
 
-## Trocea por celdas XZ (espacio local del nodo) un MultiMesh global como los de
-## StaticBatch: se poda entero por su AABB y uno que cubre el distrito nunca sale
-## del frustum. El original se queda la primera celda (conserva nombre y
-## referencias); el resto van como hermanos, listados en su meta "split_parts".
-## Devuelve cuántos MultiMeshInstance3D cubren ahora esas instancias.
+## Trocea por celdas XZ (espacio local) un MultiMesh global como los de StaticBatch:
+## se poda entero por su AABB y uno que cubre el distrito nunca sale del frustum.
+## El original se queda la primera celda (conserva nombre y referencias); el resto
+## van como hermanos en su meta "split_parts". Devuelve cuántas cubren las celdas.
 static func split_multimesh_by_cell(mmi: MultiMeshInstance3D, cell := 64.0) -> int:
 	var mm := mmi.multimesh if mmi != null else null
 	if mm == null or mmi.get_parent() == null or mm.transform_format != MultiMesh.TRANSFORM_3D \
@@ -97,6 +97,7 @@ static func split_multimesh_by_cell(mmi: MultiMeshInstance3D, cell := 64.0) -> i
 	if buckets.size() <= 1:
 		return buckets.size()
 	var siblings: Array = []
+	var first := true
 	for c in buckets:
 		var ids: Array = buckets[c]
 		var part := MultiMesh.new()
@@ -105,7 +106,8 @@ static func split_multimesh_by_cell(mmi: MultiMeshInstance3D, cell := 64.0) -> i
 		part.instance_count = ids.size()
 		for k in ids.size():
 			part.set_instance_transform(k, mm.get_instance_transform(ids[k]))
-		if c == buckets.keys()[0]:
+		if first:
+			first = false
 			mmi.multimesh = part
 			continue
 		var node := mmi.duplicate(0) as MultiMeshInstance3D
@@ -123,8 +125,8 @@ static func _collect(node: Node, xform: Transform3D, protected: Dictionary, out:
 	var children := node.get_children()
 	# Un AnimationPlayer/AnimationTree puede animar a cualquier hermano o a su
 	# descendencia: ese nivel entero queda fuera.
-	if children.any(func(c: Node) -> bool: return c is AnimationMixer):
-		return
+	for c in children:
+		if c is AnimationMixer: return
 	for child in children:
 		if not _is_safe_node(child, protected):
 			continue
@@ -138,8 +140,9 @@ static func _is_safe_node(node: Node, protected: Dictionary) -> bool:
 	if not node is Node3D or protected.has(node) or node.get_script() != null \
 			or (node as Node3D).top_level or not (node as Node3D).visible:
 		return false
-	if node.get_groups().any(func(g: StringName) -> bool: return not String(g).begins_with("_")):
-		return false
+	for group in node.get_groups():
+		if not String(group).begins_with("_"):
+			return false
 	# Solo StaticBody3D puro: AnimatableBody3D hereda de él pero se mueve.
 	if node is CollisionObject3D and (not node is StaticBody3D or node is AnimatableBody3D):
 		return false
@@ -159,8 +162,7 @@ static func _is_static_mesh(mi: MeshInstance3D) -> bool:
 static func _protected_nodes(root: Node) -> Dictionary:
 	var out: Dictionary = {}
 	for prop in root.get_property_list():
-		if int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE == 0:
-			continue
+		if int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE == 0: continue
 		var value: Variant = root.get(prop["name"])
 		var items: Array = value if value is Array else [value]
 		if value is Dictionary:
@@ -178,20 +180,21 @@ static func _describe(mi: MeshInstance3D, xform: Transform3D, o: Dictionary,
 			or mi.custom_aabb.has_volume():
 		return {}
 	var material: Material = mi.material_override
-	var overrides: Array = range(mi.mesh.get_surface_count()).map(
-		func(i: int) -> Material: return mi.get_surface_override_material(i))
-	if material == null and overrides.any(func(m: Variant) -> bool: return m != null):
+	if material == null:
 		# Con varias superficies solo vale el mismo override en todas (equivale
 		# a material_override); si no, no se agrupa.
-		if overrides.count(overrides[0]) != overrides.size():
-			return {}
-		material = overrides[0]
-	var size := _sizes(mi, xform, o)
-	var shadow: int = OFF if size["small"] or size["flat"] else mi.cast_shadow
-	var ranged: bool = size["small"] and _wants_range(mi, o)
+		material = mi.get_surface_override_material(0)
+		for i in range(1, mi.mesh.get_surface_count()):
+			if mi.get_surface_override_material(i) != material:
+				return {}
+	var box: AABB = xform * mi.mesh.get_aabb()
+	var max_dim := maxf(box.size.x, maxf(box.size.y, box.size.z))
+	var small := max_dim < float(o["small_size"])
+	var flat := box.size.y < float(o["flat_height"])
+	var shadow: int = OFF if (small or flat or max_dim < float(o["shadow_size"])) else mi.cast_shadow
+	var ranged: bool = small and _wants_range(mi, o)
 	var shape := _canonical(mi.mesh, canon)
-	# Los lotes con rango usan celda menor: el rango se mide hasta el centro del
-	# AABB del MultiMesh y con 64 m un prop del borde se cortaría ~45 m antes.
+	# Los lotes con rango usan celda menor: el rango mide hasta el centro del AABB.
 	var cell := _cell_index(xform.origin, float(o["small_cell"] if ranged else o["cell"]))
 	var key: Array = [shape[0], material, shadow, ranged, cell]
 	for prop in COPIED:
@@ -229,14 +232,6 @@ static func _cell_index(origin: Vector3, cell: float) -> Vector2i:
 	return Vector2i(floori(origin.x / maxf(1.0, cell)), floori(origin.z / maxf(1.0, cell)))
 
 
-## AABB ya transformada: "small" (prop pequeño) y "flat" (acera, marca vial,
-## bordillo, alcantarilla, señal plana).
-static func _sizes(mi: MeshInstance3D, xform: Transform3D, o: Dictionary) -> Dictionary:
-	var box: AABB = xform * mi.mesh.get_aabb()
-	return {"small": maxf(box.size.x, maxf(box.size.y, box.size.z)) < float(o["small_size"]),
-		"flat": box.size.y < float(o["flat_height"])}
-
-
 ## No se amplía un rango que ya era más corto.
 static func _wants_range(gi: GeometryInstance3D, o: Dictionary) -> bool:
 	return gi.visibility_range_end <= 0.0 or gi.visibility_range_end > float(o["range_end"])
@@ -265,7 +260,8 @@ static func _build_batch(root: Node3D, members: Array, o: Dictionary, result: Di
 		had_shadow = had_shadow or (members[i][0] as MeshInstance3D).cast_shadow != OFF
 	var batch := MultiMeshInstance3D.new()
 	var cell: Vector2i = (info["key"] as Array)[4]
-	var mesh_name := first.mesh.resource_name if first.mesh.resource_name != "" else first.mesh.get_class()
+	var mesh_name: String = first.mesh.resource_name if first.mesh.resource_name != "" \
+		else first.mesh.get_class()
 	batch.name = "RO_%s_%s_c%d_%d_x%d" % [mesh_name, first.name, cell.x, cell.y, members.size()]
 	batch.multimesh = multimesh
 	batch.material_override = info["material"]
@@ -291,10 +287,13 @@ static func _build_batch(root: Node3D, members: Array, o: Dictionary, result: Di
 ## MeshInstance3D seguro que se queda suelto: solo sombras y rango.
 static func _tune_single(mi: MeshInstance3D, xform: Transform3D, o: Dictionary,
 		result: Dictionary) -> void:
-	var size := _sizes(mi, xform, o)
-	if (size["small"] or size["flat"]) and mi.cast_shadow != OFF:
+	var box: AABB = xform * mi.mesh.get_aabb()
+	var max_dim := maxf(box.size.x, maxf(box.size.y, box.size.z))
+	var small := max_dim < float(o["small_size"])
+	if (small or box.size.y < float(o["flat_height"])
+			or max_dim < float(o["shadow_size"])) and mi.cast_shadow != OFF:
 		mi.cast_shadow = OFF
 		result["shadows_disabled"] += 1
-	if size["small"] and _wants_range(mi, o):
+	if small and _wants_range(mi, o):
 		_apply_range(mi, o)
 		result["ranged"] += 1

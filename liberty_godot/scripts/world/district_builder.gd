@@ -10,6 +10,9 @@ const RoadWear := preload("res://scripts/world/road_wear.gd")
 const StaticBatch := preload("res://scripts/world/static_batch.gd")
 const Occluders := preload("res://scripts/world/occluders.gd")
 const RenderOpt := preload("res://scripts/world/render_optimizer.gd")
+const Economy := preload("res://scripts/world/district_economy_solver.gd")
+const FacadeAccess := preload("res://scripts/world/facade_access.gd")
+const TriangleEgg := preload("res://scripts/world/triangle_easter_egg.gd")
 
 const BLOCK_SIZE := 36.0
 const STREET_WIDTH := 14.0
@@ -111,10 +114,14 @@ func _build_blocks() -> void:
 			_add_static_box("Sidewalk_%d_%d" % [col, row],
 				Vector3(BLOCK_SIZE, SIDEWALK_HEIGHT, BLOCK_SIZE),
 				center + Vector3(0.0, SIDEWALK_HEIGHT * 0.5, 0.0), _concrete)
-			_build_buildings(center)
+			_build_buildings(center, col, row)
 
 
-func _build_buildings(center: Vector3) -> void:
+func _build_buildings(center: Vector3, col: int, row: int) -> void:
+	var level := Economy.level_of(Economy.district_of(col, row))
+	var factor := Economy.height_factor(level)
+	var cornice := Economy.cornice_height(level)
+	var overhang := Economy.cornice_overhang(level)
 	var lots: Array = [
 		[Vector3(-7.0, 0.0, -7.0), Vector3(20.0, 0.0, 16.0), 10.0, 26.0],
 		[Vector3(9.0, 0.0, 8.0), Vector3(12.0, 0.0, 12.0), 6.0, 14.0],
@@ -122,16 +129,30 @@ func _build_buildings(center: Vector3) -> void:
 	for index in lots.size():
 		var offset: Vector3 = lots[index][0]
 		var footprint: Vector3 = lots[index][1]
-		var height := _rng.randf_range(lots[index][2], lots[index][3])
+		var height := _rng.randf_range(lots[index][2], lots[index][3]) * factor
 		var size := Vector3(footprint.x, height, footprint.z)
 		var base := center + offset + Vector3(0.0, SIDEWALK_HEIGHT + height * 0.5, 0.0)
-		var facade: StandardMaterial3D = _facades[_rng.randi_range(0, _facades.size() - 1)]
+		var slot := clampi(Economy.facade_slot(Economy.district_of(col, row)) + index - 1, 0, 2)
+		var facade: StandardMaterial3D = _facades[slot]
 		_add_static_box("Building_%d" % index, size, base, facade)
 		# Misma caja maciza que el edificio, solo para occlusion culling.
 		Occluders.add_box(self, size, base)
 		_add_box(Vector3(size.x * 0.35, 1.2, size.z * 0.35),
 			base + Vector3(0.0, height * 0.5 + 0.6, 0.0), _roof)
+		_add_box(Vector3(size.x * overhang, cornice, size.z * overhang),
+			base + Vector3(0.0, height * 0.5 + cornice * 0.5, 0.0), _roof)
 		_add_neon_band(base, size, index)
+		if index == 0 and Economy.has_access(col, row):
+			_add_access(base, size, col, row)
+
+
+## Portal funcional en la cara sur del lote: el resto de la fachada va batcheada.
+func _add_access(base: Vector3, size: Vector3, col: int, row: int) -> void:
+	var access = FacadeAccess.new()
+	access.name = "FacadeAccess_%d_%d" % [col, row]
+	access.position = base + Vector3(0.0, -size.y * 0.5 + 1.05, -size.z * 0.5 - 0.06)
+	add_child(access)
+	access.setup(Economy.access_kind(col, row))
 
 
 func _add_neon_band(base: Vector3, size: Vector3, index: int) -> void:
@@ -224,6 +245,12 @@ func _build_club_facade() -> void:
 	_add_static_box("ClubDoor", Vector3(2.2, 3.2, 0.3),
 		Vector3(25.0, base_y + 1.6, -17.05),
 		_material(Color(0.05, 0.04, 0.06), 0.5, 0.4))
+
+	# Easter egg: puerta de servicio camuflada en el extremo este de la fachada.
+	var egg = TriangleEgg.new()
+	egg.position = Vector3(30.0, base_y, -17.15)
+	add_child(egg)
+	egg.build()
 
 
 ## Caja solo visual: entra en el lote estático de su material.

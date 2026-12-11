@@ -43,9 +43,13 @@ uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 uniform float night : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 obj_pos;
+varying float flake_fade;
 
 void vertex() {
 	obj_pos = VERTEX;
+	// La caída de la escama se resuelve por vértice: se evita un smoothstep por
+	// píxel en toda la carrocería.
+	flake_fade = 1.0 - smoothstep(5.0, 16.0, -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z);
 }
 
 float cell_hash(vec3 p) {
@@ -56,16 +60,25 @@ float cell_hash(vec3 p) {
 
 void fragment() {
 	vec3 n = normalize(NORMAL);
-	float ndv = clamp(dot(n, VIEW), 0.0, 1.0);
-	float schlick = pow(1.0 - ndv, 5.0);
+	float inv = 1.0 - clamp(dot(n, VIEW), 0.0, 1.0);
+	// Schlick sin pow(): cinco multiplicaciones y ningún lóbulo extra.
+	float schlick = inv * inv * inv * inv * inv;
 	float coat = 1.0 - wear * 0.75;
-	// Escama: celdas de ~1 cm que se apagan entre 5 y 16 m de la cámara.
-	vec3 cell = floor(obj_pos * flake_density);
-	float h = cell_hash(cell);
-	float fade = 1.0 - smoothstep(5.0, 16.0, -VERTEX.z);
-	float flake = step(0.78, h) * flake_amount * coat * fade;
-	vec3 tilt = vec3(cell_hash(cell + 17.0), cell_hash(cell + 41.0), h) - 0.5;
-	NORMAL = normalize(n + tilt * flake * 0.35);
+	// Escama: celdas de ~1 cm que se apagan entre 5 y 16 m. El hash de inclinación
+	// solo se evalúa en las celdas encendidas (la mayoría están apagadas): dos
+	// hashes menos por píxel sin cambiar el acabado.
+	vec3 bent = n;
+	float flake = 0.0;
+	if (flake_amount > 0.0 && flake_fade > 0.0) {
+		vec3 cell = floor(obj_pos * flake_density);
+		float h = cell_hash(cell);
+		flake = step(0.78, h) * flake_amount * coat * flake_fade;
+		if (flake > 0.0) {
+			vec3 tilt = vec3(cell_hash(cell + 17.0), cell_hash(cell + 41.0), h) - 0.5;
+			bent = normalize(n + tilt * flake * 0.35);
+		}
+	}
+	NORMAL = bent;
 	// Suciedad: se acumula en los bajos (centro de la chapa en y = -0.05).
 	float grime = wear * smoothstep(0.1, -0.5, obj_pos.y) * 0.6;
 	vec3 base = albedo_color.rgb * (1.0 - grime * 0.35);

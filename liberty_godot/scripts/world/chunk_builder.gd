@@ -6,6 +6,7 @@ extends RefCounted
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const Occluders := preload("res://scripts/world/occluders.gd")
+const Economy := preload("res://scripts/world/district_economy_solver.gd")
 
 const SIDEWALK_SIZE := 36.0
 const SIDEWALK_Y := 0.18
@@ -34,8 +35,11 @@ static func roof_material() -> StandardMaterial3D:
 
 
 static func facade_material(col: int, row: int) -> StandardMaterial3D:
-	var slot := int(CityConfig.chunk_value(col, row, 7) * 3.0) % 3
-	return PbrMaterials.facade(slot)
+	# La paleta la manda el nivel económico; el 55 % de los lotes usa el
+	# escalón superior para que dos manzanas del mismo barrio no se repitan.
+	var level := Economy.facade_slot(Economy.district_of(col, row))
+	var jitter := 1 if CityConfig.chunk_value(col, row, 7) > 0.45 else 0
+	return PbrMaterials.facade(clampi(level + jitter - 1, 0, 2))
 
 
 static func neon_material(col: int, row: int) -> StandardMaterial3D:
@@ -80,23 +84,23 @@ static func _register_emissive(material: StandardMaterial3D, energy: float) -> v
 
 
 ## Rango de alturas de edificio del barrio: la vivienda es baja, el centro
-## comercial levanta torres.
-static func _height_range(neighborhood: StringName) -> Vector2:
-	match neighborhood:
-		&"residencial":
-			return Vector2(6.0, 15.0)
-		&"industrial":
-			return Vector2(5.0, 11.0)
-		&"puerto":
-			return Vector2(6.0, 14.0)
-		_:
-			return Vector2(10.0, 30.0)
+## comercial levanta torres. `district` es el indice de DistrictEconomySolver.
+static func _height_range(district: int) -> Vector2:
+	if district == Economy.RESIDENCIAL:
+		return Vector2(6.0, 15.0)
+	if district == Economy.INDUSTRIAL:
+		return Vector2(5.0, 11.0)
+	if district == Economy.PUERTO:
+		return Vector2(6.0, 14.0)
+	return Vector2(10.0, 30.0)
 
 
 ## Dos solares por manzana, con tamaño y altura deterministas. El anillo lejano
 ## usa los mismos valores para que el relevo de LOD no cambie la silueta.
 static func lots(col: int, row: int) -> Array[Dictionary]:
-	var height_range := _height_range(CityConfig.neighborhood(col, row))
+	var level := Economy.level_of(Economy.district_of(col, row))
+	var height_range := _height_range(Economy.district_of(col, row))
+	var factor := Economy.height_factor(level)
 	var jitter := func(index: int) -> float:
 		return CityConfig.chunk_value(col, row, index)
 	var out: Array[Dictionary] = []
@@ -106,7 +110,7 @@ static func lots(col: int, row: int) -> Array[Dictionary]:
 		Vector3(10.0 + 4.0 * jitter.call(5), 0.0, 9.0 + 4.0 * jitter.call(6)),
 	]
 	for index in 2:
-		var height := lerpf(height_range.x, height_range.y, jitter.call(index + 1))
+		var height := lerpf(height_range.x, height_range.y, jitter.call(index + 1)) * factor
 		var footprint: Vector3 = footprints[index]
 		out.append({
 			"size": Vector3(footprint.x, height, footprint.z),
@@ -126,7 +130,13 @@ static func fill_batches(col: int, row: int, batches: Dictionary) -> void:
 	var neon := neon_material(col, row)
 	var urban := CityConfig.neighborhood(col, row) == &"centro" \
 		or CityConfig.neighborhood(col, row) == &"puerto"
-	for lot in lots(col, row):
+	var level := Economy.level_of(Economy.district_of(col, row))
+	var cornice := Economy.cornice_height(level)
+	var overhang := Economy.cornice_overhang(level)
+	var access := Economy.has_access(col, row)
+	var block_lots := lots(col, row)
+	for i in block_lots.size():
+		var lot: Dictionary = block_lots[i]
 		var size: Vector3 = lot["size"]
 		var base: Vector3 = center + (lot["offset"] as Vector3) \
 			+ Vector3(0.0, SIDEWALK_Y + size.y * 0.5, 0.0)
@@ -134,11 +144,20 @@ static func fill_batches(col: int, row: int, batches: Dictionary) -> void:
 		_append(batches, roof_material(),
 			Vector3(size.x * 0.35, 1.2, size.z * 0.35),
 			base + Vector3(0.0, size.y * 0.5 + 0.6, 0.0))
-		if urban and size.y > 6.0:
+		# Cornisa: remate horizontal que da escala al edificio y se funde en el
+		# mismo lote del tejado (una llamada de dibujo para todas las manzanas).
+		_append(batches, roof_material(),
+			Vector3(size.x * overhang, cornice, size.z * overhang),
+			base + Vector3(0.0, size.y * 0.5 + cornice * 0.5, 0.0))
+		if urban and size.y > 6.0 \
+				and CityConfig.chunk_value(col, row, 9) < Economy.neon_chance(level):
 			var band := Vector3(size.x * 0.62, 0.24, 0.14)
 			var band_pos := base \
 				+ Vector3(0.0, -size.y * 0.5 + 3.4, -size.z * 0.5 - 0.09)
 			_append(batches, neon, band, band_pos)
+		if i == 0 and access:
+			_append(batches, roof_material(), Vector3(1.6, 2.4, 0.1),
+				base + Vector3(0.0, -size.y * 0.5 + 1.2, -size.z * 0.5 - 0.06))
 	for corner in [Vector3(-LAMP_INSET, 0.0, -LAMP_INSET),
 			Vector3(LAMP_INSET, 0.0, LAMP_INSET)]:
 		var foot: Vector3 = center + (corner as Vector3) + Vector3(0.0, SIDEWALK_Y, 0.0)
@@ -156,6 +175,9 @@ static func fill_batches(col: int, row: int, batches: Dictionary) -> void:
 static func fill_low_batches(col: int, row: int, batches: Dictionary) -> void:
 	var center := CityConfig.block_center(col, row)
 	var facade := facade_material(col, row)
+	var level := Economy.level_of(Economy.district_of(col, row))
+	var cornice := Economy.cornice_height(level)
+	var overhang := Economy.cornice_overhang(level)
 	for lot in lots(col, row):
 		var size: Vector3 = lot["size"]
 		var low := Vector3(size.x * 0.97,
@@ -163,6 +185,9 @@ static func fill_low_batches(col: int, row: int, batches: Dictionary) -> void:
 		var base: Vector3 = center + (lot["offset"] as Vector3) \
 			+ Vector3(0.0, low.y * 0.5, 0.0)
 		_append(batches, facade, low, base)
+		_append(batches, roof_material(),
+			Vector3(size.x * 0.97 * overhang, cornice, size.z * 0.97 * overhang),
+			base + Vector3(0.0, low.y * 0.5 + cornice * 0.5, 0.0))
 
 
 ## Colisión de la manzana: un solo cuerpo con una forma por edificio y acera,

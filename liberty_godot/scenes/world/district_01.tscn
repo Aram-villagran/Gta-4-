@@ -63,7 +63,7 @@ light_color = Color(1, 0.95, 0.84, 1)
 light_energy = 1.35
 shadow_enabled = true
 directional_shadow_mode = 1
-directional_shadow_max_distance = 60.0
+directional_shadow_max_distance = 55.0
 light_angular_distance = 1.2
 
 [node name="Moon" type="DirectionalLight3D" parent="." groups=["moon"]]
@@ -72,7 +72,7 @@ light_color = Color(0.62, 0.72, 1, 1)
 light_energy = 0.0
 shadow_enabled = false
 directional_shadow_mode = 1
-directional_shadow_max_distance = 60.0
+directional_shadow_max_distance = 55.0
 light_angular_distance = 1.2
 
 [node name="DistrictBuilder" type="Node3D" parent="."]
