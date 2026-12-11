@@ -48,6 +48,10 @@ static func build(body: VehicleBody3D, profile: Dictionary) -> void:
 	VehicleSilhouette.decorate(body, profile, model, mats)
 	MeshKit.merge_all(body, ["Chassis", "HeadlightLeft", "HeadlightRight"],
 		"BodyShell")
+	var shell := body.get_node_or_null("BodyShell") as MeshInstance3D
+	# Presupuesto de iGPU: se comprueba una vez al construir, no por fotograma.
+	if shell != null and MeshKit.vertex_count(shell.mesh) > MeshKit.IGPU_VERTEX_BUDGET:
+		push_warning("BodyShell %s supera el presupuesto de vértices de iGPU" % model)
 	var visuals := VehicleVisuals.new()
 	visuals.name = "VehicleVisuals"
 	visuals.configure(mats["tail"], mats["reverse"], mats["indicator_left"],

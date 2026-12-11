@@ -31,6 +31,9 @@ var _curved: Dictionary = {}
 var _handbrake_t := 0.0
 var _abs_t := 0.0
 var _screech := 0.0
+## Chasis que aporta «el tacón» (multiplicador de agarre trasero acotado).
+var _chassis: Node = null
+var _chassis_body: Node = null
 
 
 ## Guarda el agarre de fábrica de cada rueda y prepara el estado.
@@ -57,12 +60,21 @@ func apply(body: VehicleBody3D, wheels: Array, delta: float,
 		surface: float = SURFACE_DRY) -> float:
 	if _grip.is_empty():
 		return 0.0
+	if _chassis_body != body:
+		_chassis_body = body
+		_chassis = body.get_node_or_null("ChassisDynamics")
+	var rear_mult := 1.0
+	if _chassis != null:
+		rear_mult = clampf(float(_chassis.get("rear_lat_grip_mult")), 0.7, 1.0)
 	var worst := 0.0
-	for wheel in wheels:
+	for i in wheels.size():
+		var wheel: VehicleWheel3D = wheels[i]
 		var slip := lateral_slip(body, wheel)
 		worst = maxf(worst, slip)
 		var t := clampf((slip - SLIP_START) / (SLIP_FULL - SLIP_START), 0.0, 1.0)
 		var factor := lerpf(1.0, GRIP_LOSS_FACTOR, t) * surface
+		if i >= 2:
+			factor *= rear_mult
 		if factor < 0.999:
 			if not _curved.has(wheel):
 				_curved[wheel] = wheel.wheel_friction_slip

@@ -112,10 +112,10 @@ func _stage_camera_and_cover() -> void:
 		return
 	_rig.set_target(_player, true)
 	var names: Array[String] = []
-	for i in 4:
+	for i in 3:
 		names.append(_rig.cycle_mode())
-	_check.call(names.size() == 4 and "1ª persona" in names,
-		"V recorre las cuatro cámaras (%s)" % ", ".join(names))
+	_check.call(names.size() == 3 and not ("1ª persona" in names),
+		"V recorre las tres cámaras de hombro (%s)" % ", ".join(names))
 	_rig.set_target(_player, false)
 	_player.toggle_cover()
 	_check.call(_player.is_in_cover() and _rig.get("_crouched") == true,

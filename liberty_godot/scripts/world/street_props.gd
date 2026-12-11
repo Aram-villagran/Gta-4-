@@ -9,8 +9,9 @@ const CityConfig := preload("res://scripts/world/city_config.gd")
 const TransitShelters := preload("res://scripts/world/transit_shelters.gd")
 
 ## Calles cada 50 m con 14 m de calzada: el borde de la manzana de 36 m es el
-## bordillo. El mobiliario se retranquea 1,8 m (mínimo pedido: 1,5 m).
-const CORNER_INSET := 1.8
+## bordillo. El mobiliario se retranquea 2,0 m (mínimo pedido: 1,5 m); con el
+## ancho del buzón (0,34 m) quedan 1,66 m libres hasta la calzada.
+const CORNER_INSET := 2.0
 const PLAZA_CLEAR := 18.0
 const STOP_CLEAR := 10.0
 const PLAZAS: Array[Vector3] = [

@@ -28,6 +28,8 @@ var _groups: Array[Node3D] = []
 var _metal: StandardMaterial3D
 var _polymer: StandardMaterial3D
 var _detail: StandardMaterial3D
+var _camera: Node = null
+var _aim_pitch := 0.0
 
 
 func _ready() -> void:
@@ -42,7 +44,7 @@ func _ready() -> void:
 		_pivot.add_child(group)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not _attach():
 		return
 	var armed := _weapons == null or not _weapons.has_method("is_armed") \
@@ -51,6 +53,20 @@ func _process(_delta: float) -> void:
 	for node in _groups:
 		node.visible = node == group
 	_pivot.visible = group != null
+	_update_aim_pitch(delta)
+
+
+## Elevación procedural del arma según el pitch de la cámara: sube y baja con
+## la vista sin tocar el rig, en O(1) y sin asignaciones.
+func _update_aim_pitch(delta: float) -> void:
+	if _camera == null or not is_instance_valid(_camera):
+		_camera = get_tree().get_first_node_in_group("camera")
+	var target := 0.0
+	if _camera != null and _camera.has_method("pitch_degrees"):
+		target = clampf(float(_camera.call("pitch_degrees")) * 0.012, -0.9, 0.9)
+	_aim_pitch = lerpf(_aim_pitch, target, 1.0 - exp(-11.0 * delta))
+	_pivot.transform = Transform3D(Basis(Vector3.RIGHT, _aim_pitch) * BONE_ROT,
+		BONE_OFFSET)
 
 
 ## Cuelga el pivote del hueso hand_r. Idempotente: si ya está enganchado no

@@ -179,6 +179,12 @@ static func reset_counters() -> void:
 	ticks_far_skipped = 0
 
 
+## Copia de los contadores para diagnóstico: Script.get() no lee static var.
+static func stats() -> Dictionary:
+	return {"ticks_near": ticks_near, "ticks_far_run": ticks_far_run,
+		"ticks_far_skipped": ticks_far_skipped}
+
+
 ## Physics frame: registra nodos nuevos y actualiza/purga una cubeta.
 static func _tick() -> void:
 	var g := grid()

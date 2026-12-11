@@ -5,7 +5,7 @@ const VehicleMotion := preload("res://scripts/vehicle/vehicle_motion.gd")
 const VehicleFX := preload("res://scripts/visual/vehicle_fx.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
-const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd"); const PatrolDriver := preload("res://scripts/police/patrol_driver.gd")
+const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd"); const PatrolDriver := preload("res://scripts/police/patrol_driver.gd"); const PatrolTactics := preload("res://scripts/police/patrol_tactics_solver.gd")
 const WHEEL_RADIUS := 0.33
 const WHEELBASE := 2.60
 const TRACK_WIDTH := 1.55
@@ -35,9 +35,7 @@ const LOST_PATROL_TIME := 8.0
 ## Adelanto con el que las patrullas cazadoras buscan cortar el paso.
 const PREDICT_TIME := 2.5
 const HUNTER_STARS := 3
-const STUCK_TIME := 3.0
-const STUCK_DISTANCE := 1.2
-const REVERSE_TIME := 1.4
+const STUCK_TIME := 3.0; const STUCK_SPEED := 1.5; const REVERSE_TIME := 1.4
 const ROUTE_REFRESH := 0.5
 const PATROL_REFRESH := 6.0
 const CROSS_REACHED := 12.0
@@ -55,7 +53,9 @@ var _max_officers := 2
 var _override := false
 ## Lo conduce el jugador (game_manager): la IA se apaga, ver patrol_driver.gd.
 var controlled := false:
-	set(v): controlled = v; PatrolDriver.on_control(self, v)
+	set(v):
+		controlled = v
+		PatrolDriver.on_control(self, v)
 var _aim_point: Vector3 = Vector3.ZERO
 
 var _route_target: Vector3 = Vector3.ZERO
@@ -66,8 +66,8 @@ var _last_known: Vector3 = Vector3.ZERO
 var _los_timer := 0.0
 var _has_los := false
 var _lost_timer := 0.0
-var _stuck_time := 0.0
-var _stuck_anchor: Vector3 = Vector3.ZERO
+var _stuck_timer := 0.0
+var _tactics := PatrolTactics.new()
 var _reverse_timer := 0.0
 var _reverse_steer := 0.0
 var _hunter := false
@@ -96,8 +96,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if not is_instance_valid(_player_ref):
 		_player_ref = get_tree().get_first_node_in_group("player")
-		if _player_ref == null:
-			return
+		if _player_ref == null: return
 		_last_known = _player_ref.global_position
 		_hunter = get_instance_id() % 2 == 0
 	_deploy_timer = maxf(_deploy_timer - delta, 0.0)
@@ -124,8 +123,7 @@ func _update_senses(delta: float) -> void:
 func _sees_player() -> bool:
 	var from := global_position + Vector3.UP * 1.2
 	var to: Vector3 = _player_ref.global_position + Vector3.UP * 1.0
-	if from.distance_to(to) > LOS_RANGE:
-		return false
+	if from.distance_to(to) > LOS_RANGE: return false
 	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.is_empty() or to.distance_to(hit["position"]) < 1.2
@@ -137,24 +135,30 @@ func _update_ai(forward_speed: float, delta: float) -> void:
 	var player_in_vehicle: bool = not _player_ref.visible
 	_braking = false
 	_aim_point = _chase_point(stars, delta)
-	var to_aim: Vector3 = _aim_point - global_position
 	var forward := -global_transform.basis.z
+	var road := _route_target - global_position
+	var dir_xz := Vector2(road.x, road.z)
+	if dir_xz.length_squared() < 0.0001:
+		dir_xz = Vector2(forward.x, forward.z)
+	dir_xz = dir_xz.normalized()
+	var pv := _player_velocity()
+	# Táctica O(1): rumbo, objetivo y próximo cruce del grafo (ya calculado).
+	var mode := _tactics.step_patrol_tactics(global_position, dir_xz, _aim_point, Vector2(pv.x, pv.z), _route_target, SAFE_PATROL_SPEED, stars)
+	if mode != PatrolTactics.PATROL_CRUISE: _aim_point = _tactics.desired_pos
+	var to_aim: Vector3 = _aim_point - global_position
 	var angle := wrapf(atan2(to_aim.x, to_aim.z) - atan2(forward.x, forward.z), -PI, PI)
 	_steer_input = clampf(angle / MAX_STEER, -1.0, 1.0)
-
-	# Maniobra PIT: embestir el lateral trasero del vehículo del jugador.
-	var target_speed := CHASE_SPEED if stars > 0 and WantedManager.recognized() else SAFE_PATROL_SPEED
+	# La táctica manda la velocidad: el bloqueo puede frenar por debajo del crucero.
+	var target_speed := _tactics.desired_speed_mps
 	if dist < PIT_RANGE and player_in_vehicle and stars > 0 and _has_los and WantedManager.recognized():
-		target_speed = CHASE_SPEED * 1.2
+		target_speed = maxf(target_speed, CHASE_SPEED * 1.2)
 	_throttle = clampf((target_speed - forward_speed) * 0.1, 0.0, 1.0)
-
-	# Desplegar oficiales si el jugador está a pie y estamos cerca.
 	if dist < DEPLOY_RANGE and _deploy_timer <= 0.0 and _officers_deployed < _max_officers:
 		if not player_in_vehicle and stars > 0 and not GlobalSignals.is_player_dead and _has_los and WantedManager.recognized():
 			_deploy_officers()
 			_deploy_timer = DEPLOY_COOLDOWN
 
-	_update_stuck(delta, stars)
+	_update_stuck(delta, forward_speed)
 	if _reverse_timer > 0.0:
 		_throttle = 0.0
 		_braking = true
@@ -188,10 +192,9 @@ func _chase_point(stars: int, delta: float) -> Vector3:
 ## Ronda normal: un cruce lejos del jugador y de las demás patrullas.
 func _update_patrol(delta: float) -> void:
 	_patrol_timer -= delta
-	if _patrol_timer > 0.0 and global_position.distance_to(_patrol_target) > CROSS_REACHED:
-		return
+	if _patrol_timer > 0.0 and global_position.distance_to(_patrol_target) > CROSS_REACHED: return
 	_patrol_timer = PATROL_REFRESH * randf_range(0.75, 1.25)
-	_patrol_target = _pick_crossing()
+	_patrol_target = _pick_crossing(); _route_target = _patrol_target
 
 
 func _pick_crossing() -> Vector3:
@@ -222,26 +225,23 @@ func _dry_point(point: Vector3) -> Vector3:
 	return dock if dock.distance_to(point) < rim.distance_to(point) else rim
 
 
-## Desatasco: si en 3 s avanza menos de 1,2 m, retrocede 1,4 s con el volante
-## al lado contrario y vuelve a calcular la ruta.
-func _update_stuck(delta: float, stars: int) -> void:
+## 3 s con gas puesto y sin avanzar disparan una reversa corta con contravolante.
+func _update_stuck(delta: float, forward_speed: float) -> void:
 	if _reverse_timer > 0.0:
 		_reverse_timer -= delta
+		if _reverse_timer <= 0.0:
+			_stuck_timer = 0.0
 		return
-	if stars <= 0:
-		_stuck_time = 0.0
-		_stuck_anchor = global_position
+	if _throttle <= 0.05 or forward_speed > STUCK_SPEED:
+		_stuck_timer = 0.0
 		return
-	_stuck_time += delta
-	if _stuck_time < STUCK_TIME:
+	_stuck_timer += delta
+	if _stuck_timer < STUCK_TIME:
 		return
-	var moved := global_position.distance_to(_stuck_anchor)
-	_stuck_time = 0.0
-	_stuck_anchor = global_position
-	if moved < STUCK_DISTANCE:
-		_reverse_timer = REVERSE_TIME
-		_reverse_steer = -signf(_steer_input) if absf(_steer_input) > 0.15 else 1.0
-		_route_timer = 0.0
+	_stuck_timer = 0.0
+	_reverse_timer = REVERSE_TIME
+	_reverse_steer = -signf(_steer_input) if absf(_steer_input) > 0.15 else 1.0
+	_route_timer = 0.0
 
 
 func _player_velocity() -> Vector3:

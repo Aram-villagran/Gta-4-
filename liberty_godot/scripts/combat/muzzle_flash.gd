@@ -1,6 +1,6 @@
 extends RefCounted
 ## Fogonazo del arma: crea o reutiliza el emisor de partículas y lo ancla a la
-## cámara en primera persona. Se usa desde scripts/combat/weapon_system.gd.
+## cámara del jugador. Se usa desde scripts/combat/weapon_system.gd.
 
 const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 

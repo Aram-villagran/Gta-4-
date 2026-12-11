@@ -1,9 +1,9 @@
 extends Node3D
-## Cámara de persecución con cuatro vistas (V): 3ª cercana, 3ª lejana, cofre y
-## primera persona. El ratón vertical mueve el pitch (sin invertir) y este
-## nodo es el único dueño del FOV: base 68, bonus de velocidad en coche y el
-## objetivo que pida el arma (ADS o zoom del francotirador). En coche el ratón
-## horizontal añade un giro de cabeza relativo que vuelve solo al frente.
+## Cámara de persecución con tres vistas (V): 3ª cercana, 3ª lejana y cofre.
+## El ratón vertical mueve el pitch (sin invertir) y este nodo es el único
+## dueño del FOV: base 68, bonus de velocidad en coche y el objetivo que pida
+## el arma (ADS o zoom del francotirador). En coche el ratón horizontal añade
+## un giro de cabeza relativo que vuelve solo al frente.
 
 const MouseLook := preload("res://scripts/player/mouse_look.gd")
 
@@ -11,7 +11,6 @@ const MODES: Array[Dictionary] = [
 	{"name": "3ª cercana", "length": 5.2, "height": 1.35, "direct": false, "z": 0.0},
 	{"name": "3ª lejana", "length": 11.0, "height": 2.5, "direct": false, "z": 0.0},
 	{"name": "Cámara sobre el cofre", "length": 0.05, "height": 0.95, "direct": true, "z": -1.7},
-	{"name": "1ª persona", "length": 0.05, "height": 1.18, "direct": true, "z": 0.15},
 ]
 
 ## Pivote a pie: hombro derecho del jugador.
@@ -25,7 +24,7 @@ const COLLISION_MARGIN := 0.25
 const POSITION_SMOOTH := 18.0
 ## Altura amortiguada aparte: los baches no hacen temblar la vista.
 const HEIGHT_SMOOTH := 7.0
-## Pitch: ±70° en 3ª persona (a pie y en coche), ±45° en cofre y 1ª persona.
+## Pitch: ±70° en 3ª persona (a pie y en coche), ±45° en la vista de cofre.
 const PITCH_LIMIT := 1.2217
 const DIRECT_PITCH_LIMIT := 0.7854
 const PITCH_SMOOTH := 22.0
@@ -43,6 +42,10 @@ const FOV_GAIN := 4.0
 const FOV_SMOOTH := 12.0
 const ARM_GAIN := 0.6
 const TOP_KMH := 120.0
+## Hombro 3ª persona: desplazamiento lateral y zoom al apuntar, suavizados.
+const SHOULDER_SIDE := 0.35
+const SHOULDER_AIM := 0.16
+const SHOULDER_SMOOTH := 7.0
 ## La cámara acompaña una cuarta parte del balanceo, con tope de 2°.
 const ROLL_SHARE := 0.25
 const ROLL_LIMIT := 0.0349
@@ -61,6 +64,8 @@ var _crouched := false
 var _pitch := 0.0
 var _pitch_target := 0.0
 var _recoil := 0.0
+var _shoulder := 0.0
+var _aim_blend := 0.0
 var _weapon_system: Node = null
 ## Rayo de suelo reutilizado: cada tick solo se mueven los extremos.
 var _ray := PhysicsRayQueryParameters3D.new()
@@ -178,9 +183,14 @@ func _physics_process(delta: float) -> void:
 		return
 	var rate := DRIVING_SMOOTH if _driving else FOOT_SMOOTH
 	var direct := _driving and bool(MODES[_mode].get("direct", false))
+	var aiming := MouseLook.aiming and not _driving
+	_aim_blend = lerpf(_aim_blend, 1.0 if aiming else 0.0,
+		1.0 - exp(-SHOULDER_SMOOTH * delta))
+	_shoulder = lerpf(_shoulder, SHOULDER_AIM if aiming else SHOULDER_SIDE,
+		1.0 - exp(-SHOULDER_SMOOTH * delta))
 
 	if direct:
-		# Cofre y primera persona: posición fija respecto al coche, sin rebote.
+		# Cofre: posición fija respecto al coche, sin rebote ni viewmodel.
 		_yaw = lerp_angle(_yaw, _target.global_rotation.y, 1.0 - exp(-rate * 2.0 * delta))
 		var basis := Basis(Vector3.UP, _yaw)
 		global_position = _target.global_position \
@@ -189,7 +199,8 @@ func _physics_process(delta: float) -> void:
 		_update_fov(delta)
 		return
 
-	var desired := _target.global_position + _height_offset()
+	var desired := _target.global_position + _height_offset() \
+		+ Basis(Vector3.UP, _yaw) * Vector3(_shoulder, 0.0, 0.0)
 	var next := global_position.lerp(desired, 1.0 - exp(-POSITION_SMOOTH * delta))
 	next.y = lerpf(global_position.y, desired.y, 1.0 - exp(-HEIGHT_SMOOTH * delta))
 	global_position = next
@@ -200,7 +211,7 @@ func _physics_process(delta: float) -> void:
 		var body := _target.global_transform.basis
 		tilt = clampf(atan2(body.x.y, body.y.y) * ROLL_SHARE, -ROLL_LIMIT, ROLL_LIMIT)
 	else:
-		arm.spring_length = ADS_LENGTH if MouseLook.aiming else FOOT_LENGTH
+		arm.spring_length = lerpf(FOOT_LENGTH, ADS_LENGTH, _aim_blend)
 	rotation = Vector3(_pitch, _yaw + _look_yaw, tilt)
 	_lift_above_ground()
 	_update_fov(delta)

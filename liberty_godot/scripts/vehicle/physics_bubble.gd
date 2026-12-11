@@ -39,8 +39,7 @@ static var force_rigid := false
 static var grid: RefCounted = null
 
 ## Contadores del physics frame en curso y del último frame completo.
-static var active_count := 0
-static var frozen_count := 0
+static var active_count := 0; static var frozen_count := 0
 static var last_active_count := 0
 static var last_frozen_count := 0
 static var _count_frame := -1

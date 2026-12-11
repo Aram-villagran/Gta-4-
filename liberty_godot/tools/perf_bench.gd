@@ -23,8 +23,7 @@ const TARGET_FPS: Array[float] = [60.0, 75.0, 90.0]
 
 var _district: Node = null
 var _headless := false
-var _frames_target := DEFAULT_FRAMES
-var _warmup := DEFAULT_WARMUP
+var _frames_target := DEFAULT_FRAMES; var _warmup := DEFAULT_WARMUP
 var _warm_time := 0.0
 var _grid_items := DEFAULT_GRID
 var _queries := DEFAULT_QUERIES
@@ -190,9 +189,9 @@ func _print_ai_scheduler() -> void:
 	if script == null:
 		return
 	var parts := PackedStringArray()
+	var stats: Dictionary = script.call(&"stats")
 	for key in ["ticks_near", "ticks_far_run", "ticks_far_skipped"]:
-		if script.get(key) != null:
-			parts.append("%s %d" % [key, int(script.get(key))])
+		parts.append("%s %d" % [key, int(stats.get(key, 0))])
 	if not parts.is_empty():
 		print("AiScheduler: %s" % " | ".join(parts))
 

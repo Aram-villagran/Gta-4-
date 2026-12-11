@@ -6,6 +6,9 @@ extends RefCounted
 ## sombras son idénticos y solo baja el número de objetos dibujados.
 
 const MESH_CLASS := "MeshInstance3D"
+## Presupuesto de vértices por carrocería para la iGPU integrada del objetivo:
+## el fusor deja una sola malla con una superficie por material.
+const IGPU_VERTEX_BUDGET := 6000
 # Propiedades que fijan la forma de una primitiva (las ausentes devuelven null).
 const SHAPE_PROPS: Array[StringName] = [&"size", &"top_radius", &"bottom_radius",
 	&"height", &"radial_segments", &"rings", &"inner_radius", &"outer_radius",
@@ -49,6 +52,20 @@ static func cylinder(parent: Node3D, node_name: String, position3: Vector3,
 	instance.rotation.x = tilt
 	parent.add_child(instance)
 	return instance
+
+
+## Vértices reales de una malla fundida (suma de superficies). Se usa al
+## construir el coche, nunca por fotograma.
+static func vertex_count(mesh: Mesh) -> int:
+	var total := 0
+	if mesh == null:
+		return total
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		if arrays.size() > Mesh.ARRAY_VERTEX and arrays[Mesh.ARRAY_VERTEX] != null:
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			total += verts.size()
+	return total
 
 
 ## Funde bajo parent todas las mallas salvo las conservadas por nombre y las que

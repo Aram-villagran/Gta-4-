@@ -21,7 +21,7 @@ const MODELS := {
 	"aston_gt": {
 		"label": "Gran Turismo V12", "tier_economico": "LUXURY",
 		"precio_estimado": 220000, "durabilidad_motor": 0.85,
-		"masa_kg": 1680.0, "batalla_m": 2.80, "reparto_peso_delantero": 0.48,
+		"masa_kg": 1990.0, "batalla_m": 2.99, "reparto_peso_delantero": 0.49,
 		"par_max_nm": 620.0, "rpm_max": 7200.0,
 		"relaciones_marcha": [3.10, 2.05, 1.48, 1.15, 0.92, 0.76],
 		"caja_final": 3.55, "rpm_upshift": 6800.0, "rpm_downshift": 2600.0,
@@ -29,7 +29,7 @@ const MODELS := {
 		"amortiguacion": {"compression": 0.32, "relaxation": 0.42},
 		"agarre_lateral": 1.18, "drag_cd": 0.33, "frenada_max": 12800.0,
 		"traccion": "RWD", "velocidad_max_kmh": 305.0,
-		"largo_m": 4.73, "ancho_m": 1.94, "alto_m": 1.34,
+		"largo_m": 5.02, "ancho_m": 1.93, "alto_m": 1.36,
 		"radio_rueda_m": 0.35, "via_m": 1.66,
 		"color_principal": Color(0.05, 0.24, 0.13),
 		"paleta_colores": [

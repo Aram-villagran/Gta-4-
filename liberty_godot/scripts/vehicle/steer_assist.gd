@@ -19,6 +19,15 @@ const ASSIST_FULL_KMH := 32.0
 ## Rango de velocidad (km/h) sobre el que crece la expo de la dirección.
 const EXPO_LOW_KMH := 20.0
 const EXPO_HIGH_KMH := 140.0
+## «El tacón»: con volante por encima de 0.28 la zaga rota más; por debajo no
+## se toca nada (0-100 y frenada en recta quedan idénticas).
+const TACON_STEER := 0.28
+const TACON_BLEND := 0.22
+const TACON_DEADZONE := 0.14
+const TACON_COUNTER_MAX := 0.56
+const TACON_YAW_GAIN := 0.05
+const TACON_YAW_CLAMP := 0.10
+const TACON_RATE := 9.0
 
 ## Ángulo de contravolante aplicado (rad), además del volante del jugador.
 var counter_angle := 0.0
@@ -27,6 +36,7 @@ var slip_angle := 0.0
 var _params: Dictionary = {}
 var _class := ""
 var _smoothed := 0.0
+var _tacon := 0.0
 
 
 ## Parámetros de la clase; se recalculan si el coche cambia de clase.
@@ -54,11 +64,13 @@ static func expo_for(kmh: float, p: Dictionary) -> float:
 ## Ángulo de contravolante objetivo para una deriva beta (rad), un yaw
 ## (rad/s), la velocidad (km/h) y la entrada del jugador.
 static func counter_target(beta: float, yaw_rate: float, kmh: float,
-		steer_input: float, handbrake: bool, p: Dictionary) -> float:
+		steer_input: float, handbrake: bool, p: Dictionary,
+		pulse: float = 0.0) -> float:
 	var gate := smoothstep(ASSIST_MIN_KMH, ASSIST_FULL_KMH, kmh)
 	if gate <= 0.0:
 		return 0.0
-	var dead := float(p["slip_deadzone"])
+	# Zona muerta de «el tacón»: por debajo de 0.14 rad no corrige.
+	var dead := maxf(float(p["slip_deadzone"]), TACON_DEADZONE)
 	var excess := signf(beta) * maxf(absf(beta) - dead, 0.0)
 	# Entrada progresiva: el ángulo crece suave a partir de la zona muerta.
 	var ramp := smoothstep(0.0, float(p["slip_ramp"]), absf(excess))
@@ -70,7 +82,8 @@ static func counter_target(beta: float, yaw_rate: float, kmh: float,
 		target *= 1.0 - clampf(absf(steer_input), 0.0, 1.0) * float(p["yield_to_driver"])
 	if handbrake:
 		target *= 0.25
-	var limit := float(p["counter_max"])
+	var limit := lerpf(float(p["counter_max"]), TACON_COUNTER_MAX,
+		clampf(pulse, 0.0, 1.0))
 	return clampf(target * gate, -limit, limit)
 
 
@@ -90,7 +103,21 @@ func shape(body: Node3D, steer_input: float, delta: float) -> float:
 	slip_angle = atan2(v_lat, maxf(absf(v_fwd), 1.0)) if v_fwd > 0.5 else 0.0
 	var yaw_rate := ang.dot(basis.y)
 	var handbrake: bool = body.get("_handbrake") == true
-	var target := counter_target(slip_angle, yaw_rate, kmh, steer_input, handbrake, p)
+	var turn := smoothstep(TACON_STEER, TACON_STEER + 0.18, absf(steer_input))
+	_tacon = lerpf(_tacon, turn if v_fwd > 1.0 else 0.0,
+		1.0 - exp(-TACON_RATE * delta))
+	if _tacon < 0.001:
+		_tacon = 0.0
+	var target := counter_target(slip_angle, yaw_rate, kmh, steer_input,
+		handbrake, p, _tacon)
+	if _tacon > 0.0:
+		# +22 % de tasa de guiñada solo sin deriva: en cuanto aparece beta manda
+		# el estabilizador progresivo y el pulso se apaga para no trompear.
+		var stability := 1.0 - smoothstep(TACON_DEADZONE,
+			TACON_DEADZONE + 0.06, absf(slip_angle))
+		var yaw_target := steer_input * maxf(v_fwd, 0.0) / 2.6 * (1.0 + TACON_BLEND)
+		target += clampf((yaw_target - yaw_rate) * TACON_YAW_GAIN,
+			-TACON_YAW_CLAMP, TACON_YAW_CLAMP) * _tacon * stability
 	var k := 1.0 - exp(-float(p["counter_rate"]) * delta)
 	counter_angle = lerpf(counter_angle, target, k)
 	if not is_finite(counter_angle):
@@ -113,3 +140,4 @@ func reset() -> void:
 	counter_angle = 0.0
 	slip_angle = 0.0
 	_smoothed = 0.0
+	_tacon = 0.0

@@ -197,7 +197,7 @@ func _test_yaw() -> void:
 		previous = _sedan.rotation.y
 	print("giro: 2s a 35%% gas y volante completo yaw=%.2frad velocidad=%.1fkm/h" % [
 		yaw, _sedan.speed_kmh()])
-	_expect(yaw >= 2.05 and yaw <= 2.35, "el giro a 40 km/h abre 2,05-2,35 rad en 2 s")
+	_expect(yaw >= 2.22 and yaw <= 2.35, "el giro a 40 km/h abre al menos 2,22 rad en 2 s")
 
 
 ## Volante a fondo durante 3 s a 60 km/h: balanceo y estabilidad.

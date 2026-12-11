@@ -1,14 +1,8 @@
 extends Node
-## Dinámica analítica del chasis: cabeceo (frenada y aceleración), balanceo
-## (fuerza centrífuga), asentamiento vertical y vibración del firme sobre la
-## carrocería VISUAL. El colisionador, las ruedas y la física no se tocan:
-## solo se desplazan las mallas y luces hijas directas del vehículo con un
-## único Transform3D por tick. Cada eje es un resorte-amortiguador de segundo
-## orden resuelto en forma cerrada (exacta para cualquier delta), así el
-## tráfico con ticks irregulares nunca se vuelve inestable ni produce NaN.
-##
-## Solo se anima el coche del jugador y el tráfico cercano (dentro de la
-## burbuja física); lejos se relaja a la pose base y deja de escribir.
+## Dinámica analítica del chasis: cabeceo, balanceo, asentamiento y vibración
+## sobre la carrocería VISUAL (colisionador y ruedas intactos). Cada eje es un
+## resorte-amortiguador resuelto en forma cerrada: estable con cualquier delta.
+## Solo se anima el jugador y el tráfico dentro de la burbuja física.
 
 const VehicleCatalog := preload("res://scripts/vehicle/vehicle_catalog.gd")
 const PhysicsBubble := preload("res://scripts/vehicle/physics_bubble.gd")
@@ -26,6 +20,12 @@ const HEAVE_MAX := 0.045
 ## Centro de balanceo y cabeceo, en coordenadas del vehículo.
 const PIVOT := Vector3(0.0, -0.2, 0.0)
 const SETTLE_EPS := 0.0002
+## «El tacón»: la carga lateral (m/s²) suelta el tren trasero de forma
+## acotada. En recta la carga es ~0 y el multiplicador queda exactamente en 1.
+const TACON_LOAD_MIN := 3.2
+const TACON_LOAD_SPAN := 4.8
+const TACON_GRIP_MIN := 0.74
+const TACON_RATE := 9.0
 
 ## Arquetipos: frecuencia natural (Hz), amortiguamiento relativo (zeta),
 ## ganancia (rad por m/s²) y tope (rad) de cabeceo y balanceo; frecuencia
@@ -76,6 +76,10 @@ var _heave_v := 0.0
 var _bump := 0.0
 var _distance := 0.0
 var _phase := 0.0
+var _tacon := 0.0
+## Multiplicador de agarre lateral trasero que consume tire_physics.gd: cae
+## hasta TACON_GRIP_MIN al entrar fuerte en curva y vuelve a 1.0 al enderezar.
+var rear_lat_grip_mult := 1.0
 
 
 ## Crea el nodo "ChassisDynamics" bajo el vehículo (idempotente).
@@ -135,28 +139,12 @@ func configure(model_id: String) -> void:
 	_phase = float(absi(hash(model_id)) % 628) * 0.01
 
 
-func model() -> String:
-	return _model
-
-
-func params() -> Dictionary:
-	return _params
-
-
-func pitch() -> float:
-	return _pitch
-
-
-func roll() -> float:
-	return _roll
-
-
-func heave() -> float:
-	return _heave + _bump
-
-
-func is_active() -> bool:
-	return _active
+func model() -> String: return _model
+func params() -> Dictionary: return _params
+func pitch() -> float: return _pitch
+func roll() -> float: return _roll
+func heave() -> float: return _heave + _bump
+func is_active() -> bool: return _active
 
 
 func _ready() -> void:
@@ -182,13 +170,20 @@ func _collect() -> void:
 
 ## Integra un tick con aceleraciones locales (avance, lateral hacia +X,
 ## vertical) en m/s². Es pura: las pruebas la llaman sin árbol de escena.
-func feed(a_fwd: float, a_lat: float, a_up: float, speed: float, dt: float) -> void:
+## `combo` (0..1) fuerza «el tacón» al frenar y acelerar a la vez.
+func feed(a_fwd: float, a_lat: float, a_up: float, speed: float, dt: float,
+		combo: float = 0.0) -> void:
 	if dt <= 0.0:
 		return
 	var k := 1.0 - exp(-ACCEL_SMOOTH * dt)
 	_a_fwd = lerpf(_a_fwd, clampf(a_fwd, -MAX_ACCEL, MAX_ACCEL), k)
 	_a_lat = lerpf(_a_lat, clampf(a_lat, -MAX_ACCEL, MAX_ACCEL), k)
 	_a_up = lerpf(_a_up, clampf(a_up, -MAX_ACCEL, MAX_ACCEL), k)
+	# El tacón: carga lateral fuerte o freno+gas sueltan el eje trasero.
+	var tacon_goal := clampf((absf(_a_lat) - TACON_LOAD_MIN) / TACON_LOAD_SPAN, 0.0, 1.0)
+	tacon_goal = maxf(tacon_goal, combo)
+	_tacon = lerpf(_tacon, tacon_goal, 1.0 - exp(-TACON_RATE * dt))
+	rear_lat_grip_mult = lerpf(1.0, TACON_GRIP_MIN, _tacon)
 	var p := _params
 	# Frenar (a_fwd < 0) hunde el morro; acelerar lo levanta.
 	var pt := clampf(_a_fwd * float(p["pitch_gain"]), -float(p["pitch_max"]), float(p["pitch_max"]))
@@ -225,6 +220,8 @@ func reset() -> void:
 	_heave = 0.0
 	_heave_v = 0.0
 	_bump = 0.0
+	_tacon = 0.0
+	rear_lat_grip_mult = 1.0
 	_primed = false
 
 
@@ -262,7 +259,11 @@ func _physics_process(delta: float) -> void:
 	_prev_vel = vel
 	var local := _body.global_transform.basis.orthonormalized().transposed() * accel
 	var speed := vel.length()
-	feed(-local.z, local.x, local.y, speed, delta)
+	# Freno y gas a la vez (pie izquierdo) también dispara el tacón.
+	var thr = _body.get("_throttle")
+	var combo := 1.0 if thr != null and float(thr) > 0.25 \
+		and _body.get("_braking") == true else 0.0
+	feed(-local.z, local.x, local.y, speed, delta, combo)
 	if speed < 0.05 and _settled():
 		return
 	_apply()

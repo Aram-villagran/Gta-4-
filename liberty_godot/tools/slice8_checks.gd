@@ -2,7 +2,7 @@ extends Node
 ## Rebanada 8: manos libres, pitch y ADS de cámara y persecución (A*, acercamiento, reversa).
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd"); const Slice8RagdollRest := preload("res://tools/slice8_ragdoll_rest.gd")
 const Slice8Unarmed := preload("res://tools/slice8_unarmed.gd"); const Slice8Melee := preload("res://tools/slice8_melee.gd"); const Slice8Locomotion := preload("res://tools/slice8_locomotion.gd"); const Slice8Triangle := preload("res://tools/slice8_triangle.gd"); const Slice8MeleeSafe := preload("res://tools/slice8_melee_safe.gd"); const Slice8NpcVariety := preload("res://tools/slice8_npc_variety.gd"); const Slice8PlazaChecks := preload("res://tools/slice8_plaza_checks.gd")
-const MouseLook := preload("res://scripts/player/mouse_look.gd"); const Slice8PatrolHud := preload("res://tools/slice8_patrol_hud.gd")
+const MouseLook := preload("res://scripts/player/mouse_look.gd"); const Slice8PatrolHud := preload("res://tools/slice8_patrol_hud.gd"); const Slice8Tactics := preload("res://tools/slice8_tactics.gd")
 const CityGrid := preload("res://scripts/world/city_grid.gd"); const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const PATROL_SCENE := "res://scenes/police/police_patrol.tscn"
 ## Ruta de prueba entre dos cruces opuestos (una L de 150 × 75 m por el asfalto).
@@ -11,13 +11,13 @@ const ROUTE_TO := Vector3(50.0, 0.5, 25.0); const ROUTE_LENGTH := 225.0
 ## Persecución y desatasco sobre un suelo temporal lejos de la ciudad construida.
 const STUCK_START := Vector3(700.0, 1.5, 720.0)
 const STUCK_PLAYER := Vector3(700.0, 1.0, 700.0)
-const STUCK_WALL := Vector3(700.0, 3.0, 716.8)
+const STUCK_WALL := Vector3(700.0, 3.0, 718.0)
 
 var _tree: SceneTree = null; var _check: Callable = Callable()
 var _signals: Node = null; var _wanted: Node = null; var _district: Node = null
 var _player = null; var _rig = null; var _ws = null; var _patrol_hud = Slice8PatrolHud.new(); var _rest = Slice8RagdollRest.new(); var _loco = Slice8Locomotion.new(); var _tri = Slice8Triangle.new()
 var _wall: StaticBody3D = null; var _floor: StaticBody3D = null
-var _patrol = null; var _muted: Array[Node] = []; var _unarmed = Slice8Unarmed.new(); var _melee = Slice8Melee.new(); var _safe = Slice8MeleeSafe.new(); var _variety = Slice8NpcVariety.new(); var _plazas = Slice8PlazaChecks.new()
+var _patrol = null; var _muted: Array[Node] = []; var _unarmed = Slice8Unarmed.new(); var _melee = Slice8Melee.new(); var _safe = Slice8MeleeSafe.new(); var _variety = Slice8NpcVariety.new(); var _plazas = Slice8PlazaChecks.new(); var _tactics8 = Slice8Tactics.new()
 var _chase_gap := 0.0; var _stuck_gap := 0.0; var _steps: Array = []; var _step := 0; var _wait := 0.0
 
 
@@ -39,7 +39,7 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 		[_pitch_up, 0.8], [_pitch_down, 0.8], [_pitch_check, 0.7], [_rifle_ads, 0.7], [_sniper_zoom, 0.1], [_wall_setup, 0.7],
 		[_wall_clear, 0.7], [_look_up_wall, 0.1], [_pursuit, 0.2],
 		[_chase_setup, 10.0], [_chase_check, 0.1], [_stuck_setup, 1.3],
-		[_stuck_check, 1.6], [_stuck_free, 0.1], [_cleanup, 0.0],
+		[_stuck_check, 1.6], [_stuck_free, 0.1], [_tactics8.run.bind(_tree, _check), 0.1], [_cleanup, 0.0],
 	]
 
 
@@ -236,7 +236,7 @@ func _chase_setup() -> void:
 	_patrol.global_transform = Transform3D(Basis(), Vector3(700.0, 1.5, 726.0))
 	_patrol.linear_velocity = Vector3.ZERO; _patrol.angular_velocity = Vector3.ZERO
 	_patrol._has_los = true; _patrol._last_known = _player.global_position
-	_patrol._reverse_timer = 0.0; _patrol._stuck_time = 0.0; _patrol._stuck_anchor = Vector3.ZERO
+	_patrol._reverse_timer = 0.0; _patrol._stuck_timer = 0.0
 	_chase_gap = _patrol.global_position.distance_to(_player.global_position)
 
 
@@ -251,14 +251,14 @@ func _stuck_setup() -> void:
 	print("[48] Patrulla atorada: entra en reversa y se libera")
 	if _patrol == null or _player == null: return
 	_patrol.global_transform = Transform3D(Basis(), STUCK_START)
-	_patrol.linear_velocity = Vector3.ZERO
-	_patrol.angular_velocity = Vector3.ZERO
+	_patrol.linear_velocity = Vector3.ZERO; _patrol.angular_velocity = Vector3.ZERO
 	_player.global_position = STUCK_PLAYER
 	# A menos de 28 m la patrulla va en línea recta al jugador, sin callejero.
 	_patrol._last_known = STUCK_PLAYER; _patrol._has_los = true
 	_patrol._lost_timer = 0.0
-	# Arranca con dos tercios del margen ya consumidos: la pared está a 0,75 m.
-	_patrol._stuck_time = 2.0; _patrol._stuck_anchor = _patrol.global_position
+	# Arranca pegado a la pared para no ganar velocidad antes del impacto, que
+	# reiniciaría la cuenta, y con dos tercios del margen ya consumidos.
+	_patrol._stuck_timer = 2.0
 	_patrol._reverse_timer = 0.0
 	_wall = _make_wall("Slice8StuckWall", Vector3(16.0, 6.0, 0.5), STUCK_WALL)
 	_stuck_gap = _patrol.global_position.distance_to(_wall.global_position)
