@@ -43,4 +43,4 @@ lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
 occlusion_culling/use_occlusion_culling=true
 scaling_3d/mode=1
-scaling_3d/scale=0.8
+scaling_3d/scale=0.75

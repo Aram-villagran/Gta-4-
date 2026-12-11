@@ -1,8 +1,10 @@
 extends RefCounted
 ## Tabla de calidad gráfica y su persistencia en user://graphics.cfg.
 ## "alta" reproduce los valores de project.godot y district_01.tscn (FSR 1.0 al
-## 80 % + SMAA, sol en 2 cortes a 60 m con filtro suave muy bajo). "media" y "baja" conservan todo el
-## contenido visible y recortan resolución interna, niebla volumétrica y sombras.
+## 75 % + SMAA, sol en 2 cortes a 55 m con filtro suave muy bajo). Objetivo: 75
+## FPS estables en iGPU AMD integrada sin perder legibilidad de carriles ni
+## vehículos. "media" y "baja" conservan todo el contenido visible y recortan
+## resolución interna, niebla volumétrica y sombras.
 ## Medido en iGPU Ryzen 7730U a 720p: FSR 2.2 al 80 % cuesta ~6 ms de GPU más
 ## que FSR 1.0 (19 frente a 13 ms), así que FSR 2.2 queda fuera de los presets.
 
@@ -12,7 +14,7 @@ const IDS: Array[String] = ["baja", "media", "alta"]
 
 ## scale = resolución interna que FSR 1.0 reescala; smaa = antialias de pantalla
 ## (FSR 1.0 no lo trae); lod = umbral de malla; shadow_mode = cortes del sol/luna;
-## shadow_filter = filtro suave direccional (0 duro, 1 muy bajo). Sombras a 60 m y
+## shadow_filter = filtro suave direccional (0 duro, 1 muy bajo). Sombras a 55 m y
 ## filtro 1 ahorran ~0.9 y ~0.8 ms de GPU (A/B intercalado en la 7730U).
 const PRESETS := {
 	"baja": {
@@ -26,9 +28,9 @@ const PRESETS := {
 		"shadow_distance": 50.0, "shadow_filter": 1, "far": 320.0,
 	},
 	"alta": {
-		"scale": 0.8, "smaa": true, "lod": 1.0, "volumetric": true,
+		"scale": 0.75, "smaa": true, "lod": 1.0, "volumetric": true,
 		"fog": true, "glow": true, "ssao": false, "shadow_mode": 1,
-		"shadow_distance": 60.0, "shadow_filter": 1, "far": 400.0,
+		"shadow_distance": 55.0, "shadow_filter": 1, "far": 400.0,
 	},
 }
 
