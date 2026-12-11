@@ -67,7 +67,9 @@ func advance(delta: float) -> void:
 				_stage_pulse()
 				_next()
 		3:
-			if _time >= 0.6:
+			# El fuego quema cada FIRE_TICK (0,4 s): con 1,0 s caen dos ticks y la
+			# comprobación no depende de que el primero llegue justo a tiempo.
+			if _time >= 1.0:
 				_stage_results()
 				_stage_death_setup()
 				_next()
