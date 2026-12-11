@@ -95,3 +95,10 @@ func step_patrol_tactics(node_pos: Vector3, node_dir_xz: Vector2,
 			desired_speed_mps = max_pursuit_v
 			mode = ROUTE_INTERCEPT
 	return mode
+
+
+## Velocidad de cualquier cuerpo (jugador a pie o en coche) sin asignar memoria.
+static func body_velocity(body: Node) -> Vector3:
+	if body is RigidBody3D:
+		return (body as RigidBody3D).linear_velocity
+	return (body as CharacterBody3D).velocity if body is CharacterBody3D else Vector3.ZERO

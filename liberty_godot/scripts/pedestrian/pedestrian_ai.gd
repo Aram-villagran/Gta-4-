@@ -8,6 +8,7 @@ const PedestrianAnim := preload("res://scripts/pedestrian/pedestrian_anim.gd")
 const PedAnimator := preload("res://scripts/pedestrian/ped_animator.gd")
 const MeleeReactions := preload("res://scripts/combat/melee_reactions.gd")
 const NpcTalk := preload("res://scripts/pedestrian/npc_talk.gd")
+const VehicleImpact := preload("res://scripts/pedestrian/vehicle_impact.gd")
 const WALK_SPEED := 2.2
 const FLEE_SPEED := 6.5
 const ACCELERATION := 8.0
@@ -78,22 +79,12 @@ func _physics_process(delta: float) -> void:
 	if PedKinematics.move(self, delta): _check_vehicle_impact()
 
 
+## Atropello (vehicle_impact.gd): inconsciente y despedido, no muerto, para
+## que las ambulancias tengan a quién reanimar.
 func _check_vehicle_impact() -> void:
-	# Atropello: si un vehículo rápido nos golpea, salimos despedidos.
-	for i in get_slide_collision_count():
-		var collider = get_slide_collision(i).get_collider()
-		# El tipo primero: descarta el suelo sin buscar grupos.
-		if not collider is RigidBody3D or not collider.is_in_group("vehicles"):
-			continue
-		var vehicle_speed: Vector3 = collider.linear_velocity
-		if vehicle_speed.length() > 3.0:
-			var impulse: Vector3 = vehicle_speed.normalized() * vehicle_speed.length() \
-				+ Vector3.UP * 2.0
-			# Un atropello deja al peatón inconsciente y despedido, no muerto:
-			# las ambulancias tienen a quién reanimar.
-			if _state != "downed":
-				knock_down(impulse, collider.is_in_group("player_vehicle"))
-			return
+	var car := VehicleImpact.find_hit(self)
+	if car != null and _state != "downed":
+		knock_down(VehicleImpact.launch(car, self), car.is_in_group("player_vehicle"))
 
 
 func _check_recycle() -> void:

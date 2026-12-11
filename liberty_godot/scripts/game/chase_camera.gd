@@ -6,6 +6,7 @@ extends Node3D
 ## un giro de cabeza relativo que vuelve solo al frente.
 
 const MouseLook := preload("res://scripts/player/mouse_look.gd")
+const WeaponBallistics := preload("res://scripts/combat/weapon_ballistics.gd")
 
 const MODES: Array[Dictionary] = [
 	{"name": "3ª cercana", "length": 5.2, "height": 1.35, "direct": false, "z": 0.0},
@@ -35,8 +36,10 @@ const LOOK_IDLE := 1.2
 ## k del retorno: 1 - exp(-6*delta), constante de tiempo ≈ 0.17 s, 95 % en
 ## medio segundo. Vuelve interpolado, nunca de golpe.
 const LOOK_RETURN := 6.0
-## Grados por segundo a los que el retroceso de las armas vuelve al centro.
-const RECOIL_RECOVERY := 6.0
+## Retroceso de 2.º orden (weapon_ballistics.gd): grados de pico -> rad/s de
+## impulso; el desvío lateral alterna de lado y vale el 15 % del vertical.
+const RECOIL_KICK := 36.0
+const RECOIL_YAW_SHARE := 0.15
 const FOV_BASE := 68.0
 const FOV_GAIN := 4.0
 const FOV_SMOOTH := 12.0
@@ -63,7 +66,8 @@ var _mode := 0
 var _crouched := false
 var _pitch := 0.0
 var _pitch_target := 0.0
-var _recoil := 0.0
+var _recoil := WeaponBallistics.RecoilOscillator.new()
+var _recoil_side := 1.0
 var _shoulder := 0.0
 var _aim_blend := 0.0
 var _weapon_system: Node = null
@@ -145,11 +149,18 @@ func look_horizontal(pixels: float) -> void:
 
 
 func add_recoil(degrees: float) -> void:
-	_recoil += deg_to_rad(degrees)
+	var rate := deg_to_rad(degrees) * RECOIL_KICK
+	_recoil.kick(rate, rate * RECOIL_YAW_SHARE * _recoil_side)
+	_recoil_side = -_recoil_side
 
 
 func pitch_degrees() -> float:
 	return rad_to_deg(_pitch)
+
+
+## Pitch instantáneo del oscilador de retroceso (rad), para el arma en mano.
+func recoil_pitch() -> float:
+	return _recoil.pitch
 
 
 func _pitch_limit() -> float:
@@ -170,9 +181,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_recoil = move_toward(_recoil, 0.0, deg_to_rad(RECOIL_RECOVERY) * delta)
+	_recoil.step(delta)
 	var limit := _pitch_limit()
-	_pitch = lerpf(_pitch, clampf(_pitch_target + _recoil, -limit, limit),
+	_pitch = lerpf(_pitch, clampf(_pitch_target + _recoil.pitch, -limit, limit),
 		1.0 - exp(-PITCH_SMOOTH * delta))
 	_look_idle += delta
 	if _look_idle >= LOOK_IDLE:
@@ -195,7 +206,7 @@ func _physics_process(delta: float) -> void:
 		var basis := Basis(Vector3.UP, _yaw)
 		global_position = _target.global_position \
 			+ basis * Vector3(0.0, MODES[_mode]["height"], MODES[_mode]["z"])
-		rotation = Vector3(_pitch, _yaw + _look_yaw, 0.0)
+		rotation = Vector3(_pitch, _yaw + _look_yaw + _recoil.yaw, 0.0)
 		_update_fov(delta)
 		return
 
@@ -212,7 +223,7 @@ func _physics_process(delta: float) -> void:
 		tilt = clampf(atan2(body.x.y, body.y.y) * ROLL_SHARE, -ROLL_LIMIT, ROLL_LIMIT)
 	else:
 		arm.spring_length = lerpf(FOOT_LENGTH, ADS_LENGTH, _aim_blend)
-	rotation = Vector3(_pitch, _yaw + _look_yaw, tilt)
+	rotation = Vector3(_pitch, _yaw + _look_yaw + _recoil.yaw, tilt)
 	_lift_above_ground()
 	_update_fov(delta)
 

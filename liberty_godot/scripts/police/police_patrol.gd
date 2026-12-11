@@ -141,9 +141,9 @@ func _update_ai(forward_speed: float, delta: float) -> void:
 	if dir_xz.length_squared() < 0.0001:
 		dir_xz = Vector2(forward.x, forward.z)
 	dir_xz = dir_xz.normalized()
-	var pv := _player_velocity()
+	var pv := PatrolTactics.body_velocity(_player_ref)
 	# Táctica O(1): rumbo, objetivo y próximo cruce del grafo (ya calculado).
-	var mode := _tactics.step_patrol_tactics(global_position, dir_xz, _aim_point, Vector2(pv.x, pv.z), _route_target, SAFE_PATROL_SPEED, stars)
+	var mode := _tactics.step_patrol_tactics(global_position, dir_xz, _aim_point, Vector2(pv.x, pv.z), _route_target, SAFE_PATROL_SPEED, maxi(stars, WantedManager.heat_model.alert_level()))
 	if mode != PatrolTactics.PATROL_CRUISE: _aim_point = _tactics.desired_pos
 	var to_aim: Vector3 = _aim_point - global_position
 	var angle := wrapf(atan2(to_aim.x, to_aim.z) - atan2(forward.x, forward.z), -PI, PI)
@@ -179,7 +179,7 @@ func _chase_point(stars: int, delta: float) -> Vector3:
 	if _has_los and WantedManager.recognized():
 		target = _dry_point(_player_ref.global_position)
 		if stars >= HUNTER_STARS and _hunter:
-			target = _dry_point(target + _player_velocity() * PREDICT_TIME)
+			target = _dry_point(target + PatrolTactics.body_velocity(_player_ref) * PREDICT_TIME)
 	if target.distance_to(global_position) < PIT_RANGE and _has_los and not _player_ref.visible:
 		target += _player_ref.global_transform.basis.x * 2.2
 	_route_timer -= delta
@@ -218,8 +218,7 @@ func _pick_crossing() -> Vector3:
 
 ## Punto seco: el muelle (x=300) o la calle que bordea la bahía (z=±125).
 func _dry_point(point: Vector3) -> Vector3:
-	if not CityConfig.over_water(point, 2.0):
-		return point
+	if not CityConfig.over_water(point, 2.0): return point
 	var dock := Vector3(300.0, CityConfig.ROAD_Y, point.z)
 	var rim := Vector3(point.x, CityConfig.ROAD_Y, 125.0 if point.z >= 0.0 else -125.0)
 	return dock if dock.distance_to(point) < rim.distance_to(point) else rim
@@ -242,12 +241,6 @@ func _update_stuck(delta: float, forward_speed: float) -> void:
 	_reverse_timer = REVERSE_TIME
 	_reverse_steer = -signf(_steer_input) if absf(_steer_input) > 0.15 else 1.0
 	_route_timer = 0.0
-
-
-func _player_velocity() -> Vector3:
-	if _player_ref is RigidBody3D:
-		return _player_ref.linear_velocity
-	return _player_ref.velocity if _player_ref is CharacterBody3D else Vector3.ZERO
 
 
 ## Un oficial por tick (ver officer_deployer.gd) para no sumar dos _ready.

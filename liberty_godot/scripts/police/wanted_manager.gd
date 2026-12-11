@@ -5,6 +5,7 @@ extends Node
 
 const ThreatRules := preload("res://scripts/police/threat_rules.gd")
 const DistrictEconomy := preload("res://scripts/world/district_economy.gd")
+const WantedSystem := preload("res://scripts/ai/wanted_system.gd")
 const MAX_STARS := 6
 ## Avistamientos separados por menos de esto consolidan la firma vista.
 const LEARN_WINDOW := 1.5
@@ -18,6 +19,8 @@ const LOCKDOWN_TIME := 1.5
 const NEVER := -1.0e9
 
 var stars: int = 0
+## Calor continuo H en [0, 5] (wanted_system.gd): alerta táctica entre estrellas.
+var heat_model := WantedSystem.new()
 var threat: float = 0.0
 var _state := ThreatRules.STATE_CALM
 var _player_dead := false
@@ -59,6 +62,7 @@ func _process(delta: float) -> void:
 			clear_wanted()
 		return
 	_player_dead = false
+	heat_model.step(delta, _refuge or _time - _last_seen_time < 0.5)
 	if _refuge:
 		_last_seen_time = _time
 		if _refuge_rate > 0.0 and threat > 0.0:
@@ -207,6 +211,7 @@ func clear_wanted() -> void:
 	_seen_signature = ""
 	_last_crime_seen_time = NEVER
 	_lockdown_contact = 0.0
+	heat_model.reset()
 	set_stars(0)
 
 
@@ -214,6 +219,7 @@ func clear_wanted() -> void:
 func _apply_delta(delta: float, pos: Vector3) -> void:
 	if delta <= 0.0 or GlobalSignals.is_player_dead:
 		return
+	heat_model.add_threat(delta)
 	var same_incident := _time - _incident_time < ThreatRules.GROUP_WINDOW \
 		and pos.distance_to(_incident_pos) < ThreatRules.GROUP_RADIUS
 	if same_incident:

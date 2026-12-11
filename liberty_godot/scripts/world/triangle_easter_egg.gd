@@ -9,10 +9,11 @@ extends Node3D
 ## de autoloads y constantes de texto. No hay _process ni barridos por cuadro.
 
 const WeaponSlots := preload("res://scripts/combat/weapon_slots.gd")
+const WantedSystem := preload("res://scripts/ai/wanted_system.gd")
 
 const RANGE := 3.0
 const RANGE_SQ := RANGE * RANGE
-const NIGHT_MIN := 0.5
+const NIGHT_MIN := WantedSystem.NIGHT_MIN
 const PROMPT_HINT := "E - Un triangulo grabado en la puerta de servicio"
 const PROMPT_OPEN := "E - Entrar por la puerta de servicio de The Triangle"
 const PROMPT_LOCKED := "Servicio: vuelve de noche, sin estrellas y desarmado"
@@ -66,11 +67,11 @@ func interact(player) -> String:
 
 ## Regla de la casa, todo escalar: noche cerrada, sin busqueda y sin armas.
 func _can_enter(player) -> bool:
-	if _day_night == null or float(_day_night.get("night_factor")) < NIGHT_MIN:
+	if _day_night == null:
 		return false
-	if _wanted != null and int(_wanted.get("stars")) > 0:
-		return false
-	return _weapon_slot(player) == WeaponSlots.UNARMED
+	var stars := int(_wanted.get("stars")) if _wanted != null else 0
+	return WantedSystem.allows_night_access(float(_day_night.get("night_factor")),
+		stars, _weapon_slot(player) == WeaponSlots.UNARMED)
 
 
 func _weapon_slot(player) -> int:

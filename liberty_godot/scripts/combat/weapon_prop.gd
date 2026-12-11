@@ -14,6 +14,8 @@ const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
 const BONE_ROT := Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0))
 ## La muñeca está en el origen del hueso y la palma, 6 cm hacia los dedos.
 const BONE_OFFSET := Vector3(0.0, 0.06, 0.0)
+## El arma levanta el cañón más que la vista con el retroceso (oscilador 2.º orden).
+const RECOIL_PROP_GAIN := 1.8
 ## Rifle, escopeta y francotirador comparten la malla larga.
 const RIFLE_INDICES: Array[int] = [
 	WeaponDefs.RIFLE, WeaponDefs.SHOTGUN, WeaponDefs.SNIPER,
@@ -65,7 +67,8 @@ func _update_aim_pitch(delta: float) -> void:
 	if _camera != null and _camera.has_method("pitch_degrees"):
 		target = clampf(float(_camera.call("pitch_degrees")) * 0.012, -0.9, 0.9)
 	_aim_pitch = lerpf(_aim_pitch, target, 1.0 - exp(-11.0 * delta))
-	_pivot.transform = Transform3D(Basis(Vector3.RIGHT, _aim_pitch) * BONE_ROT,
+	var kick := float(_camera.call("recoil_pitch")) if _camera != null and _camera.has_method("recoil_pitch") else 0.0
+	_pivot.transform = Transform3D(Basis(Vector3.RIGHT, _aim_pitch + kick * RECOIL_PROP_GAIN) * BONE_ROT,
 		BONE_OFFSET)
 
 

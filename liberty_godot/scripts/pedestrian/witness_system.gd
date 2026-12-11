@@ -4,6 +4,7 @@ extends Node3D
 ## Intimidarlo o derribarlo cancela la llamada.
 
 const ThreatRules := preload("res://scripts/police/threat_rules.gd")
+const AcousticOcclusion := preload("res://scripts/ai/acoustic_occlusion.gd")
 
 const CALL_TIME := 3.0
 const MAX_DISTANCE := 25.0
@@ -252,16 +253,9 @@ func _officer_sees(officer: Node3D, position: Vector3,
 	return hit.is_empty() or to.distance_to(hit["position"]) < 1.2
 
 
+## Nivel acústico con oclusión de muros (scripts/ai/acoustic_occlusion.gd).
 func _police_hears(position: Vector3, radius: float) -> bool:
-	if not is_inside_tree():
-		return false
-	var radius_sq := radius * radius
-	for group_name in POLICE_GROUPS:
-		for officer in AiScheduler.query_nodes(position, radius + 8.0, group_name):
-			if is_instance_valid(officer) and officer is Node3D \
-					and officer.global_position.distance_squared_to(position) <= radius_sq:
-				return true
-	return false
+	return AcousticOcclusion.police_hears(self, position, radius, POLICE_GROUPS)
 
 
 func _build_icon(witness) -> Label3D:
