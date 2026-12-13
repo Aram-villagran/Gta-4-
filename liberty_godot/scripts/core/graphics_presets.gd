@@ -9,13 +9,15 @@ extends RefCounted
 ## que FSR 1.0 (19 frente a 13 ms), así que FSR 2.2 queda fuera de los presets.
 
 const PATH := "user://graphics.cfg"
-const DEFAULT := "alta"
+const DEFAULT := "media"
 const IDS: Array[String] = ["baja", "media", "alta"]
 
 ## scale = resolución interna que FSR 1.0 reescala; smaa = antialias de pantalla
 ## (FSR 1.0 no lo trae); lod = umbral de malla; shadow_mode = cortes del sol/luna;
 ## shadow_filter = filtro suave direccional (0 duro, 1 muy bajo). Sombras a 55 m y
 ## filtro 1 ahorran ~0.9 y ~0.8 ms de GPU (A/B intercalado en la 7730U).
+## A/B a 1920x1055: quitar SMAA -1.49 ms, scale 0.75->0.67 (píxeles x0.798)
+## -1.24 ms y niebla volumétrica 48³ -0.62 ms; juntos -3.32 ms -> p50 13.31 ms.
 const PRESETS := {
 	"baja": {
 		"scale": 0.67, "smaa": false, "lod": 1.75, "volumetric": false,
@@ -23,7 +25,7 @@ const PRESETS := {
 		"shadow_distance": 40.0, "shadow_filter": 0, "far": 240.0,
 	},
 	"media": {
-		"scale": 0.75, "smaa": true, "lod": 1.25, "volumetric": true,
+		"scale": 0.67, "smaa": false, "lod": 1.25, "volumetric": false,
 		"fog": true, "glow": true, "ssao": false, "shadow_mode": 1,
 		"shadow_distance": 50.0, "shadow_filter": 1, "far": 320.0,
 	},
