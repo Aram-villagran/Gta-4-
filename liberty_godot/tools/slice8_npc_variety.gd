@@ -3,8 +3,13 @@ extends RefCounted
 ## rangos de altura y complexión, materiales compartidos sin fugas, pies en el
 ## suelo y muerte limpia en ragdoll para las variantes extremas.
 const PED_SCENE := "res://scenes/pedestrian/pedestrian.tscn"
+const CityConfig := preload("res://scripts/world/city_config.gd")
 const SCAN := 3000
 const SHARED_SEEDS := [11, 23, 57, 99]
+## Los peatones de prueba esperan en la acera: 1,5 m dentro del borde de la
+## manzana y 2,2 m entre ellos, fuera de la calzada por la que circula el tráfico.
+const SIDEWALK_INSET := 1.0
+const SIDEWALK_SPACING := 2.2
 
 var _tree: SceneTree = null
 var _player = null
@@ -57,12 +62,13 @@ func spawn_step() -> void:
 	for child in parent.get_children():
 		_before[child.get_instance_id()] = true
 	var seeds: Array = _extremes + SHARED_SEEDS
+	var spots := _sidewalk_line(seeds.size() + SHARED_SEEDS.size())
 	for i in seeds.size():
-		_peds.append(_spawn(parent, seeds[i], i))
+		_peds.append(_spawn(parent, seeds[i], spots[i]))
 	# Repetir semillas ya vistas no puede crear materiales nuevos.
 	_created = NpcAppearance.created
 	for i in SHARED_SEEDS.size():
-		_peds.append(_spawn(parent, SHARED_SEEDS[i], seeds.size() + i))
+		_peds.append(_spawn(parent, SHARED_SEEDS[i], spots[seeds.size() + i]))
 	_check.call(NpcAppearance.created == _created,
 		"repetir semillas reutiliza los materiales del pool (+%d creados)" % (NpcAppearance.created - _created))
 
@@ -106,7 +112,9 @@ func die_step() -> void:
 		var ped = _peds[i]; var known := {}
 		for child in ped.get_parent().get_children():
 			known[child.get_instance_id()] = true
-		ped.die(Vector3(0.6, 0.0, 0.4), false)
+		var c: Vector2i = CityConfig.chunk_at(ped.global_position)
+		var inward: Vector3 = (CityConfig.block_center(c.x, c.y) - ped.global_position) * Vector3(1.0, 0.0, 1.0)
+		ped.die(Vector3(-inward.z, 0.0, inward.x).normalized() * 0.15, false)
 		for child in ped.get_parent().get_children():
 			if not known.has(child.get_instance_id()) and child.has_node("RagdollRest"):
 				_ragdolls.append([ped, child])
@@ -162,16 +170,37 @@ func cleanup() -> void:
 		wanted.clear_wanted()
 
 
-func _spawn(parent: Node, seed_id: int, slot: int) -> Node3D:
+func _spawn(parent: Node, seed_id: int, spot: Vector3) -> Node3D:
 	var ped := (load(PED_SCENE) as PackedScene).instantiate() as Node3D
 	ped.set_meta(&"npc_seed", seed_id)
-	var forward: Vector3 = (_player.global_transform.basis.z * Vector3(-1, 0, -1)).normalized()
-	var side := forward.cross(Vector3.UP)
-	var spot: Vector3 = _player.global_position + forward * (4.0 + 1.6 * (slot / 6)) \
-		+ side * (1.6 * (slot % 6) - 4.0)
-	ped.position = Vector3(spot.x, _floor_y(spot) + 0.95, spot.z)
+	ped.position = spot
 	parent.add_child(ped)
 	return ped
+
+
+## Fila de puntos sobre la acera de la manzana más próxima al jugador, en el
+## borde que mira hacia él: así ninguno nace en el carril por el que pasan los
+## coches (congelarlos para despejarlo dejaba `Vector3` no finitos).
+func _sidewalk_line(count: int) -> Array[Vector3]:
+	var p: Vector3 = _player.global_position
+	var chunk := CityConfig.chunk_at(p)
+	var center := CityConfig.block_center(chunk.x, chunk.y)
+	var offset := p - center
+	var half := CityConfig.BLOCK_SIZE * 0.5 - SIDEWALK_INSET
+	var along := Vector3(0.0, 0.0, 1.0)
+	var across := Vector3(-1.0 if offset.x >= 0.0 else 1.0, 0.0, 0.0)
+	if absf(offset.z) > absf(offset.x):
+		along = Vector3(1.0, 0.0, 0.0)
+		across = Vector3(0.0, 0.0, -1.0 if offset.z >= 0.0 else 1.0)
+	var limit := half - SIDEWALK_SPACING * float(count - 1) * 0.5
+	var mid := clampf(p.x - center.x if along.x != 0.0 else p.z - center.z, -limit, limit)
+	var out: Array[Vector3] = []
+	for i in count:
+		var spot: Vector3 = center + across * half \
+			+ along * (mid + SIDEWALK_SPACING * (float(i) - float(count - 1) * 0.5))
+		spot.y = _floor_y(spot) + 0.91
+		out.append(spot)
+	return out
 
 
 ## Los materiales override de todas las mallas del modelo, en orden.
@@ -193,6 +222,7 @@ func _lowest(model: Node3D) -> float:
 
 func _floor_y(at: Vector3) -> float:
 	var space: PhysicsDirectSpaceState3D = _player.get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at + Vector3.DOWN * 6.0, 1)
+	var probe := Vector3(at.x, CityConfig.ROAD_Y + CityConfig.SIDEWALK_HEIGHT, at.z)
+	var query := PhysicsRayQueryParameters3D.create(probe + Vector3.UP * 2.0, probe + Vector3.DOWN * 2.0, 1)
 	var hit := space.intersect_ray(query)
-	return hit["position"].y if not hit.is_empty() else at.y - 0.9
+	return hit["position"].y if not hit.is_empty() else probe.y
