@@ -79,8 +79,8 @@ func _ready() -> void:
 	_sensor_left.target_position = Vector3(-1.2, 0.0, -SENSOR_RANGE * 0.7)
 	_sensor_right.target_position = Vector3(1.2, 0.0, -SENSOR_RANGE * 0.7)
 	_sensor_center.enabled = true
-	_sensor_left.enabled = true
-	_sensor_right.enabled = true
+	_sensor_left.enabled = false
+	_sensor_right.enabled = false
 	add_to_group("traffic")
 	add_to_group("vehicles")
 	_pick_random_waypoint()

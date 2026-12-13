@@ -47,6 +47,7 @@ static var _threat := false
 ## La grilla solo responde tras su primer tick; antes, búsqueda lineal.
 static var _ticked := false
 static var _crossings: Dictionary = {}
+static var _dead: Array[int] = []
 
 
 ## Instala el tick de la grilla. Idempotente por árbol; con otro árbol
@@ -205,16 +206,16 @@ static func _tick() -> void:
 			var on_exit := _on_exit.bind(id)
 			if not node.tree_exiting.is_connected(on_exit):
 				node.tree_exiting.connect(on_exit, CONNECT_ONE_SHOT)
-	var dead: Array[int] = []
+	_dead.clear()
 	var current: Dictionary = _buckets[bucket]
 	for id in current:
 		var node = instance_from_id(id)
 		if not is_instance_valid(node) or not node.is_inside_tree() \
 				or not node.is_in_group(current[id]):
-			dead.append(id)
+			_dead.append(id)
 		else:
 			g.update_pos(id, node.global_position)
-	for id in dead:
+	for id in _dead:
 		_unregister(id)
 
 

@@ -187,6 +187,7 @@ func car_board_step() -> void:
 	_car.global_transform = Transform3D(Basis(Vector3.UP, _player.global_rotation.y),
 		_player.global_position + _flat(_player.global_basis.x) * 3.5 + Vector3.UP * 0.4)
 	_car.linear_velocity = Vector3.ZERO; _car.angular_velocity = Vector3.ZERO
+	if _car.has_node(^"TheftReaction"): _car.get_node(^"TheftReaction").set_reaction("none")  # sin pánico sorteado (30 %): 8000 N mueven el coche
 	_player.global_position = _car.global_position + _car.global_basis * Vector3(-2.0, -0.3, 0.0)
 	_check.call(VehicleAccess.can_board(_car), "se puede subir a un coche civil vivo")
 	_district.call("_enter_vehicle", _car)

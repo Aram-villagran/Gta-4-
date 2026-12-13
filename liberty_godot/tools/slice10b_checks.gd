@@ -223,7 +223,8 @@ func _coche():
 			continue
 		if not (node is VehicleBody3D) or node.get("controlled") == true:
 			continue
-		if node.is_in_group("traffic") or node.is_in_group("wrecks"):
+		# Las patrullas (según las estrellas de pruebas previas) tienen IA propia y se mueven.
+		if node.is_in_group("traffic") or node.is_in_group("wrecks") or node.is_in_group("police"):
 			continue
 		return node
 	return null
