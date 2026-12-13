@@ -178,30 +178,24 @@ func _spawn(parent: Node, seed_id: int, spot: Vector3) -> Node3D:
 	return ped
 
 
-## Fila de puntos sobre la acera de la manzana más próxima al jugador, en el
-## borde que mira hacia él: así ninguno nace en el carril por el que pasan los
-## coches (congelarlos para despejarlo dejaba `Vector3` no finitos).
+## Fila determinista sobre la acera sur (z_local = +16.0, franja libre de 4 m
+## entre z = +14.0 del edificio y z = +18.0 del bordillo) de la manzana del
+## nÃºcleo mÃ¡s prÃ³xima al jugador, siempre dentro de NEAR_SQ (45 m).
 func _sidewalk_line(count: int) -> Array[Vector3]:
 	var p: Vector3 = _player.global_position
-	var chunk := CityConfig.chunk_at(p)
-	var center := CityConfig.block_center(chunk.x, chunk.y)
-	var offset := p - center
-	var half := CityConfig.BLOCK_SIZE * 0.5 - SIDEWALK_INSET
-	var along := Vector3(0.0, 0.0, 1.0)
-	var across := Vector3(-1.0 if offset.x >= 0.0 else 1.0, 0.0, 0.0)
-	if absf(offset.z) > absf(offset.x):
-		along = Vector3(1.0, 0.0, 0.0)
-		across = Vector3(0.0, 0.0, -1.0 if offset.z >= 0.0 else 1.0)
-	var limit := half - SIDEWALK_SPACING * float(count - 1) * 0.5
-	var mid := clampf(p.x - center.x if along.x != 0.0 else p.z - center.z, -limit, limit)
+	var raw: Vector2i = CityConfig.chunk_at(p)
+	var col := clampi(raw.x, CityConfig.CORE_COL_MIN, CityConfig.CORE_COL_MAX)
+	var row := clampi(raw.y, CityConfig.CORE_ROW_MIN, CityConfig.CORE_ROW_MAX)
+	var center: Vector3 = CityConfig.block_center(col, row)
+	var z_line: float = center.z + CityConfig.BLOCK_SIZE * 0.5 - 2.0
+	var span := 2.0 * float(count - 1)
+	var x0: float = center.x - span * 0.5
 	var out: Array[Vector3] = []
 	for i in count:
-		var spot: Vector3 = center + across * half \
-			+ along * (mid + SIDEWALK_SPACING * (float(i) - float(count - 1) * 0.5))
-		spot.y = _floor_y(spot) + 0.91
+		var spot := Vector3(x0 + 2.0 * float(i), 0.0, z_line)
+		spot.y = _floor_y(spot) + 0.905
 		out.append(spot)
 	return out
-
 
 ## Los materiales override de todas las mallas del modelo, en orden.
 func _materials(owner: Node) -> Array:
