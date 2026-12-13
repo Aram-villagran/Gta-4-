@@ -99,20 +99,28 @@ func _physics_process(delta: float) -> void:
 		_update_radio(true)
 		return
 	_update_radio(false)
-
 	if not is_instance_valid(_player_reference):
 		_player_reference = get_tree().get_first_node_in_group("player")
 		if _player_reference == null:
 			return
 	if has_meta(&"parked") and VehicleAccess.parked(self, _player_reference, RECYCLE_DISTANCE): return  # robado y aparcado
-
 	drivetrain.update(_throttle, forward_speed, delta)
 	_check_recycle()
-	if PhysicsBubble.tick(self, delta): return
+	var kin: bool = PhysicsBubble.tick(self, delta)
+	_sync_sensor()
+	if kin: return
 	_update_state(delta)
 	_execute_state(forward_speed, delta)
 	_apply_steering(delta)
 	VehicleMotion.spin_tires(_tires, forward_speed, wheel_radius, delta)
+
+## Rayo central solo con física rígida y fuera de la parada en cruce (allí se
+## frena igual); al reencenderlo se fuerza una lectura para no usar datos rancios.
+func _sync_sensor() -> void:
+	var on: bool = not freeze and _state != "stop_at_intersection"
+	if on == _sensor_center.enabled: return
+	_sensor_center.enabled = on
+	if on: _sensor_center.force_raycast_update()
 
 func _update_radio(active: bool) -> void:
 	if _radio != null and active != _radio_active:
@@ -170,7 +178,6 @@ func _pick_random_waypoint() -> void:
 
 func _update_state(delta: float) -> void:
 	_state_timer += delta
-
 	if _panic_timer > 0.0:
 		_panic_timer -= delta
 		if _state != "panic":
@@ -180,9 +187,7 @@ func _update_state(delta: float) -> void:
 		_state = "drive"
 		_state_timer = 0.0
 		_pick_random_waypoint()
-
 	var center_hit := _sensor_center.is_colliding()
-
 	if center_hit:
 		var collider = _sensor_center.get_collider()
 		if collider and (collider.is_in_group("player")
@@ -213,7 +218,6 @@ func _drive_normal(forward_speed: float, delta: float) -> void:
 	engine_force = 0.0
 	reversing = false
 	var brake_force := 0.0
-
 	if _braking and forward_speed > 0.6:
 		brake_force = max_brake_force
 	elif _braking:
@@ -231,7 +235,6 @@ func _drive_normal(forward_speed: float, delta: float) -> void:
 				engine_factor, max_engine_force)
 		elif absf(forward_speed) < 1.0:
 			brake_force = PARK_BRAKE
-
 	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right,
 			brake_force, brake_front_share)
 	_steer_toward_waypoint()
@@ -239,16 +242,13 @@ func _drive_normal(forward_speed: float, delta: float) -> void:
 func _drive_panic(forward_speed: float, delta: float) -> void:
 	engine_force = 0.0
 	reversing = false
-
 	var panic_speed := ai_target_speed * PANIC_SPEED_MULT
 	var speed_error := panic_speed - forward_speed
 	_throttle = clampf(speed_error * 0.12, 0.7, 1.0)
 	engine_force = -VehicleMotion.engine_force(drivetrain, wheel_radius,
 		engine_factor, max_engine_force)
-
 	var jitter := sin(_state_timer * 15.0) * 0.4
 	_steer_input = clampf(_steer_input + jitter * delta * 3.0, -1.0, 1.0)
-
 	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right,
 		0.0, brake_front_share)
 

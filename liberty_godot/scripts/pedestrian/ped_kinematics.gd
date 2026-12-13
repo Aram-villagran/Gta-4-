@@ -17,6 +17,16 @@ const META_STATE := &"pk_st"
 const ROLES_PATH := ^"Roles"
 const CityConfig := preload("res://scripts/world/city_config.gd")
 
+## Estado por peatón que su dueño reserva una vez (pedestrian_ai._pk): evita
+## get_meta/set_meta y get_node_or_null en cada physics frame. Sin él, move()
+## cae en las metas (compatibilidad con slice14 y llamadas sueltas).
+class State:
+	var st: int = -4
+	var roles: Node = null
+	## Hijos al buscar "Roles": theft_reaction lo añade en caliente, y solo
+	## entonces cambia get_child_count() y se repite la búsqueda.
+	var hijos: int = -1
+
 ## Contadores para benchmark (acumulados; reset_counters() los pone a cero).
 static var full_count := 0
 static var analytic_count := 0
@@ -29,12 +39,13 @@ static var _has_player := false
 
 
 ## Mueve al peatón. Devuelve true si se usó move_and_slide() completo.
-static func move(ped: CharacterBody3D, delta: float) -> bool:
+static func move(ped: CharacterBody3D, delta: float, state: State = null) -> bool:
 	var frame := Engine.get_physics_frames()
 	_refresh_player(ped, frame)
-	var st: int = ped.get_meta(META_STATE, -4)
-	var full := _needs_full(ped, frame, st)
-	ped.set_meta(META_STATE, frame * 2 + int(full))
+	var st: int = state.st if state != null else int(ped.get_meta(META_STATE, -4))
+	var full := _needs_full(ped, frame, st, state)
+	if state != null: state.st = frame * 2 + int(full)
+	else: ped.set_meta(META_STATE, frame * 2 + int(full))
 	if full:
 		full_count += 1
 		ped.move_and_slide()
@@ -86,7 +97,7 @@ static func reset_counters() -> void:
 	analytic_count = 0
 
 
-static func _needs_full(ped: CharacterBody3D, frame: int, st: int) -> bool:
+static func _needs_full(ped: CharacterBody3D, frame: int, st: int, state: State) -> bool:
 	if not _has_player:
 		return true
 	# Primer frame o tras un hueco (downed, reciclado): refresca colisiones.
@@ -110,22 +121,36 @@ static func _needs_full(ped: CharacterBody3D, frame: int, st: int) -> bool:
 	if hp != null and hp_max != null and hp < hp_max:
 		return true
 	# Combate: rol hostil (pandillero o camorrista).
-	var roles := ped.get_node_or_null(ROLES_PATH)
+	var roles := _roles(ped, state)
 	if roles != null and roles.get(&"_hostile") == true:
 		return true
 	# Transición completo -> analítico: solo con contactos limpios de suelo,
 	# para que get_slide_collision() rancio no contenga muros ni vehículos.
-	if was_full:
-		if not ped.is_on_floor():
+	return was_full and _dirty_contacts(ped)
+
+
+## true si el peatón no pisa suelo o toca un muro o un vehículo.
+static func _dirty_contacts(ped: CharacterBody3D) -> bool:
+	if not ped.is_on_floor():
+		return true
+	for i in ped.get_slide_collision_count():
+		var col := ped.get_slide_collision(i)
+		if col.get_normal().y < FLOOR_NORMAL_Y:
 			return true
-		for i in ped.get_slide_collision_count():
-			var col := ped.get_slide_collision(i)
-			if col.get_normal().y < FLOOR_NORMAL_Y:
-				return true
-			var other := col.get_collider() as Node
-			if other != null and other.is_in_group("vehicles"):
-				return true
+		var other := col.get_collider() as Node
+		if other != null and other.is_in_group("vehicles"):
+			return true
 	return false
+
+
+## Nodo "Roles" cacheado en `state`; se busca de nuevo solo si cambian los hijos.
+static func _roles(ped: Node, state: State) -> Node:
+	if state == null: return ped.get_node_or_null(ROLES_PATH)
+	var hijos: int = ped.get_child_count()
+	if hijos != state.hijos or (state.roles != null and not is_instance_valid(state.roles)):
+		state.hijos = hijos
+		state.roles = ped.get_node_or_null(ROLES_PATH)
+	return state.roles
 
 
 static func _refresh_player(ped: Node, frame: int) -> void:

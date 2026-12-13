@@ -32,6 +32,7 @@ var _player_ref = null
 var _active := true
 var _collision_shape: CollisionShape3D = null
 var _mesh_instance: Node3D = null
+var _pk := PedKinematics.State.new()  # estado LOD de PedKinematics, sin metas
 
 @onready var _animation_player: AnimationPlayer = $AnimationPlayer
 
@@ -76,7 +77,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 
 	# Sin move_and_slide este frame no hay colisiones nuevas que mirar.
-	if PedKinematics.move(self, delta): _check_vehicle_impact()
+	if PedKinematics.move(self, delta, _pk): _check_vehicle_impact()
 
 
 ## Atropello (vehicle_impact.gd): inconsciente y despedido, no muerto, para

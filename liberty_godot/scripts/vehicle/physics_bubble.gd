@@ -50,6 +50,7 @@ static var _focus_pos := Vector3.ZERO
 static var _has_focus := false
 static var _threat := false
 static var _player = null
+static var _wanted: Node = null  # WantedManager, buscado solo si falta
 const CityConfig := preload("res://scripts/world/city_config.gd")
 # Barrido lejano (>80 m, coches sin script activo).
 const SWEEP_INTERVAL := 15
@@ -73,9 +74,7 @@ static func tick(veh, delta: float) -> bool:
 	var wake: float = veh.get_meta(META_WAKE, 0.0)
 	if wake > 0.0:
 		veh.set_meta(META_WAKE, maxf(wake - delta, 0.0))
-	# Primer tick: el cuerpo nace rígido; no se toca su velocidad.
-	if not veh.has_meta(META_KIN):
-		veh.set_meta(META_KIN, false)
+	# Sin meta (primer tick) el cuerpo es rígido: el valor por defecto basta.
 	var kin: bool = veh.get_meta(META_KIN, false)
 	# Evaluación repartida entre frames por instance_id; inmediata si despierta.
 	if wake > 0.0 or _panicking(veh) \
@@ -171,8 +170,8 @@ static func get_focus_pos(tree: SceneTree) -> Vector3:
 		if _has_focus:
 			_focus_pos = cam.global_position
 	# Amenaza: WantedManager.stars (int) > 0.
-	var wanted := tree.root.get_node_or_null(^"WantedManager")
-	var stars = wanted.get(&"stars") if wanted != null else null
+	if not is_instance_valid(_wanted): _wanted = tree.root.get_node_or_null(^"WantedManager")
+	var stars = _wanted.get(&"stars") if is_instance_valid(_wanted) else null
 	_threat = stars is int and stars > 0
 	return _focus_pos
 
