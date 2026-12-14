@@ -7,6 +7,7 @@ extends Node3D
 
 const MouseLook := preload("res://scripts/player/mouse_look.gd")
 const WeaponBallistics := preload("res://scripts/combat/weapon_ballistics.gd")
+const CameraOcclusion := preload("res://scripts/game/camera_occlusion.gd")
 
 const MODES: Array[Dictionary] = [
 	{"name": "3ª cercana", "length": 5.2, "height": 1.35, "direct": false, "z": 0.0},
@@ -74,12 +75,15 @@ var _weapon_system: Node = null
 ## Rayo de suelo reutilizado: cada tick solo se mueven los extremos.
 var _ray := PhysicsRayQueryParameters3D.new()
 var _ray_exclude: Array[RID] = []
+## Oclusión por esfera (camera_occlusion.gd) y largo pedido antes de recortar.
+var _occlusion: CameraOcclusion = CameraOcclusion.new()
+var _free_length: float = FOOT_LENGTH
 
 
 func _ready() -> void:
 	add_to_group("camera")
 	arm.margin = COLLISION_MARGIN
-	arm.collision_mask = 1
+	arm.collision_mask = 0
 	arm.spring_length = FOOT_LENGTH
 	_ray.collision_mask = 1
 	_ray.exclude = _ray_exclude
@@ -90,8 +94,6 @@ func set_crouched(value: bool) -> void:
 
 
 func set_target(target: Node3D, driving: bool) -> void:
-	if _target != null and is_instance_valid(_target) and _target is CollisionObject3D:
-		arm.clear_excluded_objects()
 	_target = target
 	_driving = driving
 	_mode = 0
@@ -101,8 +103,9 @@ func set_target(target: Node3D, driving: bool) -> void:
 	if target != null and target is CollisionObject3D:
 		_ray_exclude.append((target as CollisionObject3D).get_rid())
 	_ray.exclude = _ray_exclude
-	if target != null and target is CollisionObject3D:
-		arm.add_excluded_object((target as CollisionObject3D).get_rid())
+	var player: Node = get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+	var ignored: Array[Node] = [target, player]
+	_occlusion.set_excluded(ignored)
 	_apply_mode()
 	if target != null:
 		_yaw = target.global_rotation.y
@@ -218,14 +221,24 @@ func _physics_process(delta: float) -> void:
 	_yaw = lerp_angle(_yaw, _target.global_rotation.y, 1.0 - exp(-rate * delta))
 	var tilt := 0.0
 	if _driving:
-		arm.spring_length = float(MODES[_mode]["length"]) + ARM_GAIN * _speed_ratio()
+		_free_length = float(MODES[_mode]["length"]) + ARM_GAIN * _speed_ratio()
 		var body := _target.global_transform.basis
 		tilt = clampf(atan2(body.x.y, body.y.y) * ROLL_SHARE, -ROLL_LIMIT, ROLL_LIMIT)
 	else:
-		arm.spring_length = lerpf(FOOT_LENGTH, ADS_LENGTH, _aim_blend)
+		_free_length = lerpf(FOOT_LENGTH, ADS_LENGTH, _aim_blend)
 	rotation = Vector3(_pitch, _yaw + _look_yaw + _recoil.yaw, tilt)
-	_lift_above_ground()
+	_occlude(delta)
 	_update_fov(delta)
+
+
+## Barre la esfera del hombro a la lente y recorta el brazo antes del muro.
+func _occlude(delta: float) -> void:
+	var pivot: Vector3 = arm.global_position
+	var desired: Vector3 = pivot + arm.global_transform.basis.z * _free_length
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var clear: float = _occlusion.free_length(space, pivot, desired)
+	arm.spring_length = _occlusion.smoothed(clear, delta)
+	_lift_above_ground()
 
 
 ## Al mirar arriba el brazo baja la cámara: nunca por debajo del suelo + 0.25 m.

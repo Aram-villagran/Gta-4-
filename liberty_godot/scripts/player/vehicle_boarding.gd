@@ -13,6 +13,8 @@ const FASE_PUERTA := 0.62
 const ASIENTO := Vector3(-0.37, 0.40, 0.18)
 const PUERTA := Vector3(-1.42, 0.05, 0.35)
 const SUELO := Vector3(-1.58, 0.05, 0.42)
+## Solo el suelo estático del mundo; jugador y coche se excluyen por RID.
+const MASCARA_SUELO := 1
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 
 var _jugador: CharacterBody3D
@@ -214,7 +216,7 @@ func _altura_suelo(punto: Vector3) -> float:
 	if espacio == null:
 		return 0.02
 	var consulta := PhysicsRayQueryParameters3D.create(
-		punto + Vector3.UP * 1.5, punto - Vector3.UP * 2.0, 1)
+		punto + Vector3.UP * 1.5, punto - Vector3.UP * 2.0, MASCARA_SUELO)
 	consulta.exclude = [_jugador.get_rid(), _vehiculo.get_rid()]
 	var golpe := espacio.intersect_ray(consulta)
 	if golpe.is_empty():

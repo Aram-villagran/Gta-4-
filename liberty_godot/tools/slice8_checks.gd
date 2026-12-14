@@ -157,7 +157,7 @@ func _wall_clear() -> void:
 	var arm_length: float = camera.global_position.distance_to(_rig.global_position)
 	# La longitud libre no es fija: el tráfico puede empujar al jugador y alejarlo
 	# de la pared, así que comparamos con el muelle, no con un valor absoluto.
-	var free_length: float = _rig.arm.spring_length
+	var free_length: float = float(_rig.get("_free_length"))
 	_check.call(arm_length < free_length - 0.2,
 		"con la pared detrás el brazo se acorta (%.2f < %.2f m)" % [arm_length, free_length])
 	_check.call(_ray_clear(camera.global_position), "la cámara no queda al otro lado de la pared")
