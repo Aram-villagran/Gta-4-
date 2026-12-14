@@ -12,7 +12,7 @@ const Occluders := preload("res://scripts/world/occluders.gd")
 const RenderOpt := preload("res://scripts/world/render_optimizer.gd")
 const Economy := preload("res://scripts/world/district_economy_solver.gd")
 const FacadeAccess := preload("res://scripts/world/facade_access.gd")
-const TriangleEgg := preload("res://scripts/world/triangle_easter_egg.gd")
+const ClubFacade := preload("res://scripts/world/club_facade.gd")
 const Building := preload("res://scripts/world/building_variety_solver.gd")
 
 const BLOCK_SIZE := 36.0
@@ -49,7 +49,7 @@ func _ready() -> void:
 	RoadWear.build(self, SEED)
 	_build_ramps()
 	_build_props()
-	_build_club_facade()
+	ClubFacade.build(self, SIDEWALK_HEIGHT)
 	StaticBatch.flush(self)
 	RenderOpt.optimize_world(self)
 
@@ -229,31 +229,6 @@ func _build_ramps() -> void:
 
 func _build_props() -> void:
 	DistrictProps.build(self, PbrMaterials.concrete_uv())
-
-
-func _build_club_facade() -> void:
-	# Fachada del Club The Triangle en el borde sur de la manzana (25, 0).
-	var base_y := SIDEWALK_HEIGHT
-	var wall_pos := Vector3(25.0, base_y + 3.5, -16.6)
-	_add_static_box("ClubFacade", Vector3(12.0, 7.0, 1.0), wall_pos,
-		PbrMaterials.plaster())
-
-	var neon := _material(Color(0.06, 0.03, 0.08), 0.3, 0.1)
-	neon.emission_enabled = true
-	neon.emission = Color(1.0, 0.35, 0.75)
-	neon.emission_energy_multiplier = 3.0
-	DayNight.register_emissive(neon, 3.0)
-	_add_box(Vector3(11.0, 0.5, 0.12), wall_pos + Vector3(0.0, 1.6, 0.58), neon)
-
-	_add_static_box("ClubDoor", Vector3(2.2, 3.2, 0.3),
-		Vector3(25.0, base_y + 1.6, -17.05),
-		_material(Color(0.05, 0.04, 0.06), 0.5, 0.4))
-
-	# Easter egg: puerta de servicio camuflada en el extremo este de la fachada.
-	var egg = TriangleEgg.new()
-	egg.position = Vector3(30.0, base_y, -17.15)
-	add_child(egg)
-	egg.build()
 
 
 ## Caja solo visual: entra en el lote estático de su material.

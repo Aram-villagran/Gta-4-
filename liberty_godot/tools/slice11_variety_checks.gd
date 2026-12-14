@@ -1,6 +1,7 @@
 extends SceneTree
 ## Comprobaciones del Slice 11: determinismo y límites de BuildingVarietySolver,
-## NpcVarietySolver y PropDensitySolver. Uso:
+## NpcVarietySolver y PropDensitySolver, más la alineación de letreros, locales,
+## marquesinas, club y peatones con las plantas variables. Uso:
 ##   godot --headless --path . -s res://tools/slice11_variety_checks.gd
 
 const Building := preload("res://scripts/world/building_variety_solver.gd")
@@ -10,6 +11,7 @@ const Economy := preload("res://scripts/world/district_economy_solver.gd")
 const ChunkBuilder := preload("res://scripts/world/chunk_builder.gd")
 const Furniture := preload("res://scripts/world/block_furniture.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const FacadeChecks := preload("res://tools/facade_alignment_checks.gd")
 
 ## Muestras por solver: 20 manzanas repartidas por los cuatro distritos y 20
 ## identificadores de peatón.
@@ -37,6 +39,7 @@ func _initialize() -> void:
 	_check_npcs()
 	_check_props()
 	_check_furniture()
+	FacadeChecks.run(_check)
 	_check(Building.height(0, 0, 0) > Building.height(0, 8, 0),
 		"el centro (0,0) es más alto que la industria (0,8)")
 	print("RESULTADO SLICE11: %d comprobaciones, %d fallos." % [_checks, _fails])

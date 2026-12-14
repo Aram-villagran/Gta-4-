@@ -9,9 +9,9 @@ extends Node
 
 const WeaponSlots := preload("res://scripts/combat/weapon_slots.gd")
 const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
+const FacadeAnchors := preload("res://scripts/world/facade_anchors.gd")
 
 const WAKE_SQ := 45.0 * 45.0
-const FALLBACK_DOOR := Vector3(25.0, 0.18, -17.0)
 ## Punto de espera de la policía, en la acera frente a la puerta.
 const PERIMETER_OFFSET := Vector3(0.0, 0.0, -7.0)
 const OFFICER_SPOTS: Array[Vector3] = [Vector3(-1.5, 1.0, 11.5), Vector3(1.5, 1.0, 11.5)]
@@ -111,7 +111,7 @@ func _apply(awake: bool) -> void:
 
 func _door() -> Vector3:
 	var entrance := get_tree().get_first_node_in_group("club_entrance") as Node3D
-	return entrance.global_position if entrance != null else FALLBACK_DOOR
+	return entrance.global_position if entrance != null else FacadeAnchors.club_entrance()
 
 
 ## Corta la fiesta y avisa a seguridad y policía.

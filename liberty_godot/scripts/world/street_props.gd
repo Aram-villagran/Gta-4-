@@ -66,7 +66,7 @@ static func _is_safe(position3: Vector3) -> bool:
 	for plaza in PLAZAS:
 		if flat.distance_to(Vector2(plaza.x, plaza.z)) < PLAZA_CLEAR:
 			return false
-	for stop in TransitShelters.ANCHORS:
+	for stop in TransitShelters.anchors():
 		if flat.distance_to(Vector2(stop.x, stop.z)) < STOP_CLEAR:
 			return false
 	return true

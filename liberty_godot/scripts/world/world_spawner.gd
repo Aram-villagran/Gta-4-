@@ -8,6 +8,7 @@ extends Node3D
 const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
 const StreetDestruction := preload("res://scripts/world/street_destruction.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const FacadeAnchors := preload("res://scripts/world/facade_anchors.gd")
 const DistrictEconomy := preload("res://scripts/world/district_economy.gd")
 const PEDESTRIAN_SCENE := preload("res://scenes/pedestrian/pedestrian.tscn")
 const VehicleCliScript := preload("res://scripts/vehicle/vehicle_cli.gd")
@@ -29,7 +30,8 @@ const PEDESTRIAN_COUNT := 24
 ## para no aparecer sobre la línea central.
 const STREET_MARGIN := 20.0
 const LANE_JITTER := 2.0
-## Distancia de la acera al borde de la manzana.
+## Recorrido de la acera a lo largo de cada lado: 1,5 m antes de la esquina,
+## para no aparecer sobre las farolas de LAMP_INSET.
 const SIDEWALK_INSET := 1.5
 ## Margen de seguridad alrededor de la lámina del puerto y reintentos.
 const HARBOR_MARGIN := 4.0
@@ -176,8 +178,7 @@ func _random_sidewalk_position() -> Vector3:
 	var fallback := CityConfig.block_center(
 		CityConfig.CORE_COL_MIN, CityConfig.CORE_ROW_MIN)
 	fallback.y = CityConfig.SIDEWALK_HEIGHT
-	return fallback + Vector3(0.0, 0.0,
-		-CityConfig.BLOCK_SIZE * 0.5 + SIDEWALK_INSET)
+	return fallback + Vector3(0.0, 0.0, -FacadeAnchors.SIDEWALK_LINE)
 
 
 func _sidewalk_candidate() -> Vector3:
@@ -187,16 +188,17 @@ func _sidewalk_candidate() -> Vector3:
 	var center := CityConfig.block_center(col, row)
 	center.y = CityConfig.SIDEWALK_HEIGHT
 	var side := _rng.randi_range(0, 3)
+	# La línea normal queda en la acera libre, fuera de cualquier huella de solar.
 	var half := CityConfig.BLOCK_SIZE * 0.5 - SIDEWALK_INSET
 	match side:
 		0:
-			return center + Vector3(_rng.randf_range(-half, half), 0.0, -half)
+			return center + Vector3(_rng.randf_range(-half, half), 0.0, -FacadeAnchors.SIDEWALK_LINE)
 		1:
-			return center + Vector3(_rng.randf_range(-half, half), 0.0, half)
+			return center + Vector3(_rng.randf_range(-half, half), 0.0, FacadeAnchors.SIDEWALK_LINE)
 		2:
-			return center + Vector3(-half, 0.0, _rng.randf_range(-half, half))
+			return center + Vector3(-FacadeAnchors.SIDEWALK_LINE, 0.0, _rng.randf_range(-half, half))
 		_:
-			return center + Vector3(half, 0.0, _rng.randf_range(-half, half))
+			return center + Vector3(FacadeAnchors.SIDEWALK_LINE, 0.0, _rng.randf_range(-half, half))
 
 
 ## La bahía del puerto no tiene suelo: ni coches ni peatones deben aparecer

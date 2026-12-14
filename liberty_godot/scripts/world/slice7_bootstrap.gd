@@ -1,8 +1,8 @@
 extends Node3D
 ## Rebanada 7: instancia los módulos de expansión del distrito con sus anclas
-## fijas. Cada módulo construye su geometría procedural en _ready y expone una
-## API determinista para las pruebas headless. Un módulo ausente se omite para
-## no tumbar el resto durante el desarrollo.
+## (los locales de fachada, ajustados a su solar). Cada módulo construye su
+## geometría procedural en _ready y expone una API determinista para las
+## pruebas headless. Un módulo ausente se omite para no tumbar el resto.
 
 const RenderOpt := preload("res://scripts/world/render_optimizer.gd")
 const TransitShelters := preload("res://scripts/world/transit_shelters.gd")
@@ -10,6 +10,7 @@ const HarborBoardwalk := preload("res://scripts/world/harbor_boardwalk.gd")
 const StreetProps := preload("res://scripts/world/street_props.gd")
 const RooftopDetails := preload("res://scripts/world/rooftop_details.gd")
 const NeonSigns := preload("res://scripts/world/street_neon_signs.gd")
+const FacadeAnchors := preload("res://scripts/world/facade_anchors.gd")
 ## Módulos de geometría fija que RenderOptimizer funde en MultiMesh (los vagones
 ## y la superficie del agua quedan protegidos por el propio optimizador). Las
 ## plazas y la fiesta llevan script: se optimiza su raíz (o su layout) aparte.
@@ -37,6 +38,26 @@ const MODULES := [
 	["CheckpointPlaza", "res://scripts/world/urban_checkpoint_plaza.gd", Vector3(83.5, 0.18, -56.5)],
 	["PoolParty", "res://scripts/world/pool_party_zone.gd", Vector3(312.0, 0.4, 0.0)],
 ]
+
+## Ajuste de los locales a la fachada real de su solar: [contacto, alcance]
+## (ver FacadeAnchors.snap). El 24/7 y el taller miran al edificio, con el
+## umbral detrás del ancla (1,6 m + medio fondo de 3,4 m); el diner y la casa de
+## empeño miran a la calle con media fachada (0,6 m) de contacto y su losa
+## (1,4 m + medio fondo de 2,8 m) de alcance; el vestuario apoya su plinto
+## (0,66 m) y su losa (1,0 m + medio fondo de 2,2 m). El club va a su entrada.
+const THRESHOLD_REACH := 1.6 + 3.4 * 0.5
+const HALF_FACADE := 0.6 * 0.5
+const FRONT_SLAB_REACH := 1.4 + 2.8 * 0.5
+const WARDROBE_HALF := 0.66 * 0.5
+const WARDROBE_REACH := 1.0 + 2.2 * 0.5
+const FACADE_FIT := {
+	"Store247": Vector2(THRESHOLD_REACH, HALF_FACADE),
+	"ModGarage": Vector2(THRESHOLD_REACH, HALF_FACADE),
+	"LibertyDiner": Vector2(HALF_FACADE, FRONT_SLAB_REACH),
+	"PawnShop": Vector2(HALF_FACADE, FRONT_SLAB_REACH),
+	"Wardrobe": Vector2(WARDROBE_HALF, WARDROBE_REACH),
+}
+const CLUB_MODULE := "ClubTacon"
 
 ## Locales con marca propia en el radar: color del punto en el minimapa.
 const MARKERS := {
@@ -86,7 +107,7 @@ func _spawn(node_name: String, path: String, anchor: Vector3) -> Node3D:
 	node.name = node_name
 	node.set_script(script)
 	if node.has_method("setup"):
-		node.setup(anchor)
+		node.setup(anchor_for(node_name, anchor))
 	add_child(node)
 	if node_name in OPTIMIZED:
 		RenderOpt.optimize_world(node.layout() if node.has_method(&"layout") else node)
@@ -96,6 +117,17 @@ func _spawn(node_name: String, path: String, anchor: Vector3) -> Node3D:
 		node.set_meta("map_color", MARKERS[node_name])
 		node.set_meta("map_label", MARKER_LABELS.get(node_name, node_name))
 	return node
+
+
+## Ancla final de un módulo: los locales de fachada se apoyan en la cara real
+## de su solar (BuildingVarietySolver) y el club, en la entrada de su muro.
+static func anchor_for(node_name: String, anchor: Vector3) -> Vector3:
+	if node_name == CLUB_MODULE:
+		return FacadeAnchors.club_entrance()
+	if FACADE_FIT.has(node_name):
+		var fit: Vector2 = FACADE_FIT[node_name]
+		return FacadeAnchors.snap(anchor, fit.x, fit.y)
+	return anchor
 
 
 ## El parkour cuelga del jugador: modifica su velocidad, no su controlador.

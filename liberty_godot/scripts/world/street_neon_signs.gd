@@ -6,6 +6,8 @@ extends RefCounted
 ## Forward+ en iGPU. Uso: StreetNeonSigns.build(parent).
 
 const CityGrid := preload("res://scripts/world/city_grid.gd")
+const Building := preload("res://scripts/world/building_variety_solver.gd")
+const FacadeAnchors := preload("res://scripts/world/facade_anchors.gd")
 
 const SHADOW_OFF := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 const PLATE_Z := 0.04
@@ -20,13 +22,17 @@ const PLAZAS: Array[Rect2] = [
 	Rect2(79.0, -64.0, 9.0, 15.0),
 ]
 
-## Fachadas de cada manzana: [centro del paño (x,z), normal (x,z), tipo].
-const FACADES: Array = [
-	[Vector2(-17.0, -7.0), Vector2(-1.0, 0.0), 0],
-	[Vector2(-12.0, -15.0), Vector2(0.0, -1.0), 1],
-	[Vector2(15.0, 8.0), Vector2(1.0, 0.0), 2],
-	[Vector2(9.0, 14.0), Vector2(0.0, 1.0), 3],
+## Fachadas de cada manzana, por índice: oeste y sur del solar 0, este y norte
+## del solar 1. Normal (x,z) hacia la calle; el índice es también el tipo.
+const FACE_NORMALS: Array[Vector2] = [
+	Vector2(-1.0, 0.0), Vector2(0.0, -1.0), Vector2(1.0, 0.0), Vector2(0.0, 1.0),
 ]
+const FACE_WEST := 0
+const FACE_SOUTH := 1
+const FACE_EAST := 2
+## En la cara -Z del solar 0 el letrero va 5 m al oeste del eje del solar: con
+## el ancho mínimo (16 m) le quedan 3 m de muro libre a cada lado del panel.
+const LOW_SOUTH_SHIFT := -5.0
 
 ## Tipo de letrero: orientación, texto y tamaño del panel.
 const KINDS: Array = [
@@ -75,19 +81,34 @@ static func build(parent: Node3D) -> void:
 static func _place_block(center: Vector3, col: int, row: int,
 		plates: Array[Transform3D], panels: Array, tubes: Array,
 		labels: Array) -> void:
-	var first := (col * 3 + row) % FACADES.size()
+	var first := (col * 3 + row) % FACE_NORMALS.size()
 	for k in 2:
-		var index := (first + k * 2) % FACADES.size()
-		var face: Array = FACADES[index]
+		var index := (first + k * 2) % FACE_NORMALS.size()
 		var kind: Dictionary = KINDS[index]
-		var local: Vector2 = face[0]
-		var normal2: Vector2 = face[1]
+		var local := facade_center(col, row, index)
+		var normal2: Vector2 = FACE_NORMALS[index]
 		var wall := Vector3(center.x + local.x, _sign_y(kind, col, row),
 			center.z + local.y)
 		if _near_plaza(wall, maxf(kind["w"], kind["h"]) * 0.5 + 0.5):
 			continue
 		_add_sign(wall, Vector3(normal2.x, 0.0, normal2.y), kind,
 			(col + row + k) % _colors.size(), plates, panels, tubes, labels)
+
+
+## Centro local (x,z) del paño `index` sobre la cara real de su solar: la cota
+## normal sale de LOT_OFFSETS ± footprint / 2 y la otra, del eje del solar.
+static func facade_center(col: int, row: int, index: int) -> Vector2:
+	var low: Vector3 = Building.LOT_OFFSETS[FacadeAnchors.LOT_LOW]
+	var high: Vector3 = Building.LOT_OFFSETS[FacadeAnchors.LOT_HIGH]
+	match index:
+		FACE_WEST:
+			return Vector2(FacadeAnchors.face(col, row, FacadeAnchors.LOT_LOW, true), low.z)
+		FACE_SOUTH:
+			return Vector2(low.x + LOW_SOUTH_SHIFT,
+				FacadeAnchors.face(col, row, FacadeAnchors.LOT_LOW, false))
+		FACE_EAST:
+			return Vector2(FacadeAnchors.face(col, row, FacadeAnchors.LOT_HIGH, true), high.z)
+	return Vector2(high.x, FacadeAnchors.face(col, row, FacadeAnchors.LOT_HIGH, false))
 
 
 ## Altura del centro del panel: siempre dentro de 3,6..5,5 m.

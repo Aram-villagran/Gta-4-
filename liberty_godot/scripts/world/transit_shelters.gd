@@ -1,13 +1,15 @@
 extends RefCounted
 ## Seis parabuses urbanos estilizados sobre aceras del distrito.
 ##
-## Las anclas pedidas se proyectan al borde de acera más cercano, a 8,1 m del
-## eje de la calle y 1,1 m dentro de la manzana, para que ninguna estructura
-## pise la calzada ni el interior de un edificio. La boca de cada parada mira a
-## esa calle. Mallas y materiales se comparten entre las seis, los postes no
+## Las anclas pedidas se proyectan a la acera más cercana: las que tienen un
+## edificio detrás se apoyan en su fachada real (anchors()) y las demás quedan
+## a 8,1 m del eje de la calle, 1,1 m dentro de la manzana, para que ninguna
+## estructura pise la calzada ni el interior de un edificio. La boca de cada
+## parada mira a esa calle. Mallas y materiales se comparten entre las seis, los postes no
 ## tienen colisión y no se usa ningún proceso por frame.
 
 const SHADOW_OFF := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+const FacadeAnchors := preload("res://scripts/world/facade_anchors.gd")
 const SIDEWALK_Y := 0.18
 ## Puntos pedidos por diseño; el ancla segura resultante va justo debajo.
 const REQUESTS: Array[Vector3] = [
@@ -28,9 +30,16 @@ const ANCHORS: Array[Vector3] = [
 ]
 ## 0 = mira a +Z, PI/2 = +X, PI = -Z: siempre hacia la calle adyacente.
 const YAWS: Array[float] = [0.0, 0.0, PI * 0.5, PI * 0.5, PI, 0.0]
+## Paradas con un edificio detrás: su losa se retranquea hasta la fachada real
+## del solar (FacadeAnchors), sin pasar nunca del bordillo. Las demás se quedan
+## en el borde de acera porque no tienen fachada a la espalda.
+const FACE_SNAP: Array[bool] = [true, true, false, false, true, false]
+## Medio fondo de la losa (2,2 m): contacto con la fachada y alcance a la calle.
+const PAD_HALF_DEPTH := 2.2 * 0.5
 
 static var _meshes: Dictionary = {}
 static var _mats: Dictionary = {}
+static var _anchors: Array[Vector3] = []
 
 
 static func build(parent: Node3D) -> void:
@@ -40,14 +49,26 @@ static func build(parent: Node3D) -> void:
 	root.name = "TransitShelters"
 	root.add_to_group(&"transit_shelters")
 	parent.add_child(root)
-	for index in ANCHORS.size():
+	for index in anchors().size():
 		_add_shelter(root, index)
+
+
+## Anclas finales: las de FACE_SNAP apoyadas en su fachada real. Se calculan
+## una vez y se reutilizan (constructor, props y pruebas).
+static func anchors() -> Array[Vector3]:
+	if _anchors.is_empty():
+		for index in ANCHORS.size():
+			var anchor: Vector3 = ANCHORS[index]
+			if FACE_SNAP[index]:
+				anchor = FacadeAnchors.snap(anchor, PAD_HALF_DEPTH, PAD_HALF_DEPTH)
+			_anchors.append(anchor)
+	return _anchors
 
 
 static func _add_shelter(root: Node3D, index: int) -> void:
 	var stop := Node3D.new()
 	stop.name = "Shelter_%02d" % (index + 1)
-	stop.position = ANCHORS[index]
+	stop.position = anchors()[index]
 	stop.rotation.y = YAWS[index]
 	stop.set_meta(&"requested", REQUESTS[index])
 	stop.add_to_group(&"transit_shelter")
