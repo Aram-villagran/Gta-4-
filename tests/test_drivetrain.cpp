@@ -89,3 +89,21 @@ TEST_CASE("transmision: el cambio corta el par", "[vehicle]") {
   REQUIRE(torque > 0.0f);
   REQUIRE(drivetrain.wheel_torque() > 0.0f);
 }
+
+// Regresión: detenerse en una marcha alta (frenada a fondo o choque) deja la
+// caja en primera para volver a arrancar con par.
+TEST_CASE("transmision: detenido en marcha alta vuelve a primera", "[vehicle]") {
+  const liberty::game::VehicleConfig config = default_config();
+  liberty::game::Drivetrain drivetrain(config);
+  float speed = 0.0f;
+  for (int i = 0; i < 60 * 30 && drivetrain.gear() < 4; ++i) {
+    speed += 3.0f * kStep;
+    drivetrain.update(1.0f, speed, kStep);
+  }
+  REQUIRE(drivetrain.gear() >= 4);
+
+  for (int i = 0; i < 60; ++i) {
+    drivetrain.update(0.0f, 0.0f, kStep);
+  }
+  REQUIRE(drivetrain.gear() == 1);
+}
