@@ -1,14 +1,12 @@
 extends VehicleBody3D
 ## Blindado policial de alta masa: persigue al jugador, embiste con su frontal
 ## y lanza cohetes de área. Grupos: "police", "police_armored" y "vehicles".
-
 const MASS := 9000.0
 const RAM_SPEED := 22.0
 const ROCKET_COOLDOWN := 4.0
 const ROCKET_DAMAGE := 90.0
 const ROCKET_RADIUS := 6.0
 const ROCKET_SPEED := 40.0
-
 const ROCKET_SCENE := "res://scenes/combat/rocket_projectile.tscn"
 const ROCKET_MOUNT := Vector3(0.0, 1.7, -3.6)
 const ENGINE_FORCE := 12000.0
@@ -22,7 +20,6 @@ const SUSPENSION_STIFFNESS := 45.0
 const SUSPENSION_MAX_FORCE := 60000.0
 const STROBE_INTERVAL := 0.18
 const RAY_MASK := 1
-
 const HULL_COLOR := Color(0.16, 0.17, 0.19, 1.0)
 const PLATE_COLOR := Color(0.3, 0.31, 0.33, 1.0)
 const GLASS_COLOR := Color(0.02, 0.03, 0.05, 1.0)
@@ -85,7 +82,7 @@ func fire_rocket() -> Node:
 	# Primero al árbol: initialize lee global_transform para su velocidad inicial.
 	get_tree().root.add_child(rocket)
 	rocket.global_position = global_transform * ROCKET_MOUNT
-	rocket.initialize(ROCKET_DAMAGE, ROCKET_RADIUS, ROCKET_SPEED, null)
+	rocket.initialize(ROCKET_DAMAGE, ROCKET_RADIUS, ROCKET_SPEED, null, self)
 	var direction: Vector3 = (player.global_position + Vector3.UP * 1.0
 		- rocket.global_position).normalized()
 	rocket.linear_velocity = direction * ROCKET_SPEED
@@ -117,7 +114,7 @@ func _drive(distance: float) -> void:
 		engine_force = 0.0
 		_set_brakes(0.0)
 		return
-	# Jolt empuja +Z con fuerza positiva; se niega para embestir con el frontal.
+	# Jolt empuja +Z con fuerza positiva. Se niega para embestir con el frontal.
 	engine_force = -ENGINE_FORCE
 	_set_brakes(0.0)
 
@@ -228,24 +225,27 @@ func _build_wheels() -> void:
 		wheel.use_as_steering = spec[3]
 		wheel.use_as_traction = spec[4]
 		add_child(wheel)
-
-		var tire := CylinderMesh.new()
-		tire.top_radius = WHEEL_RADIUS
-		tire.bottom_radius = WHEEL_RADIUS
-		tire.height = 0.42
-		tire.radial_segments = 20
-		tire.material = tire_material
-		var tire_instance := MeshInstance3D.new()
-		tire_instance.name = "Tire"
-		tire_instance.mesh = tire
-		tire_instance.position = Vector3(0.0, -WHEEL_REST, 0.0)
-		tire_instance.rotation = Vector3(0.0, 0.0, PI * 0.5)
-		wheel.add_child(tire_instance)
+		wheel.add_child(_make_tire(tire_material))
 
 	_front_left = get_node("WheelFrontLeft") as VehicleWheel3D
 	_front_right = get_node("WheelFrontRight") as VehicleWheel3D
 	_rear_left = get_node("WheelRearLeft") as VehicleWheel3D
 	_rear_right = get_node("WheelRearRight") as VehicleWheel3D
+
+
+func _make_tire(tire_material: Material) -> MeshInstance3D:
+	var tire := CylinderMesh.new()
+	tire.top_radius = WHEEL_RADIUS
+	tire.bottom_radius = WHEEL_RADIUS
+	tire.height = 0.42
+	tire.radial_segments = 20
+	tire.material = tire_material
+	var tire_instance := MeshInstance3D.new()
+	tire_instance.name = "Tire"
+	tire_instance.mesh = tire
+	tire_instance.position = Vector3(0.0, -WHEEL_REST, 0.0)
+	tire_instance.rotation = Vector3(0.0, 0.0, PI * 0.5)
+	return tire_instance
 
 
 func _build_strobes() -> void:

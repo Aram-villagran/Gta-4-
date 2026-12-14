@@ -3,7 +3,7 @@ extends Node3D
 ## Mantiene un número fijo de cada entidad, usa la cuadrícula compartida de
 ## city_config.gd y las recicla cuando salen de rango. Las posiciones iniciales
 ## se quedan en el núcleo 4 × 3, que es la parte que district_builder.gd
-## construye siempre; el streaming se encarga de la ciudad exterior.
+## construye siempre. El streaming se encarga de la ciudad exterior.
 
 const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
 const StreetDestruction := preload("res://scripts/world/street_destruction.gd")
@@ -12,6 +12,7 @@ const FacadeAnchors := preload("res://scripts/world/facade_anchors.gd")
 const DistrictEconomy := preload("res://scripts/world/district_economy.gd")
 const PEDESTRIAN_SCENE := preload("res://scenes/pedestrian/pedestrian.tscn")
 const VehicleCliScript := preload("res://scripts/vehicle/vehicle_cli.gd")
+const TrafficFleetScript := preload("res://scripts/traffic/traffic_fleet.gd")
 
 ## Mezcla de clases: mayoría de sedanes, con SUV, deportivos y camiones.
 const TRAFFIC_MIX: Array[String] = [
@@ -53,6 +54,7 @@ func _ready() -> void:
 	_spawn_pedestrians()
 	StreetDestruction.populate(self)
 	_mount_vehicle_cli()
+	_mount_traffic_fleet()
 
 
 ## Arranque diferido de la CLI de vehículos: el jugador y los sedanes ya
@@ -62,6 +64,13 @@ func _mount_vehicle_cli() -> void:
 	cli.name = "VehicleCli"
 	add_child(cli)
 	cli.apply_deferred_startup()
+
+
+## Índice de líderes de carril del tráfico, creado una sola vez al arrancar.
+func _mount_traffic_fleet() -> void:
+	var fleet := TrafficFleetScript.new()
+	fleet.name = "TrafficFleet"
+	add_child(fleet)
 
 
 func _spawn_traffic() -> void:

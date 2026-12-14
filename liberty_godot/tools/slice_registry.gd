@@ -26,4 +26,10 @@ const LIST := [
 	preload("res://tools/slice15_checks.gd"),
 	preload("res://scripts/tests/slice16_checks.gd"),
 	preload("res://tools/slice8_camera_door_checks.gd"),
+	preload("res://tools/slice12_integration_checks.gd"),
 ]
+
+
+## Ejecuta la suite Slice 12 sobre un runner con check(condición, etiqueta).
+static func run_slice12_checks(runner: Node) -> void:
+	Slice12IntegrationChecks.run(runner)

@@ -6,7 +6,6 @@ extends Node3D
 const CYCLE_SECONDS := 120.0
 const STORM_SECONDS := 25.0
 const FRICTION_MULT := 0.75
-const GRIP_META := "liberty_base_grip"
 ## Lluvia: 80 gotas finas alrededor del jugador, radio 30 m y altura 18 m.
 const RAIN_DROPS := 80
 const RAIN_RADIUS := 30.0
@@ -42,7 +41,7 @@ var _wet_vehicles: Dictionary = {}
 func _init() -> void:
 	# El grupo queda disponible incluso antes de entrar al árbol.
 	add_to_group("weather_system")
-## Coloca el contenedor en el distrito; lluvia y asfalto son globales.
+## Coloca el contenedor en el distrito. Lluvia y asfalto son globales.
 func setup(anchor: Vector3 = Vector3.ZERO) -> void:
 	position = anchor
 func _ready() -> void:
@@ -60,7 +59,7 @@ func _process(delta: float) -> void:
 func _exit_tree() -> void:
 	# Al liberar el sistema, devuelve el agarre original de cada rueda.
 	_restore_all_friction()
-## Activa o apaga la tormenta. Idempotente; si se llama antes de _ready, el
+## Activa o apaga la tormenta. Idempotente. Si se llama antes de _ready, el
 ## estado se aplica al construir la lluvia.
 func set_storm(active: bool) -> void:
 	if _storming == active:
@@ -102,8 +101,8 @@ func rain_visible() -> bool:
 	return _rain != null and _rain.visible
 func peds_sheltering() -> int:
 	return _sheltering
-## Guarda el agarre base de cada rueda y aplica el multiplicador de lluvia.
-## Las ruedas ya mojadas se omiten para no multiplicar dos veces.
+## Aplica el multiplicador de lluvia de cada rueda vía GripModifierStack.
+## El multiplicador es idempotente: reaplicar la tormenta no multiplica dos veces.
 func apply_friction_to(vehicle) -> void:
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
@@ -115,13 +114,11 @@ func apply_friction_to(vehicle) -> void:
 		if not (child is VehicleWheel3D):
 			continue
 		var wheel := child as VehicleWheel3D
-		if wheel.has_meta(GRIP_META):
-			continue
-		var base_grip: float = wheel.wheel_friction_slip
-		wheel.set_meta(GRIP_META, base_grip)
-		wheel.wheel_friction_slip = base_grip * FRICTION_MULT
+		var garage_mult: float = float(wheel.get_meta(GripModifierStack.META_GARAGE, 1.0))
+		var base_grip: float = wheel.wheel_friction_slip / maxf(garage_mult, 0.01)
+		wheel.wheel_friction_slip = GripModifierStack.set_weather_multiplier(wheel, FRICTION_MULT, base_grip)
 	_recount_wheels()
-## Devuelve a las ruedas del vehículo el agarre guardado en la meta.
+## Devuelve a las ruedas del vehículo su agarre sin el multiplicador de lluvia.
 func restore_friction(vehicle) -> void:
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
@@ -247,9 +244,7 @@ func _restore_wheels(vehicle: Node3D) -> void:
 		if not (child is VehicleWheel3D):
 			continue
 		var wheel := child as VehicleWheel3D
-		if wheel.has_meta(GRIP_META):
-			wheel.wheel_friction_slip = float(wheel.get_meta(GRIP_META))
-			wheel.remove_meta(GRIP_META)
+		wheel.wheel_friction_slip = GripModifierStack.set_weather_multiplier(wheel, 1.0, wheel.wheel_friction_slip)
 ## Recuenta las ruedas mojadas y descarta vehículos ya liberados.
 func _recount_wheels() -> void:
 	var total := 0
@@ -259,7 +254,8 @@ func _recount_wheels() -> void:
 			_wet_vehicles.erase(key)
 			continue
 		for child in vehicle.get_children():
-			if child is VehicleWheel3D and child.has_meta(GRIP_META):
+			if child is VehicleWheel3D and child.has_meta(GripModifierStack.META_WEATHER) \
+					and not is_equal_approx(float(child.get_meta(GripModifierStack.META_WEATHER, 1.0)), 1.0):
 				total += 1
 	_affected_wheels = total
 func _ref_vehicle(ref) -> Node3D:

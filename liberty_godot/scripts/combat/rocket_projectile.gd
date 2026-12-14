@@ -9,16 +9,24 @@ var _damage := 180.0
 var _explosion_radius := 6.0
 var _speed := 45.0
 var _owner_ref = null
+var _carrier_vehicle = null
+var _elapsed_sec := 0.0
 var _lifetime := LIFETIME
 var _exploded := false
 
 
-func initialize(damage: float, radius: float, speed: float, owner) -> void:
+func initialize(damage: float, radius: float, speed: float, owner,
+		carrier_vehicle = null) -> void:
 	_damage = damage
 	_explosion_radius = radius
 	_speed = speed
 	_owner_ref = owner
+	_carrier_vehicle = carrier_vehicle
+	if _carrier_vehicle == null and _owner_ref is VehicleBody3D:
+		_carrier_vehicle = _owner_ref
+	_elapsed_sec = 0.0
 	linear_velocity = -global_transform.basis.z * _speed
+	ProjectileOwnerGuard.register_exceptions(self, _owner_ref, _carrier_vehicle)
 
 
 func _ready() -> void:
@@ -52,7 +60,10 @@ func _ready() -> void:
 	shape.radius = 0.15
 	collision.shape = shape
 	add_child(collision)
+	_build_trail()
 
+
+func _build_trail() -> void:
 	var trail := GPUParticles3D.new()
 	trail.name = "Trail"
 	trail.amount = 30
@@ -76,13 +87,16 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_elapsed_sec += delta
 	_lifetime -= delta
 	if _lifetime <= 0.0 and not _exploded:
 		_explode(global_position)
 
 
-func _on_body_entered(_body) -> void:
+func _on_body_entered(body) -> void:
 	if _exploded:
+		return
+	if ProjectileOwnerGuard.should_ignore_hit(body, _owner_ref, _carrier_vehicle, _elapsed_sec):
 		return
 	_explode(global_position)
 
