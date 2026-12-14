@@ -5,7 +5,8 @@ extends SceneTree
 ##   GODOT --path . -s res://tools/capture_city.gd
 
 const DISTRICT := "res://scenes/world/district_01.tscn"
-const SHOTS_DIR := "C:/Users/aramv/.claude/jobs/db8f92c5/tmp/shots"
+## Carpeta de usuario del proyecto: la ruta absoluta sale en el resumen final.
+const SHOTS_DIR := "user://shots"
 const DAY_TIME := 120.0
 const NIGHT_TIME := 330.0
 const FRAMES_BOOT := 30
@@ -194,5 +195,5 @@ func _finish() -> void:
 	print("--- resumen capturas ---")
 	for line in _summary:
 		print(line)
-	print("directorio: ", SHOTS_DIR)
+	print("directorio: ", ProjectSettings.globalize_path(SHOTS_DIR))
 	quit()

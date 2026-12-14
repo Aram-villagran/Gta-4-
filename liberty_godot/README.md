@@ -137,7 +137,7 @@ O abre `liberty_godot/project.godot` en el editor de Godot y pulsa **F5**.
 "/c/Users/aramv/Downloads/Godot_v4.7.1-stable_win64_console.exe" --headless --path liberty_godot --quit-after 300
 ```
 
-### Prueba funcional (Rebanadas 2 a 7)
+### Prueba funcional (todas las rebanadas)
 ```bash
 "/c/Users/aramv/Downloads/Godot_v4.7.1-stable_win64_console.exe" --headless --path liberty_godot -s res://tools/slice2_smoke.gd
 ```
@@ -153,19 +153,37 @@ elevado, el túnel con reverb, la armería, el piso franco, los carritos y cajer
 carrera nocturna, las tormentas, el parkour, el modo frenesí y los récords persistidos
 en `user://liberty_records.json` (comando `records` en F1).
 
+Tras el distrito base, `slice2_smoke.gd` encadena las rebanadas registradas en
+`tools/slice_registry.gd` (de la 4 a la 16, en ese orden). Las rebanadas nuevas se
+registran solo ahí. El resumen final es `RESULTADO: N comprobaciones, todas correctas.`
+y el proceso sale con código 0, o 1 si algo falla.
+
+### Herramientas sueltas (no forman parte de la prueba funcional)
+| Script | Uso |
+|---|---|
+| `tools/vehicle_bench.gd` | Banco del vehículo, headless (abajo). |
+| `tools/script_probe.gd` | Compila scripts con los autoloads cargados: `-s res://tools/script_probe.gd -- res://ruta.gd ...` |
+| `tools/perf_bench.gd`, `tools/perf_probe.gd`, `tools/stream_probe.gd` | Rendimiento de IA, ciudad y streaming. En headless no hay render: las cifras de dibujo solo valen en ventana. |
+| `tools/capture_city.gd`, `tools/capture_views.gd` | Capturas de aspecto. Solo en ventana; guardan en `user://shots`. |
+| `tools/adult_preview.gd` | Vista previa interactiva en ventana; se cierra con Esc. |
+
 ### Banco de pruebas del vehículo (headless, 60 Hz fijo)
 ```bash
 "/c/Users/aramv/Downloads/Godot_v4.7.1-stable_win64_console.exe" --headless --path liberty_godot -s res://tools/vehicle_bench.gd
 ```
 
-Resultados de referencia (binario 4.7.1, fixed-fps 60):
+Resultados de referencia (binario 4.7.1, fixed-fps 60; medidos el 2026-12-14 sobre `8d08888`).
+El banco imprime además sus propios criterios (`OK`/`FALLO`): son ellos, no estas cifras, los que deciden.
 ```
-reposo: altura=0.765 ruedas_en_contacto=4
-aceleracion: 0-50=3.53s 0-100=9.78s maxima=124.7km/h marcha=4 rpm=4447
+reposo: altura=0.821 ruedas_en_contacto=4
+aceleracion: 0-50=3.53s 0-100=9.67s maxima=125.4km/h marcha=4 rpm=4473
 caja: cambios=3 down=0 secuencia=1>2 2>3 3>4 par_por_marcha=11.32, 7.23, 5.03, 3.77
-frenada: desde_50kmh=2.77s distancia=5.29m desaceleracion=5.0m/s2
-giro: 2s a 35% gas y volante completo yaw=1.34rad velocidad=39.6km/h
-reversa: velocidad=-27.6km/h tras_4s=22.43m yaw=0.00rad
+frenada 50→0: tiempo=1.15s distancia=8.24m picada=4.0° up=1.00
+frenada 100→0: tiempo=2.32s distancia=33.36m picada=3.8° up=1.00
+giro: 2s a 35% gas y volante completo yaw=2.30rad velocidad=33.2km/h
+balanceo: max=3.4° up=1.00 velocidad=40.4km/h
+reversa: velocidad=-27.8km/h tras_4s=22.57m yaw=0.00rad
+patrulla 50→0: tiempo=1.13s distancia=8.19m up_min=1.00
 ```
 
 ## Sistemas de juego

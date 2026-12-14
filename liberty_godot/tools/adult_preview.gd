@@ -54,7 +54,8 @@ func _initialize() -> void:
 	_cam.fov = 55.0
 	_cam.position = Vector3(0.0, 0.78, 2.55)
 	root.add_child(_cam)
-	_cam.look_at(Vector3(0.0, 0.55, 0.0), Vector3.UP)
+	# En _initialize la escena aún no entra al árbol: look_at() falla, este no.
+	_cam.look_at_from_position(_cam.position, Vector3(0.0, 0.55, 0.0), Vector3.UP)
 
 func _world(root: Node3D) -> void:
 	var env := Environment.new()

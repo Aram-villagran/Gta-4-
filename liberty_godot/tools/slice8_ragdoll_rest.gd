@@ -8,6 +8,8 @@ extends RefCounted
 const SPAWNER := "res://scripts/pedestrian/ragdoll_spawner.gd"
 const HUGE := Vector3(400.0, 300.0, -500.0)
 
+const WAIT_REST := 4.0
+var _waited := 0.0
 var _tree: SceneTree = null
 var _player = null
 var _check: Callable = Callable()
@@ -64,6 +66,19 @@ func motion_step() -> void:
 		if pair[0] != null:
 			var top := _max_speed(pair[0])
 			_check.call(top < 25.0, "el ragdoll del %s no sale disparado (%.1f m/s)" % [pair[1], top])
+
+
+## Espera a que ambos ragdolls estén asentados y dormidos, hasta WAIT_REST
+## segundos: dormirse depende del motor y medirlo a tiempo fijo era intermitente.
+func wait_rest_step() -> Variant:
+	_waited += 0.1
+	if _waited >= WAIT_REST:
+		return null
+	for body in [_npc, _own]:
+		if body == null or not is_instance_valid(body): continue
+		var rest = body.get_node_or_null("RagdollRest")
+		if rest == null or not rest.settled or not _asleep(body): return &"retry"
+	return null
 
 
 func settle_step() -> void:

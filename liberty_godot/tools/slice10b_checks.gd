@@ -202,9 +202,11 @@ func _check_rig() -> void:
 	var driver := _player.get_node_or_null("AnimationDriver")
 	_check.call(driver != null, "el jugador monta el puente de animación")
 	var visual := _player.get_node_or_null("Visual")
+	_check.call(visual != null and visual.has_method("play_state"), "el jugador monta el rig con play_state")
 	if visual != null and visual.has_method("play_state"):
 		visual.call("play_state", "estado_desconocido")
-		_check.call(true, "un estado desconocido no rompe el rig")
+		_check.call(is_instance_valid(visual) and visual.is_inside_tree() and _buscar_esqueleto(visual) != null,
+			"un estado desconocido no rompe el rig (sigue en escena con su esqueleto)")
 
 
 func _buscar_esqueleto(nodo: Node) -> Skeleton3D:

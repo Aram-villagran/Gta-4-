@@ -35,7 +35,7 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 		[_melee.start_step, 0.2], [_melee.jab_step, 0.4], [_melee.cross_step, 0.55], [_melee.hook_step, 0.5],
 		[_melee.lethal_step, 0.25], [_melee.ragdoll_step, 0.9], [_melee.recover_step, 0.1]] + _safe.steps() + _variety.steps() + _plazas.steps() + [
 		[_patrol_hud.board_step, 1.5], [_patrol_hud.ride_step, 1.4], [_patrol_hud.exit_step, 0.1],
-		[_rest.spawn_step, 0.5], [_rest.motion_step, 4.0], [_rest.settle_step, 0.6], [_rest.still_step, 0.1]] + _loco.steps() + _tri.steps() + [
+		[_rest.spawn_step, 0.5], [_rest.motion_step, 4.0], [_rest.wait_rest_step, 0.0], [_rest.settle_step, 0.6], [_rest.still_step, 0.1]] + _loco.steps() + _tri.steps() + [
 		[_pitch_up, 0.8], [_pitch_down, 0.8], [_pitch_check, 0.7], [_rifle_ads, 0.7], [_sniper_zoom, 0.1], [_wall_setup, 0.7],
 		[_wall_clear, 0.7], [_look_up_wall, 0.1], [_pursuit, 0.2],
 		[_chase_setup, 10.0], [_chase_check, 0.1], [_stuck_setup, 1.3],
@@ -55,7 +55,7 @@ func advance(delta: float) -> void:
 	while _step < _steps.size():
 		var step: Array = _steps[_step]
 		_step += 1
-		(step[0] as Callable).call()
+		if (step[0] as Callable).call() == &"retry": _step -= 1; _wait = 0.1; return  # el paso pide reintentar
 		_wait = step[1]
 		if _wait > 0.0:
 			return
