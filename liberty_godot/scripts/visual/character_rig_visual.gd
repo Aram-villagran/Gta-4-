@@ -60,6 +60,7 @@ var _tree_off := false
 var _lod := 0
 var _lod_t := 0.0
 var _paso := 0.0
+var _stride := 1.0  # cadencia del peatón (NpcVarietySolver), fijada al vestirlo
 func _ready() -> void: _build()
 func get_body_material() -> Material: return _body_material
 func has_rig() -> bool:
@@ -287,7 +288,7 @@ func _process(delta: float) -> void:
 	# El ciclo se escala con la velocidad que implica la pose mezclada: la planta
 	# del pie de apoyo recorre el suelo a la misma velocidad que el jugador.
 	var factor := 1.0 if _speed <= SPEED_SCALE_MIN else \
-		clampf(_speed / maxf(_natural_speed(_blend), 0.6), 0.5, 2.0)
+		clampf(_speed / maxf(_natural_speed(_blend), 0.6), 0.5, 2.0) * _stride
 	if _action.is_empty():
 		_player.speed_scale = factor
 		_tree.active = true

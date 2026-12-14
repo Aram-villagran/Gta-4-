@@ -2,8 +2,8 @@ extends RefCounted
 ## Detalles ligeros de azotea para el núcleo 4 × 3 del distrito.
 ##
 ## Lee los edificios ya generados cuando el distrito está montado; si el módulo
-## se construye antes (o sobre un padre vacío), usa la misma secuencia
-## determinista de district_builder.gd (SEED 20261205, lotes 20×16 y 12×12).
+## se construye antes (o sobre un padre vacío), usa los mismos solares
+## deterministas que district_builder.gd (BuildingVarietySolver).
 ## Solo se visten azoteas altas y cada pieza queda dentro de la huella del
 ## techo. Mallas y materiales se comparten; no hay cuerpos físicos ni procesos.
 
@@ -15,19 +15,7 @@ const MIN_SIDE := 7.0
 const GRID_X0 := -75.0
 const GRID_Z0 := -50.0
 const PITCH := 50.0
-const LOT_OFFSETS: Array[Vector3] = [
-	Vector3(-7.0, 0.0, -7.0), Vector3(9.0, 0.0, 8.0),
-]
-const LOT_SIZES: Array[Vector3] = [
-	Vector3(20.0, 0.0, 16.0), Vector3(12.0, 0.0, 12.0),
-]
-## Alturas exactas de los 24 edificios, en orden columna, fila y lote.
-const HEIGHTS: Array[float] = [
-	24.084463, 9.626028, 20.954546, 12.864344, 24.535225, 11.666864,
-	20.352047, 11.663444, 14.235353, 12.102938, 12.219489, 6.688416,
-	21.133862, 6.075434, 15.948931, 8.684129, 22.015503, 12.303036,
-	11.118002, 11.841692, 15.383881, 12.026142, 24.528090, 6.659956,
-]
+const Building := preload("res://scripts/world/building_variety_solver.gd")
 
 static var _meshes: Dictionary = {}
 static var _mats: Dictionary = {}
@@ -66,19 +54,17 @@ static func _scan(parent: Node3D) -> Array[Dictionary]:
 	return out
 
 
-## Misma tabla que genera district_builder.gd con su semilla fija.
+## Mismos solares que levanta district_builder.gd con BuildingVarietySolver.
 static func _fallback() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var index := 0
 	for col in 4:
 		for row in 3:
 			var base := Vector3(GRID_X0 + PITCH * col, 0.0,
 				GRID_Z0 + PITCH * row)
-			for lot in 2:
-				var size: Vector3 = LOT_SIZES[lot]
-				size.y = HEIGHTS[index]
-				index += 1
-				var center := base + LOT_OFFSETS[lot] \
+			for lot in Building.LOT_OFFSETS.size():
+				var plan: Vector2 = Building.footprint(col, row, lot)
+				var size := Vector3(plan.x, Building.height(col, row, lot), plan.y)
+				var center := base + Building.LOT_OFFSETS[lot] \
 					+ Vector3(0.0, SIDEWALK_Y + size.y * 0.5, 0.0)
 				out.append({"center": center, "size": size})
 	return out

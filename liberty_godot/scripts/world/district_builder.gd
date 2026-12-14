@@ -13,6 +13,7 @@ const RenderOpt := preload("res://scripts/world/render_optimizer.gd")
 const Economy := preload("res://scripts/world/district_economy_solver.gd")
 const FacadeAccess := preload("res://scripts/world/facade_access.gd")
 const TriangleEgg := preload("res://scripts/world/triangle_easter_egg.gd")
+const Building := preload("res://scripts/world/building_variety_solver.gd")
 
 const BLOCK_SIZE := 36.0
 const STREET_WIDTH := 14.0
@@ -25,8 +26,10 @@ const STREET_Z0 := CityGrid.STREET_Z0
 const SIDEWALK_HEIGHT := 0.18
 const ASPHALT_SIZE := 600.0
 const SEED := 20261205
+## Alto del volumen técnico de azotea y probabilidad de que un neón dé luz.
+const ROOFTOP_HEIGHT := 1.2
+const NEON_LIGHT_CHANCE := 0.45
 
-var _rng := RandomNumberGenerator.new()
 var _asphalt: StandardMaterial3D
 var _concrete: StandardMaterial3D
 var _roof: StandardMaterial3D
@@ -37,7 +40,6 @@ var _light_budget := 8
 
 
 func _ready() -> void:
-	_rng.seed = SEED
 	StaticBatch.reset()
 	_build_materials()
 	_build_ground()
@@ -117,31 +119,29 @@ func _build_blocks() -> void:
 			_build_buildings(center, col, row)
 
 
+## Dos solares con planta, altura, azotea, neón y fachada de
+## BuildingVarietySolver: los mismos que levanta chunk_builder.gd en streaming.
 func _build_buildings(center: Vector3, col: int, row: int) -> void:
 	var level := Economy.level_of(Economy.district_of(col, row))
-	var factor := Economy.height_factor(level)
 	var cornice := Economy.cornice_height(level)
 	var overhang := Economy.cornice_overhang(level)
-	var lots: Array = [
-		[Vector3(-7.0, 0.0, -7.0), Vector3(20.0, 0.0, 16.0), 10.0, 26.0],
-		[Vector3(9.0, 0.0, 8.0), Vector3(12.0, 0.0, 12.0), 6.0, 14.0],
-	]
-	for index in lots.size():
-		var offset: Vector3 = lots[index][0]
-		var footprint: Vector3 = lots[index][1]
-		var height := _rng.randf_range(lots[index][2], lots[index][3]) * factor
-		var size := Vector3(footprint.x, height, footprint.z)
-		var base := center + offset + Vector3(0.0, SIDEWALK_HEIGHT + height * 0.5, 0.0)
-		var slot := clampi(Economy.facade_slot(Economy.district_of(col, row)) + index - 1, 0, 2)
-		var facade: StandardMaterial3D = _facades[slot]
+	for index in Building.LOT_OFFSETS.size():
+		var plan: Vector2 = Building.footprint(col, row, index)
+		var height: float = Building.height(col, row, index)
+		var size := Vector3(plan.x, height, plan.y)
+		var base := center + Building.LOT_OFFSETS[index] \
+			+ Vector3(0.0, SIDEWALK_HEIGHT + height * 0.5, 0.0)
+		var facade: StandardMaterial3D = _facades[Building.facade_slot(col, row, index)]
 		_add_static_box("Building_%d" % index, size, base, facade)
 		# Misma caja maciza que el edificio, solo para occlusion culling.
 		Occluders.add_box(self, size, base)
-		_add_box(Vector3(size.x * 0.35, 1.2, size.z * 0.35),
-			base + Vector3(0.0, height * 0.5 + 0.6, 0.0), _roof)
+		var roof_frac: float = Building.rooftop_scale(col, row, index)
+		_add_box(Vector3(size.x * roof_frac, ROOFTOP_HEIGHT, size.z * roof_frac),
+			base + Vector3(0.0, (height + ROOFTOP_HEIGHT) * 0.5, 0.0), _roof)
 		_add_box(Vector3(size.x * overhang, cornice, size.z * overhang),
 			base + Vector3(0.0, height * 0.5 + cornice * 0.5, 0.0), _roof)
-		_add_neon_band(base, size, index)
+		if Building.has_neon(col, row, index, height):
+			_add_neon_band(base, size, Vector3i(col, row, index))
 		if index == 0 and Economy.has_access(col, row):
 			_add_access(base, size, col, row)
 
@@ -155,14 +155,17 @@ func _add_access(base: Vector3, size: Vector3, col: int, row: int) -> void:
 	access.setup(Economy.access_kind(col, row))
 
 
-func _add_neon_band(base: Vector3, size: Vector3, index: int) -> void:
-	var neon: StandardMaterial3D = _neons[_rng.randi_range(0, _neons.size() - 1)]
+## `lot` = (col, row, solar): el color y la luz salen del hash del solar.
+func _add_neon_band(base: Vector3, size: Vector3, lot: Vector3i) -> void:
+	var tint: float = Building.hash01(lot.x, lot.y, lot.z, Building.SALT_NEON_COLOR)
+	var neon: StandardMaterial3D = _neons[int(tint * float(_neons.size())) % _neons.size()]
 	var band := Vector3(size.x * 0.62, 0.24, 0.14)
 	var position3 := base + Vector3(0.0, -size.y * 0.5 + 3.4, -size.z * 0.5 - 0.09)
 	_add_box(band, position3, neon)
-	if _light_budget > 0 and _rng.randf() < 0.45:
+	var lit: float = Building.hash01(lot.x, lot.y, lot.z, Building.SALT_NEON_LIGHT)
+	if _light_budget > 0 and lit < NEON_LIGHT_CHANCE:
 		var light := OmniLight3D.new()
-		light.name = "NeonLight_%d" % index
+		light.name = "NeonLight_%d" % lot.z
 		light.position = position3 + Vector3(0.0, 0.6, -0.8)
 		light.light_color = neon.emission
 		light.light_energy = 1.8

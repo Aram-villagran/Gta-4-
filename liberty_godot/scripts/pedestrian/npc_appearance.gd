@@ -17,6 +17,9 @@ extends RefCounted
 ## reanclado para que los pies sigan en la base de la cápsula (y = FOOT_Y). La
 ## cápsula de colisión no cambia: es un recurso compartido de la escena.
 
+const CityConfig := preload("res://scripts/world/city_config.gd")
+const NpcVariety := preload("res://scripts/world/npc_variety_solver.gd")
+
 const HEIGHT_MIN := 0.93
 const HEIGHT_MAX := 1.07
 const BUILD_MIN := 0.88
@@ -25,6 +28,9 @@ const BUILD_MAX := 1.14
 const FEMALE_PERCENT := 40
 ## Base de la cápsula del peatón (1,8 m centrada en el origen del cuerpo).
 const FOOT_Y := -0.9
+## Parte del ensanche de barrio (torso y piernas) que pasa a la complexión: la
+## mitad deja el rango de build dominante y no desordena a los más anchos.
+const GIRTH_SHARE := 0.5
 ## Resolución de la máscara de tela: basta para bordes limpios en 1024 px.
 const MASK_SIZE := 256
 
@@ -102,9 +108,10 @@ static func apply(ped: Node3D) -> void:
 	var model := visual.get_node_or_null(^"Model") as Node3D if visual != null else null
 	if model == null:
 		return
-	var traits := roll(seed_of(ped))
+	var seed_id := seed_of(ped)
+	var traits := roll(seed_id)
 	var height: float = traits["height"]
-	var build: float = traits["build"]
+	var build: float = traits["build"] * _district_variety(ped, visual, seed_id, traits)
 	# _fit_model dejó los pies en FOOT_Y con escala uniforme: se escala desde ahí.
 	var factor := model.scale.y
 	model.position.y = (model.position.y - FOOT_Y) * height + FOOT_Y
@@ -114,6 +121,26 @@ static func apply(ped: Node3D) -> void:
 	var body := dress(model, traits)
 	if body != null:
 		visual.set(&"_body_material", body)
+
+
+## Variedad de barrio (NpcVarietySolver), calculada una vez al vestir: fija la
+## ropa en la paleta del barrio (meta `npc_cloth`, que también usa el ragdoll),
+## deja la cadencia de paso en el rig y devuelve el factor de complexión.
+## El modelo es una sola malla: torso y piernas se promedian en un único
+## ensanche XZ, del que solo cuenta GIRTH_SHARE para no tapar la complexión.
+static func _district_variety(ped: Node3D, visual: Node3D, seed_id: int,
+		traits: Dictionary) -> float:
+	var block: Vector2i = CityConfig.chunk_at(ped.global_position)
+	var district := CityConfig.neighborhood(block.x, block.y)
+	var tones: int = CLOTH.size() / NpcVariety.PALETTE_SLOTS
+	var cloth: int = NpcVariety.palette_slot(seed_id, district) * tones \
+		+ posmod(int(traits["cloth"]), tones)
+	traits["cloth"] = cloth
+	ped.set_meta(&"npc_cloth", cloth)
+	visual.set(&"_stride", NpcVariety.stride_scale(seed_id, district))
+	var girth: float = (NpcVariety.torso_scale_xz(seed_id, district)
+		+ NpcVariety.leg_scale_xz(seed_id)) * 0.5
+	return lerpf(1.0, girth, GIRTH_SHARE)
 
 
 ## Viste un modelo con los materiales del pool y devuelve el del cuerpo.
@@ -155,7 +182,9 @@ static func dress_ragdoll(ped: Node, ragdoll: Node3D) -> void:
 		return
 	var model := ragdoll.get_node_or_null(^"Model") as Node3D
 	if model != null:
-		dress(model, roll(seed_of(ped)))
+		var traits := roll(seed_of(ped))
+		traits["cloth"] = int(ped.get_meta(&"npc_cloth", traits["cloth"]))
+		dress(model, traits)
 
 
 static func is_pooled(material: Material) -> bool:

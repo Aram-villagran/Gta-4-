@@ -7,6 +7,8 @@ extends RefCounted
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const Occluders := preload("res://scripts/world/occluders.gd")
 const Economy := preload("res://scripts/world/district_economy_solver.gd")
+const Building := preload("res://scripts/world/building_variety_solver.gd")
+const Furniture := preload("res://scripts/world/block_furniture.gd")
 
 const SIDEWALK_SIZE := 36.0
 const SIDEWALK_Y := 0.18
@@ -15,6 +17,8 @@ const LAMP_HEIGHT := 5.2
 ## Pegada al borde de la acera (la manzana mide 36 m y los lotes llegan a 17):
 ## así nunca nace dentro de una esquina de edificio.
 const LAMP_INSET := 17.2
+## Alto del volumen técnico de azotea (su planta la da rooftop_scale).
+const ROOFTOP_HEIGHT := 1.2
 
 static var _sidewalk_mat: StandardMaterial3D
 static var _roof_mat: StandardMaterial3D
@@ -32,14 +36,6 @@ static func roof_material() -> StandardMaterial3D:
 	if _roof_mat == null:
 		_roof_mat = PbrMaterials.roof()
 	return _roof_mat
-
-
-static func facade_material(col: int, row: int) -> StandardMaterial3D:
-	# La paleta la manda el nivel económico; el 55 % de los lotes usa el
-	# escalón superior para que dos manzanas del mismo barrio no se repitan.
-	var level := Economy.facade_slot(Economy.district_of(col, row))
-	var jitter := 1 if CityConfig.chunk_value(col, row, 7) > 0.45 else 0
-	return PbrMaterials.facade(clampi(level + jitter - 1, 0, 2))
 
 
 static func neon_material(col: int, row: int) -> StandardMaterial3D:
@@ -83,39 +79,21 @@ static func _register_emissive(material: StandardMaterial3D, energy: float) -> v
 		day_night.call("register_emissive", material, energy)
 
 
-## Rango de alturas de edificio del barrio: la vivienda es baja, el centro
-## comercial levanta torres. `district` es el indice de DistrictEconomySolver.
-static func _height_range(district: int) -> Vector2:
-	if district == Economy.RESIDENCIAL:
-		return Vector2(6.0, 15.0)
-	if district == Economy.INDUSTRIAL:
-		return Vector2(5.0, 11.0)
-	if district == Economy.PUERTO:
-		return Vector2(6.0, 14.0)
-	return Vector2(10.0, 30.0)
-
-
-## Dos solares por manzana, con tamaño y altura deterministas. El anillo lejano
-## usa los mismos valores para que el relevo de LOD no cambie la silueta.
+## Dos solares por manzana con planta, altura, azotea, neón y fachada de
+## BuildingVarietySolver. El anillo lejano usa los mismos valores para que el
+## relevo de LOD no cambie la silueta. Se llama al levantar un chunk, no por frame.
 static func lots(col: int, row: int) -> Array[Dictionary]:
-	var level := Economy.level_of(Economy.district_of(col, row))
-	var height_range := _height_range(Economy.district_of(col, row))
-	var factor := Economy.height_factor(level)
-	var jitter := func(index: int) -> float:
-		return CityConfig.chunk_value(col, row, index)
 	var out: Array[Dictionary] = []
-	var offsets: Array[Vector3] = [Vector3(-7.0, 0.0, -7.0), Vector3(9.0, 0.0, 8.0)]
-	var footprints: Array[Vector3] = [
-		Vector3(16.0 + 4.0 * jitter.call(3), 0.0, 13.0 + 4.0 * jitter.call(4)),
-		Vector3(10.0 + 4.0 * jitter.call(5), 0.0, 9.0 + 4.0 * jitter.call(6)),
-	]
-	for index in 2:
-		var height := lerpf(height_range.x, height_range.y, jitter.call(index + 1)) * factor
-		var footprint: Vector3 = footprints[index]
+	for index in Building.LOT_OFFSETS.size():
+		var plan: Vector2 = Building.footprint(col, row, index)
+		var height: float = Building.height(col, row, index)
 		out.append({
-			"size": Vector3(footprint.x, height, footprint.z),
-			"offset": offsets[index],
+			"size": Vector3(plan.x, height, plan.y),
+			"offset": Building.LOT_OFFSETS[index],
 			"height": height,
+			"rooftop": Building.rooftop_scale(col, row, index),
+			"neon": Building.has_neon(col, row, index, height),
+			"facade": Building.facade_slot(col, row, index),
 		})
 	return out
 
@@ -126,38 +104,14 @@ static func fill_batches(col: int, row: int, batches: Dictionary) -> void:
 	_append(batches, sidewalk_material(),
 		Vector3(SIDEWALK_SIZE, SIDEWALK_Y, SIDEWALK_SIZE),
 		center + Vector3(0.0, SIDEWALK_Y * 0.5, 0.0))
-	var facade := facade_material(col, row)
-	var neon := neon_material(col, row)
-	var urban := CityConfig.neighborhood(col, row) == &"centro" \
-		or CityConfig.neighborhood(col, row) == &"puerto"
 	var level := Economy.level_of(Economy.district_of(col, row))
-	var cornice := Economy.cornice_height(level)
-	var overhang := Economy.cornice_overhang(level)
+	var trim := Vector3(Economy.cornice_overhang(level), Economy.cornice_height(level), 0.0)
+	var neon := neon_material(col, row)
 	var access := Economy.has_access(col, row)
 	var block_lots := lots(col, row)
 	for i in block_lots.size():
-		var lot: Dictionary = block_lots[i]
-		var size: Vector3 = lot["size"]
-		var base: Vector3 = center + (lot["offset"] as Vector3) \
-			+ Vector3(0.0, SIDEWALK_Y + size.y * 0.5, 0.0)
-		_append(batches, facade, size, base)
-		_append(batches, roof_material(),
-			Vector3(size.x * 0.35, 1.2, size.z * 0.35),
-			base + Vector3(0.0, size.y * 0.5 + 0.6, 0.0))
-		# Cornisa: remate horizontal que da escala al edificio y se funde en el
-		# mismo lote del tejado (una llamada de dibujo para todas las manzanas).
-		_append(batches, roof_material(),
-			Vector3(size.x * overhang, cornice, size.z * overhang),
-			base + Vector3(0.0, size.y * 0.5 + cornice * 0.5, 0.0))
-		if urban and size.y > 6.0 \
-				and CityConfig.chunk_value(col, row, 9) < Economy.neon_chance(level):
-			var band := Vector3(size.x * 0.62, 0.24, 0.14)
-			var band_pos := base \
-				+ Vector3(0.0, -size.y * 0.5 + 3.4, -size.z * 0.5 - 0.09)
-			_append(batches, neon, band, band_pos)
-		if i == 0 and access:
-			_append(batches, roof_material(), Vector3(1.6, 2.4, 0.1),
-				base + Vector3(0.0, -size.y * 0.5 + 1.2, -size.z * 0.5 - 0.06))
+		_append_lot(batches, block_lots[i], center, trim, neon if block_lots[i]["neon"] else null,
+			i == 0 and access)
 	for corner in [Vector3(-LAMP_INSET, 0.0, -LAMP_INSET),
 			Vector3(LAMP_INSET, 0.0, LAMP_INSET)]:
 		var foot: Vector3 = center + (corner as Vector3) + Vector3(0.0, SIDEWALK_Y, 0.0)
@@ -166,6 +120,36 @@ static func fill_batches(col: int, row: int, batches: Dictionary) -> void:
 			foot + Vector3(0.0, LAMP_HEIGHT * 0.5, 0.0))
 		_append(batches, lamp_head_material(), Vector3(0.55, 0.16, 0.55),
 			foot + Vector3(0.0, LAMP_HEIGHT + 0.12, 0.0))
+	# Bancos, cajas e hidrante de PropDensitySolver (mismos lotes por material).
+	for piece in Furniture.pieces(col, row):
+		_append(batches, piece["mat"], piece["size"], piece["pos"])
+
+
+## Un edificio: fachada, azotea, cornisa (trim.x vuelo, trim.y alto), banda de
+## neón si `neon` no es nulo y portal en la cara sur si `access`.
+static func _append_lot(batches: Dictionary, lot: Dictionary, center: Vector3,
+		trim: Vector3, neon: Material, access: bool) -> void:
+	var size: Vector3 = lot["size"]
+	var base: Vector3 = center + (lot["offset"] as Vector3) \
+		+ Vector3(0.0, SIDEWALK_Y + size.y * 0.5, 0.0)
+	_append(batches, PbrMaterials.facade(lot["facade"]), size, base)
+	var roof_frac: float = lot["rooftop"]
+	_append(batches, roof_material(),
+		Vector3(size.x * roof_frac, ROOFTOP_HEIGHT, size.z * roof_frac),
+		base + Vector3(0.0, (size.y + ROOFTOP_HEIGHT) * 0.5, 0.0))
+	# Cornisa: remate horizontal que da escala al edificio y se funde en el
+	# mismo lote del tejado (una llamada de dibujo para todas las manzanas).
+	_append(batches, roof_material(),
+		Vector3(size.x * trim.x, trim.y, size.z * trim.x),
+		base + Vector3(0.0, size.y * 0.5 + trim.y * 0.5, 0.0))
+	if neon != null:
+		var band := Vector3(size.x * 0.62, 0.24, 0.14)
+		var band_pos := base \
+			+ Vector3(0.0, -size.y * 0.5 + 3.4, -size.z * 0.5 - 0.09)
+		_append(batches, neon, band, band_pos)
+	if access:
+		_append(batches, roof_material(), Vector3(1.6, 2.4, 0.1),
+			base + Vector3(0.0, -size.y * 0.5 + 1.2, -size.z * 0.5 - 0.06))
 
 
 ## Sombra de la manzana para el segundo anillo: una caja por edificio, sin
@@ -174,7 +158,6 @@ static func fill_batches(col: int, row: int, batches: Dictionary) -> void:
 ## un 3 % en planta para no solaparse con las fachadas ni hacer z-fighting.
 static func fill_low_batches(col: int, row: int, batches: Dictionary) -> void:
 	var center := CityConfig.block_center(col, row)
-	var facade := facade_material(col, row)
 	var level := Economy.level_of(Economy.district_of(col, row))
 	var cornice := Economy.cornice_height(level)
 	var overhang := Economy.cornice_overhang(level)
@@ -184,7 +167,7 @@ static func fill_low_batches(col: int, row: int, batches: Dictionary) -> void:
 			size.y + CityConfig.SIDEWALK_HEIGHT, size.z * 0.97)
 		var base: Vector3 = center + (lot["offset"] as Vector3) \
 			+ Vector3(0.0, low.y * 0.5, 0.0)
-		_append(batches, facade, low, base)
+		_append(batches, PbrMaterials.facade(lot["facade"]), low, base)
 		_append(batches, roof_material(),
 			Vector3(size.x * 0.97 * overhang, cornice, size.z * 0.97 * overhang),
 			base + Vector3(0.0, low.y * 0.5 + cornice * 0.5, 0.0))
@@ -214,6 +197,10 @@ static func build_collision(col: int, row: int, parent: Node3D) -> Node3D:
 		var foot: Vector3 = center + (corner as Vector3) + Vector3(0.0, SIDEWALK_Y, 0.0)
 		_add_shape(body, Vector3(0.16, LAMP_HEIGHT, 0.16),
 			foot + Vector3(0.0, LAMP_HEIGHT * 0.5, 0.0))
+	# El mobiliario sólido son formas del mismo cuerpo: ningún cuerpo nuevo.
+	for piece in Furniture.pieces(col, row):
+		if piece["solid"]:
+			_add_shape(body, piece["size"], piece["pos"])
 	return root
 
 
