@@ -47,6 +47,16 @@ func exit_side() -> float:
 	return _lado
 
 
+## El jugador deja el coche sin animación (eyección, explosión, muerte): se
+## olvida el asiento para que _seguir_asiento() no lo devuelva al coche.
+func cancel_driving() -> void:
+	_conduciendo = false
+	_entrando = false
+	_saliendo = false
+	_vehiculo = null
+	_rig("set_driving", false)
+
+
 func busy() -> bool:
 	return _entrando or _saliendo
 

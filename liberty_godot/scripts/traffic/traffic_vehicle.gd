@@ -188,6 +188,7 @@ func _update_state(delta: float) -> void:
 		_state_timer = 0.0
 		_pick_random_waypoint()
 	var center_hit := _sensor_center.is_colliding()
+	if _state == "drive": _braking = false  # el freno por obstáculo no queda enclavado
 	if center_hit:
 		var collider = _sensor_center.get_collider()
 		if collider and (collider.is_in_group("player")

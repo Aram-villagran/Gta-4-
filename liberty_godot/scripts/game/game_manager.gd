@@ -215,6 +215,7 @@ func _on_vehicle_destroyed(vehicle) -> void:
 	if vehicle != _vehicle:
 		return
 	VehicleAccess.release(vehicle, 0.0)
+	player.get_node(^"VehicleBoarding").cancel_driving()
 	var extras = vehicle.get_node_or_null("VehicleExtras")
 	if extras != null and extras.has_method("clear_driver"):
 		extras.clear_driver()
@@ -238,6 +239,7 @@ func _on_ejected(direction: Vector3, vehicle) -> void:
 	if vehicle != _vehicle:
 		return
 	VehicleAccess.release(vehicle, 900.0)
+	player.get_node(^"VehicleBoarding").cancel_driving()
 	var extras = vehicle.get_node_or_null("VehicleExtras")
 	if extras != null and extras.has_method("clear_driver"):
 		extras.clear_driver()
