@@ -58,8 +58,15 @@ void JobSystem::parallel_for(
     first_error_ = nullptr;
   }
   {
-    std::lock_guard<std::mutex> lock(work_mutex_);
-    body_ = body;
+    std::unique_lock<std::mutex> lock(work_mutex_);
+    // Un worker que despertó tarde para el lote anterior puede seguir en
+    // run_chunks() leyendo chunk_count_/total_. Esperar a que salga antes
+    // de reescribir evita la carrera y que procese un bloque del lote nuevo
+    // con metadatos viejos (bloque repetido o remaining_ descuadrado).
+    done_cv_.wait(lock, [this] {
+      return active_workers_.load(std::memory_order_acquire) == 0;
+    });
+    body_ = &body;
     total_ = count;
     chunk_size_ = chunk;
     chunk_count_ = chunks;
@@ -73,10 +80,11 @@ void JobSystem::parallel_for(
   run_chunks();
 
   {
-    std::unique_lock<std::mutex> lock(done_mutex_);
+    std::unique_lock<std::mutex> lock(work_mutex_);
     done_cv_.wait(lock, [this] {
       return remaining_.load(std::memory_order_acquire) == 0;
     });
+    body_ = nullptr;
   }
 
   std::exception_ptr error;
@@ -101,8 +109,13 @@ void JobSystem::worker_loop() {
         return;
       }
       seen_generation = generation_;
+      active_workers_.fetch_add(1, std::memory_order_relaxed);
     }
     run_chunks();
+    if (active_workers_.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+      std::lock_guard<std::mutex> lock(work_mutex_);
+      done_cv_.notify_all();
+    }
   }
 }
 
@@ -116,12 +129,12 @@ void JobSystem::run_chunks() {
     const std::size_t begin = index * chunk_size_;
     const std::size_t end = std::min(begin + chunk_size_, total_);
     try {
-      body_(begin, end);
+      (*body_)(begin, end);
     } catch (...) {
       record_error(std::current_exception());
     }
     if (remaining_.fetch_sub(1, std::memory_order_acq_rel) == 1) {
-      std::lock_guard<std::mutex> lock(done_mutex_);
+      std::lock_guard<std::mutex> lock(work_mutex_);
       done_cv_.notify_all();
     }
   }
