@@ -2,6 +2,18 @@
 
 Formato basado en Keep a Changelog; versionado semántico del proyecto.
 
+## [Sin publicar]
+
+### Corregido
+
+- `JobSystem::parallel_for`: carrera entre lotes consecutivos. Un worker que despertaba tarde podía seguir en `run_chunks()` leyendo `chunk_count_`, `total_` y `body_` mientras el llamante publicaba el lote siguiente; podía repetir un bloque, descuadrar `remaining_` y regresar con trabajo aún corriendo. Ahora `parallel_for` no publica un lote hasta que `active_workers_` vuelve a 0. [CONFIRMADO con ThreadSanitizer]
+- `parallel_for` ya no copia la `std::function` en cada llamada (guarda un puntero al callable del llamante): una asignación menos por lote.
+
+### Validado
+
+- Tests `[jobs]` nuevos: 20 000 lotes pequeños seguidos sin bloques repetidos y pool usable tras una excepción. Con ThreadSanitizer (clang, macOS): el código anterior reporta 5 carreras, el nuevo ninguna.
+- Costo: +3,7 µs por `parallel_for` en un lote de 64k floats (14,7 → 18,4 µs), por esperar a los workers atrasados.
+
 ## [0.9.0] — 2026-12-05 (P3.3, IDM y flota de tráfico)
 
 ### Añadido

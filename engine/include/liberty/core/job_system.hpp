@@ -43,22 +43,30 @@ class JobSystem {
 
   std::vector<std::thread> workers_;
 
+  // Un solo mutex protege la publicación del lote, el conteo de workers
+  // dentro de run_chunks() y la espera del llamante.
   std::mutex work_mutex_;
   std::condition_variable work_cv_;
+  std::condition_variable done_cv_;
   bool stop_ = false;
   std::size_t generation_ = 0;
+  // Workers que tomaron el lote actual y todavía están en run_chunks().
+  // Sube con work_mutex_ tomado; baja sin lock y solo el último lo toma
+  // para notificar.
+  // parallel_for() no publica un lote nuevo hasta que vale 0, así ningún
+  // worker atrasado lee los metadatos mientras se reescriben.
+  std::atomic<std::size_t> active_workers_{0};
 
-  // Metadatos del lote actual; protegidos por work_mutex_ al publicarse y
-  // constantes durante la ejecución del lote.
-  std::function<void(std::size_t, std::size_t)> body_;
+  // Metadatos del lote actual; se escriben con work_mutex_ tomado y solo
+  // cuando active_workers_ == 0, y son constantes durante el lote.
+  // `body_` apunta al callable del llamante (sin copia ni asignación); es
+  // válido porque parallel_for() no regresa hasta que remaining_ == 0.
+  const std::function<void(std::size_t, std::size_t)>* body_ = nullptr;
   std::size_t total_ = 0;
   std::size_t chunk_size_ = 0;
   std::size_t chunk_count_ = 0;
   std::atomic<std::size_t> next_chunk_{0};
   std::atomic<std::size_t> remaining_{0};
-
-  std::mutex done_mutex_;
-  std::condition_variable done_cv_;
 
   std::mutex error_mutex_;
   std::exception_ptr first_error_;
