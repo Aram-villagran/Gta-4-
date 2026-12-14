@@ -52,6 +52,8 @@ func advance(delta: float) -> void:
 	_time += delta
 	if _burn_ped != null and is_instance_valid(_burn_ped):
 		_ped_min = minf(_ped_min, float(_burn_ped._health))
+		if _fire != null and is_instance_valid(_fire):  # SimDirector le reactiva la física al cambiar de nivel
+			_burn_ped.set_physics_process(false); _burn_ped.global_position = _fire.global_position
 	match _stage:
 		0:
 			_stage_vehicle()
