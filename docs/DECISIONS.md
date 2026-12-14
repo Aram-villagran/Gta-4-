@@ -15,6 +15,8 @@ Formato: contexto → decisión → consecuencias → alternativas descartadas. 
 - Coste inicial alto: herramientas y editor son trabajo propio.
 - Portabilidad inicial limitada a Windows; el diseño evita dependencias de plataforma.
 
+> **Actualización (2026-12-14):** este ADR rige el núcleo C++ (`engine/` + `game/`). La relación con el slice jugable en Godot (`liberty_godot/`) la fija [ADR-0014](#adr-0014--relación-entre-el-núcleo-c-y-liberty_godot).
+
 **Alternativas descartadas:** Godot 4 (rápido de arrancar, pero oculta y limita los sistemas objeto de estudio), Unity DOTS (ECS potente pero física cerrada y dependencia del editor), Unreal 5 (render excesivo para el objetivo y física no sustituible sin pelear con Chaos).
 
 ---
@@ -149,6 +151,26 @@ Formato: contexto → decisión → consecuencias → alternativas descartadas. 
 - Block 01 demuestra el ciclo coche → peatón → cruce sin adelantar la fase de IA.
 - La regla es honesta y medible: 100/100 semillas entre 15 y 70 km/h, distancia mínima 2,09 m.
 - El peatón no percibe, no recuerda, no planifica, no reacciona a impactos ni se anima: KNOWN_LIMITATIONS lo declara y TESTING §4.3 no lo confunde con el criterio de P4 ("peatón cruza avenida evitando tráfico en ≥ 95/100 semillas"), que se evaluará con la IA real.
+
+---
+
+## ADR-0014 — Relación entre el núcleo C++ y `liberty_godot`
+
+**Contexto:** ADR-0001 descartó Godot 4 como motor, pero el repositorio contiene hoy dos bases de código activas: el núcleo C++20 (`engine/` + `game/`, 85/85 tests en CTest) y `liberty_godot/` (Godot 4.7.1, 1111/1111 comprobaciones en `slice2_smoke.gd`, 22/22 en `vehicle_bench.gd`). [CONFIRMADO] Sin una regla explícita, cada sistema nuevo podría duplicarse en ambas o migrar entre ellas sin criterio.
+
+**Decisión:**
+- `liberty_godot/` es el **vertical slice jugable y banco de sistemas de juego**: render, streaming urbano, IA de peatones, tráfico, vehículo jugable, clima y combate.
+- El núcleo C++ (`engine/` + `game/`) es el **motor determinista de referencia y simulación aislada**: bucle fijo con hash determinista, `sim_allocs=0` en el paso de simulación, física sobre Jolt y solvers puros sin dependencia de render.
+- **Regla de convergencia:** no se porta ningún sistema a GDExtension por especulación. La frontera C++ ↔ Godot solo se cruza cuando un benchmark medido (`perf_bench.gd`, `vehicle_bench.gd` o equivalente) demuestra un cuello de botella real en GDScript; el ADR que autorice el cruce debe citar la medición antes y después.
+- Un sistema tiene **un solo dueño** (ver tabla en README). Si existe en ambos lados, el lado no dueño se declara referencia y no recibe funcionalidad nueva.
+
+**Consecuencias:**
+- ADR-0001 sigue vigente para el núcleo C++; deja de describir la totalidad del proyecto.
+- El gameplay itera en Godot sin esperar al motor propio; el núcleo C++ conserva sus garantías medibles (determinismo, cero asignaciones).
+- La CI valida ambos lados por separado (`.github/workflows/ci.yml`).
+- Riesgo aceptado: divergencia de comportamiento entre implementaciones duplicadas; se mitiga con la regla de un solo dueño.
+
+**Alternativas descartadas:** migrar todo a Godot (se pierden determinismo y control de memoria verificados en P0–P2), migrar todo a C++ (detiene el slice jugable, que ya cubre sistemas de P4–P6), portar a GDExtension por adelantado (coste sin evidencia de necesidad).
 
 ---
 

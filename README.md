@@ -4,19 +4,65 @@ Proyecto de reconstrucción técnica de la **arquitectura funcional** de un mund
 
 ## Estado
 
-**P3 — navegación y tráfico: en curso (P3.1–P3.3 completadas).** P2 quedó cerrada con el gate del 2026-12-05: vehículo con tren motriz, neumáticos, daño por zonas, entrada/salida y cámara, y Block 01 jugable (M1). P3 añade la red viaria con la manzana de prueba en cruz, el seguidor de carril sobre el vehículo real y una flota de 20 vehículos IA con modelo IDM. 73 tests en verde en Debug y Release. Ver [docs/ROADMAP.md](docs/ROADMAP.md) y [docs/CHANGELOG.md](docs/CHANGELOG.md).
+- **Núcleo C++:** P0, P1 y P2 cerradas con gate aprobado (2026-12-05). P3 en curso: P3.1–P3.3 completadas, P3.4 (intersecciones y semáforos) con código y tests, pendiente de gate. **85/85 tests** en CTest. [CONFIRMADO]
+- **Slice jugable (`liberty_godot/`):** distrito procedimental con tráfico, peatones con IA, policía, combate, clima y guardado. **1111/1111** comprobaciones en `slice2_smoke.gd` y **22/22** en `vehicle_bench.gd`. [CONFIRMADO]
+- La relación entre ambos la fija [ADR-0014](docs/DECISIONS.md#adr-0014--relación-entre-el-núcleo-c-y-liberty_godot). Detalle por fase en [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Compilación y uso
+## Estructura
 
-Requisitos: Windows, Visual Studio 2022 Build Tools con workload C++, CMake ≥ 3.25 y vcpkg con `VCPKG_ROOT` definido.
+```
+LIBERTY/
+├── engine/          # Núcleo C++: bucle fijo, jobs, memoria, eventos, física (Jolt)
+├── game/            # Sistemas de juego C++: vehículo, red viaria, tráfico, peatón
+├── apps/sandbox/    # Ejecutable liberty_sandbox con los bancos de métricas
+├── tests/           # Tests Catch2 registrados en CTest
+├── liberty_godot/   # Vertical slice jugable en Godot 4.7.1 (GDScript)
+└── docs/            # Arquitectura, ADR, roadmap, rendimiento y evidencias
+```
+
+## Sistema → Dueño
+
+| Sistema | Dueño | Nota |
+|---|---|---|
+| Bucle fijo, jobs, memoria, eventos | C++ | Hash determinista, `sim_allocs=0` |
+| Física base (cuerpos, CCD, queries) | C++ | Jolt 5.7 |
+| Dinámica de referencia del vehículo | C++ | Tren motriz, Pacejka, daño por zonas |
+| Red viaria, IDM, intersecciones | C++ | Referencia medida de tráfico |
+| Render, cámara jugable y HUD | Godot | Forward+ |
+| Streaming urbano y distrito | Godot | Distrito procedimental |
+| Vehículo jugable | Godot | `vehicle_bench.gd` 22/22 |
+| Tráfico civil e IA de peatones | Godot | `AiScheduler` por niveles |
+| Policía, combate, clima, guardado | Godot | Cubiertos por `slice2_smoke.gd` |
+
+Regla de convergencia (ADR-0014): nada se porta a GDExtension sin un benchmark que demuestre el cuello de botella en GDScript.
+
+## Requisitos
+
+- CMake ≥ 3.25 y C++20: MSVC (Visual Studio 2022 Build Tools, workload C++) es la cadena probada; Clang y GCC compilan el mismo código, sin preset dedicado todavía.
+- vcpkg con `VCPKG_ROOT` definido. Dependencias en `vcpkg.json`: SDL3, Catch2, Tracy, Jolt Physics, glm y EnTT.
+- Godot 4.7.1 o posterior (binario console en Windows para el modo headless).
+
+## Compilar y probar
+
+Núcleo C++ (85/85):
 
 ```powershell
 cmake --preset windows
-cmake --build --preset debug
-ctest --test-dir out/build/windows -C Debug --output-on-failure
+cmake --build --preset release
+ctest --preset release
 ```
 
-Modos del sandbox:
+Para Debug: `cmake --build --preset debug` y `ctest --preset debug`.
+
+Slice de Godot, desde la raíz del repositorio:
+
+| Suite | Comando | Resultado actual |
+|---|---|---|
+| Prueba funcional | `godot --headless --path liberty_godot -s res://tools/slice2_smoke.gd` | 1111/1111 |
+| Banco del vehículo | `godot --headless --path liberty_godot -s res://tools/vehicle_bench.gd` | 22/22 |
+| Variedad de NPC | `godot --headless --path liberty_godot -s res://tools/slice11_variety_checks.gd` | 978/978 |
+
+## Modos del sandbox
 
 | Comando | Qué hace |
 |---|---|
@@ -42,7 +88,7 @@ Modos del sandbox:
 ## Decisiones aprobadas (sesión 0)
 
 - Alcance: arquitectura funcional + vertical slice medible, no recreación del juego.
-- Stack: C++20 + Jolt Physics + EnTT, motor propio.
+- Stack: C++20 + Jolt Physics + EnTT, motor propio (ADR-0001), con Godot como slice jugable (ADR-0014).
 - Ritmo: fases con entregables cada 4–6 semanas y gate de aprobación en cada cambio arquitectónico.
 
 ## Documentación

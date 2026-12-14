@@ -79,7 +79,7 @@ Subfases:
 1. **P3.1 — Red viaria:** nodos, carriles rectos con desplazamiento lateral, longitud, límite de velocidad, conexiones entre carriles contiguos y consultas de geometría (`point_at`, `heading_at`); manzana de prueba en cruz. *(Completada 2026-12-05.)*
 2. **P3.2 — Seguimiento de carril:** controlador que lleva el vehículo por un carril con dirección por error lateral y angular, y aceleración por distancia de seguridad. *(Completada 2026-12-05.)*
 3. **P3.3 — IDM y flota:** modelo de seguimiento con separación estable, 20 vehículos en la manzana y ausencia de colisiones no resueltas en 10 minutos. *(Completada 2026-12-05.)*
-4. **P3.4 — Intersecciones y semáforos:** FSM de aproximación, espera y cruce; semáforo respetado en ≥ 95 % de los cruces; vehículo de emergencia como caso prioritario.
+4. **P3.4 — Intersecciones y semáforos:** FSM de aproximación, espera y cruce; semáforo respetado en ≥ 95 % de los cruces; vehículo de emergencia como caso prioritario. *(Código y tests en C++ desde `71b8e0c`; pendiente de gate.)*
 5. **P3.5 — LOD de simulación y M2:** niveles de simulación por distancia sin discontinuidades visibles y tráfico colectivo cerrado en la manzana.
 
 Salida:
@@ -136,6 +136,21 @@ Salida:
 Módulos: 47–50.
 
 Entregable: ecosistema integrado según Módulo 50, con métricas históricas y sin regresiones.
+
+## 2.1 Implementación real por fase (2026-12-14)
+
+Reparto según [ADR-0014](DECISIONS.md#adr-0014--relación-entre-el-núcleo-c-y-liberty_godot): el núcleo C++ es la referencia determinista y `liberty_godot/` el slice jugable.
+
+| Fase | C++ (`engine/` + `game/`) | Godot (`liberty_godot/`) | Siguiente hito abierto |
+|---|---|---|---|
+| P0 | Bucle fijo, jobs, arenas, eventos y Tracy; hash determinista y `sim_allocs=0` [CONFIRMADO] | Bucle de Godot; sin equivalente propio | — |
+| P1 | Física Jolt, CCD 100/100, cámara con colisión [CONFIRMADO] | Física de Godot y cámara jugable | Cámara volumétrica con *SphereCast* en Godot |
+| P2 | Tren motriz, neumáticos, daño por zonas, Block 01 [CONFIRMADO] | Vehículo jugable, `vehicle_bench.gd` 22/22 [CONFIRMADO] | — |
+| P3 | Red viaria, carril, IDM y flota; intersecciones y semáforos con código y tests (P3.4) [CONFIRMADO] | Tráfico civil con simulación por niveles (`AiScheduler`) y semáforos | Gate de P3.4; LOD de simulación (P3.5, ADR-0009) |
+| P4 | Peatón provisional de Block 01 (ADR-0013) | Peatones con rasgos, reacciones y variedad (`slice11_variety_checks.gd` 978/978) [CONFIRMADO] | Cierre de PR #5 |
+| P5 | — | Policía por estrellas y combate (`slice2_smoke.gd`) | Hallazgos restantes del Anexo B |
+| P6 | — | Distrito procedimental, clima, día-noche y guardado (`slice2_smoke.gd`) | Hallazgos restantes del Anexo B |
+| P7 | 85/85 tests en CTest; CI `cpp-build-test` | 1111/1111 en `slice2_smoke.gd`; CI `godot-smoke-and-lint` | Mantener CI en verde en cada PR |
 
 ## 3. Ruta crítica
 
