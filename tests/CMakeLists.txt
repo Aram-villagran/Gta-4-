@@ -29,3 +29,13 @@ target_link_libraries(liberty_tests PRIVATE liberty::core liberty::physics
 
 include(Catch)
 catch_discover_tests(liberty_tests)
+
+# Solver de burbuja de física: test autónomo con assert, también en Release.
+add_executable(test_physics_bubble test_physics_bubble.cpp)
+target_link_libraries(test_physics_bubble PRIVATE liberty::physics)
+if(MSVC)
+  target_compile_options(test_physics_bubble PRIVATE /UNDEBUG)
+else()
+  target_compile_options(test_physics_bubble PRIVATE -UNDEBUG)
+endif()
+add_test(NAME test_physics_bubble COMMAND test_physics_bubble)

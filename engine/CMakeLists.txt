@@ -21,6 +21,7 @@ else()
 endif()
 
 add_library(liberty_physics STATIC
+  src/physics/physics_bubble_solver.cpp
   src/physics/physics_world.cpp
 )
 add_library(liberty::physics ALIAS liberty_physics)
