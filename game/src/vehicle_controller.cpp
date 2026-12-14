@@ -127,8 +127,18 @@ void VehicleController::update(const VehicleInput& input, float dt) {
   const float throttle = clampf(input.throttle, 0.0f, 1.0f);
   const float brake = clampf(input.brake, 0.0f, 1.0f);
 
+  // Retener el coche solo si está apoyado (contacto del paso anterior) y casi
+  // quieto en el plano: en el aire o derrapando de lado con poca velocidad
+  // longitudinal, anular la velocidad horizontal sería un frenazo irreal.
+  bool any_contact = false;
+  for (const Wheel& wheel : wheels_) {
+    any_contact = any_contact || wheel.contact;
+  }
+  const glm::vec3 planar_velocity =
+      linear_velocity - up * glm::dot(linear_velocity, up);
   const bool brake_hold =
-      brake > 0.0f && std::abs(forward_speed) < kBrakeHoldSpeed;
+      brake > 0.0f && any_contact &&
+      glm::length(planar_velocity) < kBrakeHoldSpeed;
   if (brake_hold) {
     for (Wheel& wheel : wheels_) {
       wheel.angular_speed = 0.0f;

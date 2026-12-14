@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <vector>
+#include <memory>
+#include <string>
 
 #include "liberty/core/event_bus.hpp"
 
@@ -73,4 +75,35 @@ TEST_CASE("eventos: clear descarta sin entregar", "[events]") {
 
   bus.dispatch();
   REQUIRE(count == 0);
+}
+
+// Regresión: un evento pequeño pero no trivial (std::string, shared_ptr) no
+// puede viajar por memcpy en el almacenamiento inline.
+TEST_CASE("eventos: tipos no triviales se copian y destruyen bien", "[events]") {
+  struct Owned {
+    std::string text;
+    std::shared_ptr<int> token;
+  };
+  static_assert(sizeof(Owned) <= 64, "debe caber en el almacenamiento inline");
+
+  liberty::core::EventBus bus;
+  std::string received;
+  bus.subscribe<Owned>(
+      [&received](const Owned& event) { received = event.text; });
+
+  auto token = std::make_shared<int>(7);
+  {
+    // Texto más largo que el SSO para forzar memoria dinámica.
+    Owned temporary{std::string(40, 'x'), token};
+    bus.publish(temporary);
+  }  // el original se destruye antes de dispatch()
+  REQUIRE(token.use_count() == 2);
+  bus.dispatch();
+  REQUIRE(received == std::string(40, 'x'));
+  REQUIRE(token.use_count() == 1);
+
+  bus.publish(Owned{std::string(40, 'y'), token});
+  REQUIRE(token.use_count() == 2);
+  bus.clear();
+  REQUIRE(token.use_count() == 1);
 }

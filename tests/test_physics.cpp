@@ -200,3 +200,34 @@ TEST_CASE("fisica: fuerza en punto genera par conocido", "[physics]") {
   // tau = 0.5 m * 1000 N = 500 Nm; I = m/12*(1^2+1^2) = 166.7 kg m^2.
   REQUIRE(std::abs(world.angular_velocity(box).x - 3.0f) < 0.1f);
 }
+
+// Regresión: un cuerpo estático no tiene MotionProperties en Jolt.
+TEST_CASE("fisica: consultas dinamicas sobre un cuerpo estatico devuelven cero",
+          "[physics]") {
+  liberty::physics::PhysicsWorld world;
+  const auto ground = world.add_static_box(glm::vec3(10.0f, 0.5f, 10.0f),
+                                           glm::vec3(0.0f, -0.5f, 0.0f));
+  REQUIRE(ground.valid());
+  REQUIRE(world.mass(ground) == 0.0f);
+  REQUIRE(world.accumulated_force(ground) == glm::vec3(0.0f));
+  REQUIRE(world.accumulated_torque(ground) == glm::vec3(0.0f));
+}
+
+// Regresión: al llenar el pool de cuerpos se devuelve un id inválido.
+TEST_CASE("fisica: superar el limite de cuerpos devuelve un id invalido",
+          "[physics]") {
+  liberty::physics::PhysicsWorld world;
+  std::size_t created = 0;
+  liberty::physics::BodyId last{};
+  for (int i = 0; i < 4097; ++i) {
+    last = world.add_dynamic_sphere(
+        0.1f, glm::vec3(static_cast<float>(i % 64), 1.0f,
+                        static_cast<float>(i / 64)),
+        1.0f, glm::vec3(0.0f), false);
+    if (last.valid()) {
+      ++created;
+    }
+  }
+  REQUIRE(created == 4096);
+  REQUIRE_FALSE(last.valid());
+}

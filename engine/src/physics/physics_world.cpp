@@ -253,6 +253,11 @@ struct PhysicsWorld::Impl {
     }
     JPH::BodyInterface& interface = system.GetBodyInterface();
     JPH::Body* body = interface.CreateBody(settings);
+    if (body == nullptr) {
+      // Se agotó el límite de cuerpos de PhysicsSystem::Init: se devuelve un
+      // id inválido en lugar de desreferenciar nullptr.
+      return JPH::BodyID();
+    }
     interface.AddBody(body->GetID(), JPH::EActivation::Activate);
     bodies.push_back(body->GetID());
     active.push_back(true);
@@ -293,7 +298,9 @@ BodyId PhysicsWorld::add_dynamic_sphere(float radius,
   const JPH::BodyID id =
       impl_->create(new JPH::SphereShape(radius), position, kIdentity,
                     JPH::EMotionType::Dynamic, mass, continuous_collision);
-  impl_->system.GetBodyInterface().SetLinearVelocity(id, to_jolt(velocity));
+  if (!id.IsInvalid()) {
+    impl_->system.GetBodyInterface().SetLinearVelocity(id, to_jolt(velocity));
+  }
   return BodyId{id.GetIndexAndSequenceNumber()};
 }
 
@@ -428,6 +435,10 @@ float PhysicsWorld::mass(BodyId body) const {
   if (!lock.Succeeded()) {
     return 0.0f;
   }
+  // Los cuerpos estáticos no tienen MotionProperties en Jolt.
+  if (lock.GetBody().IsStatic()) {
+    return 0.0f;
+  }
   const float inverse = lock.GetBody().GetMotionProperties()->GetInverseMass();
   return inverse > 0.0f ? 1.0f / inverse : 0.0f;
 }
@@ -441,6 +452,9 @@ glm::vec3 PhysicsWorld::accumulated_force(BodyId body) const {
   if (!lock.Succeeded()) {
     return glm::vec3(0.0f);
   }
+  if (lock.GetBody().IsStatic()) {
+    return glm::vec3(0.0f);
+  }
   return from_jolt(lock.GetBody().GetAccumulatedForce());
 }
 
@@ -451,6 +465,9 @@ glm::vec3 PhysicsWorld::accumulated_torque(BodyId body) const {
   const JPH::BodyID id(body.value);
   JPH::BodyLockRead lock(impl_->system.GetBodyLockInterface(), id);
   if (!lock.Succeeded()) {
+    return glm::vec3(0.0f);
+  }
+  if (lock.GetBody().IsStatic()) {
     return glm::vec3(0.0f);
   }
   return from_jolt(lock.GetBody().GetAccumulatedTorque());

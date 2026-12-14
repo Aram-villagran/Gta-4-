@@ -58,6 +58,9 @@ class IntersectionFsm {
   SignalState committed_ = SignalState::Green;
   /// Si cruzase la línea en este instante, sería una violación.
   bool violation_pending_ = false;
+  // Vio ámbar o rojo con distancia para detenerse: se queda frenando aunque
+  // después ya no le alcance la distancia de confort.
+  bool stop_committed_ = false;
   bool last_controlled_ = false;
   std::size_t crossings_ = 0;
   std::size_t red_crossings_ = 0;

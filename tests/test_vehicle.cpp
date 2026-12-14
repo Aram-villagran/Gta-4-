@@ -176,3 +176,23 @@ TEST_CASE("vehiculo: radio de giro sigue el modelo cinematico", "[vehicle]") {
 
   REQUIRE(std::abs(measured - model) <= 0.05f * model);
 }
+
+// Regresión: frenar en el aire no anula la velocidad horizontal.
+TEST_CASE("vehiculo: el freno no detiene en seco un coche en el aire",
+          "[vehicle]") {
+  liberty::game::VehicleConfig config;
+  liberty::physics::PhysicsWorld world;  // sin suelo: cae libre
+  liberty::game::VehicleController vehicle(
+      world, config, glm::vec3(0.0f, 50.0f, 0.0f));
+  // Deriva lateral de 10 m/s con velocidad longitudinal nula.
+  world.set_linear_velocity(vehicle.body(), glm::vec3(10.0f, 0.0f, 0.0f));
+
+  liberty::game::VehicleInput input{};
+  input.brake = 1.0f;
+  for (int i = 0; i < 10; ++i) {
+    vehicle.update(input, kStep);
+    world.step(kStep);
+  }
+  const glm::vec3 velocity = world.linear_velocity(vehicle.body());
+  REQUIRE(std::abs(velocity.x) > 9.5f);
+}

@@ -34,6 +34,7 @@ float IntersectionFsm::update(const RoadNetwork& network, LaneId lane,
     state_ = IntersectionState::Approach;
     committed_ = SignalState::Green;
     violation_pending_ = false;
+    stop_committed_ = false;
   }
 
   if (signal_ == nullptr || !signal_->controls(lane)) {
@@ -67,6 +68,7 @@ float IntersectionFsm::update(const RoadNetwork& network, LaneId lane,
       committed_ = SignalState::Green;
     }
     violation_pending_ = false;
+    stop_committed_ = false;
     return kNoLimit;
   }
 
@@ -80,7 +82,20 @@ float IntersectionFsm::update(const RoadNetwork& network, LaneId lane,
   if (can_stop) {
     state_ = IntersectionState::Approach;
     violation_pending_ = color == SignalState::Red;
+    stop_committed_ = true;
     return kNoLimit;
+  }
+
+  if (color == SignalState::Amber && stop_committed_) {
+    // Vio el ámbar con distancia para detenerse: frena hasta la línea en
+    // lugar de comprometerse a cruzar cuando se le acaba el margen.
+    violation_pending_ = false;
+    if (speed <= config_.stop_speed) {
+      state_ = IntersectionState::Wait;
+      return 0.0f;
+    }
+    state_ = IntersectionState::Approach;
+    return std::sqrt(2.0f * config_.decel * gap);
   }
 
   if (color == SignalState::Amber) {

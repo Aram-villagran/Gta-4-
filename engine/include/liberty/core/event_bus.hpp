@@ -42,7 +42,12 @@ class EventBus {
     Envelope envelope{};
     envelope.type = type_id<Event>();
     envelope.size = sizeof(Event);
-    if constexpr (sizeof(Event) <= inline_size && alignof(Event) <= 16) {
+    // memcpy solo es válido para tipos trivialmente copiables, y el
+    // almacenamiento inline nunca llama al destructor: los demás tipos van
+    // al heap con copia y destrucción reales.
+    if constexpr (sizeof(Event) <= inline_size && alignof(Event) <= 16 &&
+                  std::is_trivially_copyable_v<Event> &&
+                  std::is_trivially_destructible_v<Event>) {
       std::memcpy(envelope.storage, &event, sizeof(Event));
     } else {
       envelope.heap = new Event(event);

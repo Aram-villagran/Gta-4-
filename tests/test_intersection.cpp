@@ -260,3 +260,40 @@ TEST_CASE("semaforo: el vehiculo de emergencia se lleva el verde", "[signal]") {
   REQUIRE(fleet.car_progress(1) <
           fixture.network.lane(fixture.east_in).length - 0.5f);
 }
+
+// Regresión: un coche que ve el ámbar con distancia de sobra se detiene en la
+// línea en lugar de seguir a fondo y comprometerse a cruzar al final.
+TEST_CASE("cruce: con ambar y distancia para frenar se detiene", "[signal]") {
+  RoadNetwork network;
+  const auto a = network.add_node(glm::vec2(0.0f, 0.0f));
+  const auto b = network.add_node(glm::vec2(0.0f, 200.0f));
+  const LaneId lane = network.add_lane(a, b);
+
+  TrafficSignalConfig config;
+  config.green = 1.0f;
+  config.amber = 120.0f;  // ámbar largo: el coche lo ve todo el recorrido
+  config.all_red = 1.0f;
+  TrafficSignal signal({{lane}}, config);
+  for (int i = 0; i < 90; ++i) {
+    signal.update(kStep);
+  }
+  REQUIRE(signal.state(lane) == SignalState::Amber);
+
+  liberty::game::IntersectionFsmConfig fsm_config;
+  liberty::game::IntersectionFsm fsm(&signal, fsm_config);
+  const float line = 200.0f - (fsm_config.stop_line_offset +
+                               fsm_config.front_offset);
+  float progress = 0.0f;
+  float speed = 13.0f;
+  for (int i = 0; i < 60 * 60; ++i) {
+    const float limit = fsm.update(network, lane, progress, speed, kStep);
+    // Cinemática simple: acelera a 2 m/s², frena hasta 6 m/s².
+    const float target = std::min(13.0f, limit);
+    speed = target < speed ? std::max(speed - 6.0f * kStep, target)
+                           : std::min(speed + 2.0f * kStep, target);
+    progress += speed * kStep;
+    REQUIRE(progress < line);
+  }
+  REQUIRE(fsm.state() == IntersectionState::Wait);
+  REQUIRE(speed <= fsm_config.stop_speed);
+}
