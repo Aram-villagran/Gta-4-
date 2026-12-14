@@ -44,9 +44,9 @@ var _sun: DirectionalLight3D = null
 var _moon: DirectionalLight3D = null
 var _environment: Environment = null
 var _sky: ProceduralSkyMaterial = null
-var _lights: Array[Dictionary] = []
+## Luces nocturnas por instance_id: {"node": WeakRef, "base": float}.
+var _lights: Dictionary = {}
 var _emissives: Array[Dictionary] = []
-var _registered_ids: Dictionary = {}
 ## Factor solar aplicado por última vez; -1 obliga a aplicar en el próximo ciclo.
 var _applied_sun := -1.0
 
@@ -78,10 +78,28 @@ func is_night() -> bool:
 	return night
 
 
-## Registra una luz que debe encenderse de noche con su energía base.
+## Registra una luz que debe encenderse de noche con su energía base. Una luz
+## ya registrada (por grupo o por otra llamada) solo actualiza su energía.
 func register_light(light: Light3D, base_energy: float) -> void:
-	_lights.append({"node": weakref(light), "base": base_energy})
+	_add_light(light, base_energy)
 	_apply_night_sources()
+
+
+## Luces vivas registradas (diagnóstico y pruebas).
+func light_count() -> int:
+	return _lights.size()
+
+
+func _add_light(light: Light3D, base_energy: float) -> void:
+	var id := light.get_instance_id()
+	if not _lights.has(id):
+		light.tree_exiting.connect(_on_light_exiting.bind(id), CONNECT_ONE_SHOT)
+	_lights[id] = {"node": weakref(light), "base": base_energy}
+
+
+## Al salir del árbol se olvida la luz, y si vuelve por el grupo se registra otra vez.
+func _on_light_exiting(id: int) -> void:
+	_lights.erase(id)
 
 
 ## Registra un material emisivo (farola, neón, cartel) que se atenúa de día.
@@ -156,10 +174,9 @@ func _bind_scene() -> void:
 func _on_node_added(node: Node) -> void:
 	if not node is Light3D or not node.is_in_group(&"night_lights"):
 		return
-	if _registered_ids.has(node.get_instance_id()):
+	if _lights.has(node.get_instance_id()):
 		return
-	_registered_ids[node.get_instance_id()] = true
-	_lights.append({"node": weakref(node), "base": (node as Light3D).light_energy})
+	_add_light(node as Light3D, (node as Light3D).light_energy)
 	_applied_sun = -1.0
 
 
@@ -201,9 +218,11 @@ func _apply_sun_and_moon(sun: float) -> void:
 
 
 func _apply_night_sources() -> void:
-	for entry in _lights:
+	for id in _lights.keys():
+		var entry: Dictionary = _lights[id]
 		var light: Light3D = entry["node"].get_ref()
 		if light == null:
+			_lights.erase(id)
 			continue
 		light.visible = night_factor > 0.02
 		light.light_energy = entry["base"] * night_factor

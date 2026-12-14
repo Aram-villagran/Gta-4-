@@ -29,6 +29,8 @@ const HANDBRAKE_TIME := 0.08
 var _grip: Dictionary = {}
 var _curved: Dictionary = {}
 var _handbrake_t := 0.0
+## Agarre trasero previo al freno de mano, por rueda, mientras dura la rampa.
+var _handbrake_base: Dictionary = {}
 var _abs_t := 0.0
 var _screech := 0.0
 ## Chasis que aporta «el tacón» (multiplicador de agarre trasero acotado).
@@ -77,7 +79,7 @@ func apply(body: VehicleBody3D, wheels: Array, delta: float,
 			factor *= rear_mult
 		if factor < 0.999:
 			if not _curved.has(wheel):
-				_curved[wheel] = wheel.wheel_friction_slip
+				_curved[wheel] = float(_handbrake_base.get(wheel, wheel.wheel_friction_slip))
 			wheel.wheel_friction_slip = float(_curved[wheel]) * factor
 		elif _curved.has(wheel):
 			wheel.wheel_friction_slip = float(_curved[wheel])
@@ -127,17 +129,28 @@ func brakes(kmh: float, braking: bool, force: float, abs_enabled: bool,
 	return Vector2(force * BRAKE_FRONT_SHARE, force * (1.0 - BRAKE_FRONT_SHARE))
 
 
-## Freno de mano: baja el agarre trasero a 1.02 en 0.08 s. Al soltar deja de
-## escribir y la curva de agarre retoma el mando en el siguiente frame.
+## Freno de mano: baja el agarre trasero a 1.02 en 0.08 s desde el agarre que
+## tenía la rueda al tirar de él, y lo devuelve exacto al terminar la rampa.
 func handbrake(rear_left: VehicleWheel3D, rear_right: VehicleWheel3D,
 		active: bool, delta: float) -> void:
 	_handbrake_t = move_toward(_handbrake_t, 1.0 if active else 0.0,
 		delta / HANDBRAKE_TIME)
+	_handbrake_wheel(rear_left)
+	_handbrake_wheel(rear_right)
+
+
+## Base = agarre sin la curva de deslizamiento (la de _curved si está activa),
+## así lluvia y garaje, que escriben sobre ella, se conservan al soltar.
+func _handbrake_wheel(wheel: VehicleWheel3D) -> void:
 	if _handbrake_t <= 0.0:
+		if _handbrake_base.has(wheel):
+			wheel.wheel_friction_slip = float(_handbrake_base[wheel])
+			_handbrake_base.erase(wheel)
 		return
-	for wheel in [rear_left, rear_right]:
-		var current: float = wheel.wheel_friction_slip
-		wheel.wheel_friction_slip = lerpf(current, HANDBRAKE_GRIP, _handbrake_t)
+	if not _handbrake_base.has(wheel):
+		_handbrake_base[wheel] = float(_curved.get(wheel, wheel.wheel_friction_slip))
+	wheel.wheel_friction_slip = lerpf(float(_handbrake_base[wheel]), HANDBRAKE_GRIP,
+		_handbrake_t)
 
 
 func screech() -> float:

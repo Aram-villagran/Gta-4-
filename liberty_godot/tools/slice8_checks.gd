@@ -3,6 +3,7 @@ extends Node
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd"); const Slice8RagdollRest := preload("res://tools/slice8_ragdoll_rest.gd")
 const Slice8Unarmed := preload("res://tools/slice8_unarmed.gd"); const Slice8Melee := preload("res://tools/slice8_melee.gd"); const Slice8Locomotion := preload("res://tools/slice8_locomotion.gd"); const Slice8Triangle := preload("res://tools/slice8_triangle.gd"); const Slice8MeleeSafe := preload("res://tools/slice8_melee_safe.gd"); const Slice8NpcVariety := preload("res://tools/slice8_npc_variety.gd"); const Slice8PlazaChecks := preload("res://tools/slice8_plaza_checks.gd")
 const MouseLook := preload("res://scripts/player/mouse_look.gd"); const Slice8PatrolHud := preload("res://tools/slice8_patrol_hud.gd"); const Slice8Tactics := preload("res://tools/slice8_tactics.gd")
+const Slice8GameplayFixes := preload("res://tools/slice8_gameplay_fixes.gd")
 const CityGrid := preload("res://scripts/world/city_grid.gd"); const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const PATROL_SCENE := "res://scenes/police/police_patrol.tscn"
 ## Ruta de prueba entre dos cruces opuestos (una L de 150 × 75 m por el asfalto).
@@ -39,7 +40,7 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 		[_pitch_up, 0.8], [_pitch_down, 0.8], [_pitch_check, 0.7], [_rifle_ads, 0.7], [_sniper_zoom, 0.1], [_wall_setup, 0.7],
 		[_wall_clear, 0.7], [_look_up_wall, 0.1], [_pursuit, 0.2],
 		[_chase_setup, 10.0], [_chase_check, 0.1], [_stuck_setup, 1.3],
-		[_stuck_check, 1.6], [_stuck_free, 0.1], [_tactics8.run.bind(_tree, _check), 0.1], [_cleanup, 0.0],
+		[_stuck_check, 1.6], [_stuck_free, 0.1], [_tactics8.run.bind(_tree, _check), 0.1], [Slice8GameplayFixes.run.bind(_tree, _check), 0.1], [_cleanup, 0.0],
 	]
 
 

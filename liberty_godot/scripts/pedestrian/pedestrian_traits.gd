@@ -238,8 +238,8 @@ func _player_is_still(player) -> bool:
 
 
 func _find_crime_scene(parent) -> Dictionary:
-	# Peatón herido a menos de 10 m: merece una denuncia.
-	for ped in get_tree().get_nodes_in_group("pedestrians"):
+	# Herido a menos de 10 m (vía la grilla de AiScheduler): merece una denuncia.
+	for ped in AiScheduler.query_nodes(parent.global_position, DOWNED_RANGE, &"pedestrians"):
 		if ped == parent or not is_instance_valid(ped) or not (ped is Node3D):
 			continue
 		if not ped.has_method("get_state") or ped.get_state() != "downed":
