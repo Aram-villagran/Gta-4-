@@ -2,21 +2,17 @@ extends Node3D
 ## Testigos de crimen: un peatón cercano llama al 911, muestra un icono "911"
 ## sobre la cabeza y, si nadie lo interrumpe, sube el nivel de búsqueda.
 ## Intimidarlo o derribarlo cancela la llamada.
-
 const ThreatRules := preload("res://scripts/police/threat_rules.gd")
 const AcousticOcclusion := preload("res://scripts/ai/acoustic_occlusion.gd")
-
 const CALL_TIME := 3.0
 const MAX_DISTANCE := 25.0
 const CANCEL_DISTANCE := 45.0
 const COOLDOWN := 10.0
 const POLICE_CLEAR_RADIUS := 60.0
 const LOS_MASK := 1
-
 const POLICE_GROUPS := ["police", "police_officers"]
 const ICON_OFFSET := Vector3(0.0, 2.2, 0.0)
 const ICON_COLOR := Color(1.0, 0.45, 0.1, 1.0)
-
 var _caller = null
 var _icon: Label3D = null
 var _call_position := Vector3.ZERO
@@ -27,6 +23,8 @@ var _loads: Array[float] = []
 ## Firma del sospechoso al abrir el incidente. No condiciona la fusión: un
 ## cambio de atuendo no debe ocultar un homicidio con un delito menor.
 var _call_signature := ""
+## Espejo del estado de reporte pendiente para limpiarlo si falla el despacho.
+var _call_state: WitnessCallState = WitnessCallState.new()
 
 
 func _ready() -> void:
@@ -103,6 +101,14 @@ func cancel() -> void:
 	_clear_call()
 
 
+## Descarta el reporte pendiente por completo: cargas, posición e icono.
+## Sin esto, un despacho fallido deja una llamada fantasma lista para
+## completarse después con las coordenadas viejas de otro incidente.
+func reset_pending_report() -> void:
+	_call_state.reset_pending_report()
+	_clear_call()
+
+
 func icon() -> Label3D:
 	if _icon != null and is_instance_valid(_icon):
 		return _icon
@@ -155,6 +161,7 @@ func _on_player_noise(position: Vector3, radius: float, delta_threat: float) -> 
 func _start_call(caller) -> Node:
 	var witness = _resolve_witness(_call_position, caller)
 	if witness == null or _police_near(_call_position):
+		reset_pending_report()
 		return null
 	_caller = witness
 	_call_timer = CALL_TIME

@@ -1,9 +1,7 @@
 extends Node3D
 ## Sistema de salud vehicular: humo → fuego → explosión con onda física.
 ## Se añade como hijo del vehículo. Puntos de daño: 100 → humo, 50 → fuego, 0 → explota.
-
 const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
-
 ## Salud máxima: el taller clandestino la sube a 200 con el blindaje.
 var max_health: float = 100.0
 const SMOKE_THRESHOLD := 70.0
@@ -15,7 +13,6 @@ const EXPLOSION_DAMAGE := 200.0
 const SCRAP_LIFETIME := 20.0
 const SCRAP_RECYCLE_DISTANCE := 60.0
 const SCRAP_COLOR := Color(0.102, 0.102, 0.102, 1.0)
-
 var health: float = max_health
 var _burning := false
 var _explosion_timer := -1.0
@@ -26,12 +23,9 @@ var _vehicle_ref = null
 var _scrap_time := 0.0
 ## Verdadero si el jugador causó daño: solo entonces la explosión es su crimen.
 var _player_caused := false
-
-
 func _ready() -> void:
 	_vehicle_ref = get_parent()
 	_create_effects()
-
 
 func _process(delta: float) -> void:
 	if _exploded:
@@ -127,32 +121,7 @@ func _explode() -> void:
 	_exploded = true
 	var pos: Vector3 = _vehicle_ref.global_position
 
-	# Aplicar daño y onda expansiva
-	var space_state = get_world_3d().direct_space_state
-	var sphere := SphereShape3D.new()
-	sphere.radius = EXPLOSION_RADIUS
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = sphere
-	query.transform = Transform3D(Basis(), pos)
-	query.collision_mask = 1 | 2 | 4
-	var results := space_state.intersect_shape(query, 32)
-
-	for result in results:
-		var collider = result.collider
-		if collider == _vehicle_ref:
-			continue
-		var to_target: Vector3 = collider.global_position - pos
-		var dist: float = maxf(to_target.length(), 0.1)
-		if dist > EXPLOSION_RADIUS:
-			continue
-		var falloff := clampf(1.0 - dist / EXPLOSION_RADIUS, 0.0, 1.0)
-		var impulse_dir: Vector3 = to_target.normalized()
-		var impulse_force: Vector3 = impulse_dir * (30.0 * falloff) + Vector3.UP * (15.0 * falloff)
-		if collider.has_method("take_damage"):
-			collider.take_damage(EXPLOSION_DAMAGE * falloff, impulse_force, _player_caused)
-		elif collider.is_in_group("vehicles") and collider.has_method("take_damage"):
-			collider.take_damage(EXPLOSION_DAMAGE * 0.6 * falloff, impulse_force * 2.0,
-					_player_caused)
+	_apply_blast(pos)
 
 	GlobalSignals.emit_explosion(pos, EXPLOSION_RADIUS, EXPLOSION_DAMAGE)
 	SfxManager.play_explosion(pos)
@@ -166,6 +135,37 @@ func _explode() -> void:
 	_vehicle_ref.set_meta("player_caused", _player_caused)
 	GlobalSignals.emit_vehicle_destroyed(_vehicle_ref)
 	_make_scrap()
+
+
+## Onda de la explosión: daño genérico a cuerpos y daño en cadena atenuado
+## a los vehículos cercanos, siempre sin autodaño del vehículo origen.
+func _apply_blast(pos: Vector3) -> void:
+	var space_state = get_world_3d().direct_space_state
+	var sphere := SphereShape3D.new()
+	sphere.radius = EXPLOSION_RADIUS
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = sphere
+	query.transform = Transform3D(Basis(), pos)
+	query.collision_mask = 1 | 2 | 4
+	var results := space_state.intersect_shape(query, 32)
+	for result in results:
+		var collider = result.collider
+		if collider == _vehicle_ref:
+			continue
+		var to_target: Vector3 = collider.global_position - pos
+		var dist: float = maxf(to_target.length(), 0.1)
+		if dist > EXPLOSION_RADIUS:
+			continue
+		var falloff := clampf(1.0 - dist / EXPLOSION_RADIUS, 0.0, 1.0)
+		var impulse_dir: Vector3 = to_target.normalized()
+		var impulse_force: Vector3 = impulse_dir * (30.0 * falloff) + Vector3.UP * (15.0 * falloff)
+		if collider.is_in_group("vehicles") and collider.has_method("take_damage"):
+			var chain_damage: float = VehicleChainExplosion.compute_blast_damage(
+				dist, EXPLOSION_RADIUS, EXPLOSION_DAMAGE)
+			if chain_damage > 0.0:
+				collider.take_damage(chain_damage, impulse_force, _player_caused)
+		elif collider.has_method("take_damage"):
+			collider.take_damage(EXPLOSION_DAMAGE * falloff, impulse_force, _player_caused)
 
 
 func _make_scrap() -> void:
@@ -235,7 +235,10 @@ func _spawn_explosion_visual(position3: Vector3) -> void:
 	ParticleFX.apply(particles, 1.3)
 	get_tree().root.add_child(particles)
 	particles.global_position = position3
+	_spawn_explosion_light(position3, particles)
 
+
+func _spawn_explosion_light(position3: Vector3, particles: GPUParticles3D) -> void:
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.6, 0.2, 1.0)
 	light.light_energy = 10.0

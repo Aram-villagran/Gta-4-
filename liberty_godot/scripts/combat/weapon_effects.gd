@@ -74,12 +74,13 @@ static func spawn_fire(host: Node3D, center: Vector3, radius: float,
 	fire.global_position = center
 	_build_flames(fire, radius)
 
+	var _tick_guard: MolotovTickGuard = MolotovTickGuard.new(1)
 	var timer := Timer.new()
 	timer.wait_time = FIRE_TICK
 	timer.autostart = true
 	timer.timeout.connect(func() -> void:
 		if is_instance_valid(host):
-			_apply_fire(host, center, radius, damage, owner))
+			_apply_fire(host, center, radius, damage, owner, _tick_guard))
 	fire.add_child(timer)
 
 	var life := Timer.new()
@@ -92,7 +93,7 @@ static func spawn_fire(host: Node3D, center: Vector3, radius: float,
 
 
 static func _apply_fire(host: Node3D, center: Vector3, radius: float,
-		damage: float, owner) -> void:
+		damage: float, owner, _tick_guard: MolotovTickGuard) -> void:
 	var sphere := SphereShape3D.new()
 	sphere.radius = radius
 	var query := PhysicsShapeQueryParameters3D.new()
@@ -108,6 +109,8 @@ static func _apply_fire(host: Node3D, center: Vector3, radius: float,
 		if seen.has(collider.get_instance_id()):
 			continue
 		seen[collider.get_instance_id()] = true
+		if not _tick_guard.try_register_hit(collider):
+			continue
 		var impulse := Vector3.UP * 2.0
 		if DamageUtil.apply(collider, damage, impulse, owner != null):
 			if collider.is_in_group("vehicles"):
