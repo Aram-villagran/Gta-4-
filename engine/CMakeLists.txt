@@ -4,6 +4,8 @@ add_library(liberty_core STATIC
   src/core/event_bus.cpp
   src/core/job_system.cpp
   src/core/log.cpp
+  src/traffic/intersection_preemption_fsm.cpp
+  src/traffic/traffic_lod_solver.cpp
 )
 add_library(liberty::core ALIAS liberty_core)
 
