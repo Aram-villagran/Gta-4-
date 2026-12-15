@@ -1,6 +1,6 @@
 # LIBERTY
 
-Proyecto de reconstrucción técnica de la **arquitectura funcional** de un mundo abierto urbano, tomando Grand Theft Auto IV (Rockstar North, 2008) como objeto de estudio. No se reproduce el juego: se reconstruyen sus subsistemas, se documentan sus interacciones y se implementa una alternativa propia, medible y validada experimentalmente.
+Proyecto de reconstrucción técnica de la **arquitectura funcional** de un mundo abierto urbano, tomando Grand Theft Auto IV (Rockstar North, 2008) como objeto de estudio. No se reproduce el juego: se reconstruyen sus subsistemas, se documentan sus interacciones y se implementa una alternativa propia, medible y validada experimentalmente. Sobre todo con el objetivo de ser un juego con una experiencia y gráficos realistas que sea capaz de ser ejecutado en hardware modesto.
 
 ## Estado
 
