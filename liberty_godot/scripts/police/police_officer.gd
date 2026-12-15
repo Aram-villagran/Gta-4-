@@ -18,6 +18,7 @@ const SHOOT_COOLDOWN := 0.9
 const DAMAGE := 12.0
 const GRAVITY := 9.8
 const HEALTH := 60.0
+const CORPSE_TIME := 12.0  # segundos que el cuerpo queda en escena antes de liberarse
 
 # Material del trazador compartido por todos los disparos (antes uno nuevo por tiro).
 static var _tracer_material: StandardMaterial3D
@@ -255,6 +256,11 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bo
 func _die(impulse: Vector3) -> void:
 	_active = false
 	set_physics_process(false)
+	# Un agente muerto no cuenta como policía cerca (WantedManager) ni como
+	# hostil, y se libera cuando acaba su ragdoll.
+	remove_from_group("police_officers")
+	remove_from_group("peds_hostile")
+	get_tree().create_timer(CORPSE_TIME, false).timeout.connect(queue_free)
 	if _collision_shape:
 		_collision_shape.disabled = true
 	if _mesh:

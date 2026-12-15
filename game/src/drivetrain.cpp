@@ -107,6 +107,12 @@ float Drivetrain::update(float throttle, float speed, float dt) {
       --gear_;
       shift_timer_ = std::max(config_.shift_time, 0.0f);
       rpm_ = compute_rpm(config_, gear_, speed);
+    } else if (gear_ > kFirstGear && abs_speed <= kMinDownshiftSpeed) {
+      // Detenido (frenada a fondo o choque) en una marcha alta: la caja
+      // vuelve a primera para arrancar con par, sin pasar por cada marcha.
+      gear_ = kFirstGear;
+      shift_timer_ = std::max(config_.shift_time, 0.0f);
+      rpm_ = compute_rpm(config_, gear_, speed);
     }
   }
 

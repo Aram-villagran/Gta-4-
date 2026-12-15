@@ -34,6 +34,9 @@ static func can_board(vehicle) -> bool:
 
 ## El jugador toma el volante: la IA (si la hay) cede y el coche arranca libre.
 static func take(vehicle) -> void:
+	# Con controlled = true el coche deja de llamar a PhysicsBubble.tick():
+	# si estaba congelado lejos del foco, se quedaría así para siempre.
+	PhysicsBubble.release(vehicle)
 	if vehicle.get(&"controlled") != null:
 		vehicle.controlled = true
 	vehicle.engine_force = 0.0

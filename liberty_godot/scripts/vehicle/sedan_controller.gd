@@ -31,7 +31,12 @@ const NITRO_FORCE := 5200.0
 const NITRO_DRAIN := 0.35
 const NITRO_RECHARGE := 0.12
 
-var controlled := false
+var controlled := false:
+	set(value):
+		if controlled and not value:  # al bajarse, salir eyectado o explotar, el derrape y la frenada no quedan en bucle
+			SfxManager.update_screech(Vector3.ZERO, 0.0)
+			SfxManager.update_brake(Vector3.ZERO, 0.0)
+		controlled = value
 var drivetrain = Drivetrain.new()
 var reversing := false
 
@@ -242,12 +247,13 @@ func _update_effects(forward_speed: float, delta: float) -> void:
 	screech = maxf(screech, _tire_physics.screech())
 	if _handbrake and absf(forward_speed) > 4.0:
 		screech = maxf(screech, 0.55)
-	SfxManager.update_screech(global_position, screech)
 	var brake_kmh := absf(forward_speed) * 3.6
 	var brake_intensity := 0.0
 	if controlled and (_braking or _handbrake) and brake_kmh > 40.0:
 		brake_intensity = clampf((brake_kmh - 40.0) / 60.0, 0.15, 1.0)
-	SfxManager.update_brake(global_position, brake_intensity)
+	if controlled:  # reproductores globales: solo los alimenta el coche que se conduce
+		SfxManager.update_screech(global_position, screech)
+		SfxManager.update_brake(global_position, brake_intensity)
 	if _skid_smoke:
 		_skid_smoke.emitting = controlled and screech > 0.25
 

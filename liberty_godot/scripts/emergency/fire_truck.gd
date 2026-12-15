@@ -10,7 +10,7 @@ const SPEED := 15.0
 const ARRIVE_DISTANCE := 7.0
 const SPRAY_RADIUS := 4.0
 const SPRAY_PUSH := 18.0
-const SPRAY_DAMAGE := 0.0
+const GROUND_FIRE_TIME := 6.0  # un fuego de suelo nunca deja de arder: se riega y se va
 const LEAVE_TIME := 4.0
 const WHEEL_RADIUS := 0.55
 const SPRAY_INTERVAL := 0.3
@@ -157,6 +157,7 @@ func _enter_arrival() -> void:
 	if _arrived:
 		return
 	_arrived = true
+	if _target_is_vector: get_tree().create_timer(GROUND_FIRE_TIME, false).timeout.connect(_begin_leave)
 	if _jet != null:
 		_jet.emitting = true
 	_spray_timer = 0.0

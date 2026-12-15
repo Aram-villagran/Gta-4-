@@ -227,6 +227,9 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bo
 		_start_flee()
 
 
+## Segundos que el nodo muerto sigue en escena (dura lo que su ragdoll).
+const DEAD_FREE_TIME := 10.0
+
 func die(impulse: Vector3, from_player: bool) -> void:
 	_state = "dead"
 	_state_timer = 0.0
@@ -239,6 +242,9 @@ func die(impulse: Vector3, from_player: bool) -> void:
 	# Desactivar modo personaje, activar ragdoll
 	_disable_character_mode()
 	_spawn_ragdoll(impulse)
+	# _disable_character_mode() apaga _physics_process, así que _recycle()
+	# (que libera a los muertos) ya no corre: se libera al acabar el ragdoll.
+	get_tree().create_timer(DEAD_FREE_TIME, false).timeout.connect(queue_free)
 
 	# Notificar al sistema de buscado si el jugador mató a un civil
 	if from_player and is_instance_valid(_player_ref):

@@ -102,13 +102,14 @@ func _physics_process(delta: float) -> void:
 		return
 	_part_cooldown = maxf(_part_cooldown - delta, 0.0)
 	var speed := vehicle.linear_velocity.length()
+	# El choque se evalúa antes de reiniciar _overspeed_time (que usa _on_crash).
+	var loss := _prev_speed - speed
+	if loss > IMPACT_LOSS and _prev_speed > 6.0:
+		_on_crash(loss)
 	if speed > EJECT_SPEED:
 		_overspeed_time += delta
 	else:
 		_overspeed_time = 0.0
-	var loss := _prev_speed - speed
-	if loss > IMPACT_LOSS and _prev_speed > 6.0:
-		_on_crash(loss)
 	_prev_speed = speed
 	_prev_velocity = vehicle.linear_velocity
 	_update_air_control(delta)

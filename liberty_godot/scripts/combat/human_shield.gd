@@ -4,6 +4,7 @@ extends Node
 
 const RANGE := 4.0
 const HOLD_OFFSET := Vector3(0.0, 0.95, -0.95)
+const PED_LAYERS := Vector2i(4, 1)  # capa y máscara de un peatón, por si falta el meta
 
 var _player: Node3D = null
 var _held = null
@@ -27,9 +28,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(_delta: float) -> void:
 	if _held == null:
 		return
-	if not is_instance_valid(_held) or _held.get_state() == "dead":
+	if not is_instance_valid(_held):
 		_player.clear_shield()
 		_held = null
+	elif _held.get_state() == "dead":
+		release(false)  # suelta el cuerpo en vez de dejarlo colgado del jugador
 	elif not _player.active:
 		release(false)
 
@@ -57,6 +60,7 @@ func grab() -> bool:
 		return false
 	_held = best
 	best.set_physics_process(false)
+	best.set_meta(&"shield_layers", Vector2i(best.collision_layer, best.collision_mask))
 	best.collision_layer = 0
 	best.collision_mask = 0
 	best.reparent(_player, false)
@@ -81,8 +85,9 @@ func release(flee: bool) -> void:
 	ped.reparent(world, false)
 	ped.global_position = drop_position
 	if ped.get_state() != "dead":
-		ped.collision_layer = 1
-		ped.collision_mask = 1
+		var layers: Vector2i = ped.get_meta(&"shield_layers", PED_LAYERS)
+		ped.collision_layer = layers.x
+		ped.collision_mask = layers.y
 		ped.set_physics_process(true)
 		if flee and ped.has_method("trigger_panic"):
 			ped.trigger_panic()
