@@ -105,3 +105,9 @@ Cumple los objetivos de 60, 75 y 90 FPS por el criterio p95 del frame.
 | 200 | 5966,47–6377,24 µs | **1215,05–1485,45 µs** | **~4,5×** |
 
 Topes LOD activos impuestos por `TrafficLodTierSolver`: **40 FULL + 60 SIMPLIFIED** (los mismos de la escala objetivo de §3), con histéresis de distancia 55/62 m, 130/142 m y 240/255 m entre niveles.
+
+### 8.1 Actualización Slice 13B y Paridad C++20 (`b68bb61` / `7811748`)
+
+- Física CPU tras activar `TrafficLodActuator` en `traffic_fleet.gd`: **3,57 ms** media / **3,85 ms** p95 (≤ 7,80 ms), con **16/60** ruedas activas en la muestra de `perf_bench.gd`.
+- Frame total: **6,91 ms** p95 (≤ 11,11 ms, 90 FPS).
+- Paridad C++20 en `liberty_core` (`sim_allocs == 0`): `liberty::traffic::TrafficLodSolver` (topes **40 FULL + 60 SIMPLIFIED**) e `liberty::traffic::IntersectionPreemptionFsm` (`ALL_RED_CLEARANCE` de **1,50 s**), con **96/96** tests en CTest Release.

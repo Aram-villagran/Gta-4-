@@ -1,15 +1,15 @@
-# LIBERTY — Slice 12 Hardening, Scalability & Reliability Benchmarks
+# LIBERTY — Slice 12 & Slice 13 Hardening, Scalability & Reliability Benchmarks
 
-Consolidated verification baseline as of commit `6af971c` (incorporating PR #5 merge `6775bce` and Slice 12 packages 1–5A).
+Consolidated verification baseline as of commit `7811748` (incorporating PR #5 merge `6775bce`, Slice 12 packages 1–5B, Slice 13B active LOD/preemption `b68bb61`, and C++20 P3.4/P3.5 parity `7811748`).
 
 ## 1. Suite & Frame Budget Summary
 
 | Validation Suite | Result | Target / Budget | Notes |
 | :--- | :--- | :--- | :--- |
-| **CTest C++ (MSVC Release)** | **86 / 86 passed** | 100% pass | Includes drivetrain high-gear stop reset (`#76`) |
-| **Godot `slice2_smoke.gd`** | **1202 / 1202 passed** | 0 failures | 0 flakiness after `RagdollSettleGuard` integration |
+| **CTest C++20 (MSVC Release, `/W4`)** | **96 / 96 passed** | 100% pass | Includes `TrafficLodSolver` (`P3.5`) & `IntersectionPreemptionFsm` (`P3.4`) |
+| **Godot `slice2_smoke.gd`** | **1218 / 1218 passed** | 0 failures | 0 flakiness (`RagdollSettleGuard`) + active LOD & preemption checks |
 | **Godot `vehicle_bench.gd`** | **22 / 22 passed** | 22 / 22 | Preserves throttle, braking, drift ("el tacon") & reverse |
-| **Godot `perf_bench.gd` (Physics CPU)** | **3.63 ms mean / 4.23 ms p95** | `<= 7.80 ms` | Meets 60 / 75 / 90 FPS CPU budgets |
+| **Godot `perf_bench.gd` (Physics CPU)** | **3.57 ms mean / 3.85 ms p95** | `<= 7.80 ms` | Meets 60 / 75 / 90 FPS CPU budgets (`16/60` active wheels in sample) |
 | **Godot `perf_bench.gd` (Total Frame)** | **6.91 ms p95** | `<= 11.11 ms` (90 FPS) | Verified on integrated graphics target |
 
 ## 2. Traffic Scalability (`traffic_scale_probe.gd` — 120 ticks/sample)
@@ -23,7 +23,7 @@ Upgrading `LaneLeaderIndex` from $O(N^2)$ insertion sort to zero-allocation gap-
 | **100** | 1,713.39 – 1,882.32 µs | **394.38 – 632.28 µs** | ~3.5x | 31 / 60 |
 | **200** | 5,966.47 – 6,377.24 µs | **1,215.05 – 1,485.45 µs** | **~4.5x** | 31 / 60 (hard cap `40 / 60`) |
 
-## 3. Slice 12 Architecture & Reliability Modules
+## 3. Slice 12 & Slice 13 Architecture & Reliability Modules
 
 - **Hardening (`ee76c03`)**:
   - `VehicleChainExplosion`: quadratic blast falloff with zero self-damage, preserving impulse and `_player_caused` attribution.
@@ -37,3 +37,8 @@ Upgrading `LaneLeaderIndex` from $O(N^2)$ insertion sort to zero-allocation gap-
   - `AsyncConditionWaiter`, `DeterministicTestClock` & `RagdollSettleGuard`: frame-stepped physical rest verification (`slice8_ragdoll_rest.gd`), eliminating wall-clock timer flakiness.
   - `VehicleInputFuzzer` & `VehicleInvariantProbe`: deterministic 500-step adversarial input fuzzing verifying bounded speed, finite transforms, and rear-grip recovery.
   - `SoakLeakProbe`: baseline-delta object/node and static memory leak monitor.
+- **Active Traffic LOD & Emergency Preemption (`b68bb61`)**:
+  - `TrafficLodActuator`: enforces `1/4` tick physics cadence in `INTERVAL` and `1/12` tick cadence + mesh hiding in `DATA` while preserving 60 Hz in `FULL`/`SIMPLIFIED` and exempting the player-controlled vehicle (`3.63 -> 3.57 ms` mean, `4.23 -> 3.85 ms` p95 physics CPU).
+  - `EmergencyPreemptionCoordinator`: routes siren-active emergency vehicles within `65 m` to `RoadGraph.nearest_crossing` and triggers `ALL_RED_CLEARANCE` (`1.50 s`).
+- **C++20 P3.4 / P3.5 Core Parity (`7811748`)**:
+  - `liberty::traffic::TrafficLodSolver` & `liberty::traffic::IntersectionPreemptionFsm` inside `liberty_core` (`sim_allocs == 0`, `96/96` CTest Release tests passing).
