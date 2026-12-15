@@ -79,3 +79,29 @@
 3. Comparar con el commit anterior (bisect si es necesario).
 4. Corregir la causa, no el síntoma.
 5. Registrar la medición posterior y la decisión.
+
+## 8. Slice 12: benchmarks consolidados (commit `6af971c`)
+
+Fuente verificada: [SLICE12_BENCHMARKS.md](SLICE12_BENCHMARKS.md) (incluye el merge de PR #5 `6775bce`).
+
+### 8.1 Frame Godot (`perf_bench.gd`, headless)
+
+| Métrica | Resultado | Presupuesto |
+|---|---|---|
+| Física CPU media / p95 | **3,63 ms / 4,23 ms** | ≤ 7,80 ms |
+| Frame total p95 | **6,91 ms** | ≤ 11,11 ms (90 FPS) |
+
+Cumple los objetivos de 60, 75 y 90 FPS por el criterio p95 del frame.
+
+### 8.2 Escalabilidad de tráfico (`traffic_scale_probe.gd`, 120 ticks/muestra)
+
+`LaneLeaderIndex` pasó de insertion sort $O(N^2)$ a **Comb Sort** $O(N \log N)$ sin asignaciones (arrays prealocados):
+
+| N | Insertion sort | Comb Sort $O(N \log N)$ | Mejora |
+|---|---|---|---|
+| 10 | 40,16–62,93 µs | **21,95–22,26 µs** | ~2,3× |
+| 40 | 306,87–362,83 µs | **140,29–198,54 µs** | ~2,1× |
+| 100 | 1713,39–1882,32 µs | **394,38–632,28 µs** | ~3,5× |
+| 200 | 5966,47–6377,24 µs | **1215,05–1485,45 µs** | **~4,5×** |
+
+Topes LOD activos impuestos por `TrafficLodTierSolver`: **40 FULL + 60 SIMPLIFIED** (los mismos de la escala objetivo de §3), con histéresis de distancia 55/62 m, 130/142 m y 240/255 m entre niveles.

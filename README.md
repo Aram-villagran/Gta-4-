@@ -4,8 +4,9 @@ Proyecto de reconstrucción técnica de la **arquitectura funcional** de un mund
 
 ## Estado
 
-- **Núcleo C++:** P0, P1 y P2 cerradas con gate aprobado (2026-12-05). P3 en curso: P3.1–P3.3 completadas, P3.4 (intersecciones y semáforos) con código y tests, pendiente de gate. **85/85 tests** en CTest. [CONFIRMADO]
-- **Slice jugable (`liberty_godot/`):** distrito procedimental con tráfico, peatones con IA, policía, combate, clima y guardado. **1111/1111** comprobaciones en `slice2_smoke.gd` y **22/22** en `vehicle_bench.gd`. [CONFIRMADO]
+- **Núcleo C++:** P0, P1 y P2 cerradas con gate aprobado (2026-12-05). P3 en curso: P3.1–P3.3 completadas, P3.4 (intersecciones y semáforos) con código y tests, pendiente de gate. **86/86 tests** en CTest (Release). [CONFIRMADO]
+- **Slice jugable (`liberty_godot/`):** distrito procedimental con tráfico, peatones con IA, policía, combate, clima y guardado. **1202/1202** comprobaciones en `slice2_smoke.gd` y **22/22** en `vehicle_bench.gd`. [CONFIRMADO]
+- **Slice 12 (endurecimiento, escala y fiabilidad):** `GripModifierStack`, `LaneLeaderIndex` con Comb Sort $O(N \log N)$, `ProjectileOwnerGuard`, `VehicleChainExplosion`, `MolotovTickGuard`, `WitnessCallState`, `NodeHealthGuard`, `IntersectionApproachRegistry`, `TrafficLodTierSolver`, `TrafficFleet`, `AsyncConditionWaiter`, `DeterministicTestClock`, `RagdollSettleGuard`, `VehicleInputFuzzer`, `VehicleInvariantProbe` y `SoakLeakProbe`. Métricas verificadas en [docs/SLICE12_BENCHMARKS.md](docs/SLICE12_BENCHMARKS.md). [CONFIRMADO]
 - La relación entre ambos la fija [ADR-0014](docs/DECISIONS.md#adr-0014--relación-entre-el-núcleo-c-y-liberty_godot). Detalle por fase en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Estructura
@@ -44,7 +45,7 @@ Regla de convergencia (ADR-0014): nada se porta a GDExtension sin un benchmark q
 
 ## Compilar y probar
 
-Núcleo C++ (85/85):
+Núcleo C++ (86/86):
 
 ```powershell
 cmake --preset windows
@@ -58,7 +59,7 @@ Slice de Godot, desde la raíz del repositorio:
 
 | Suite | Comando | Resultado actual |
 |---|---|---|
-| Prueba funcional | `godot --headless --path liberty_godot -s res://tools/slice2_smoke.gd` | 1111/1111 |
+| Prueba funcional | `godot --headless --path liberty_godot -s res://tools/slice2_smoke.gd` | 1202/1202 |
 | Banco del vehículo | `godot --headless --path liberty_godot -s res://tools/vehicle_bench.gd` | 22/22 |
 | Variedad de NPC | `godot --headless --path liberty_godot -s res://tools/slice11_variety_checks.gd` | 978/978 |
 
@@ -103,6 +104,7 @@ Slice de Godot, desde la raíz del repositorio:
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Registro de decisiones de arquitectura (ADR) |
 | [docs/TESTING.md](docs/TESTING.md) | Estrategia de pruebas y catálogo de escenarios |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Presupuestos de rendimiento y metodología |
+| [docs/SLICE12_BENCHMARKS.md](docs/SLICE12_BENCHMARKS.md) | Benchmarks verificados de Slice 12: frame Godot, escala Comb Sort y topes LOD |
 | [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) | Qué no se reproduce y por qué |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Historial de cambios |
 
