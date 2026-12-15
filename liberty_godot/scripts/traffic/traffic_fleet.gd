@@ -4,36 +4,61 @@ extends Node
 ## Gestor de flota de tráfico: indexa los vehículos del grupo traffic por
 ## carril una vez por tick y resuelve el líder de cada uno con
 ## LaneLeaderIndex en O(N log N), sin el doble bucle O(N por N).
-## Es un índice consultivo: no modifica la conducción ni los sensores.
+## En el mismo tick asigna el nivel LOD de cada vehículo con
+## TrafficLodTierSolver y registra las aproximaciones a cruces con
+## IntersectionApproachRegistry. Todo es consultivo: no modifica la
+## conducción, los sensores ni las fases de los semáforos.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const TrafficAI := preload("res://scripts/traffic/traffic_ai.gd")
 
 ## Índice de líderes creado una sola vez al instanciar el gestor.
 var _lane_index: LaneLeaderIndex = LaneLeaderIndex.new()
+var _lod_solver: TrafficLodTierSolver = TrafficLodTierSolver.new()
+var _approach_registry: IntersectionApproachRegistry = IntersectionApproachRegistry.new()
 var _vehicles: Array = []
 var _slot_by_id: Dictionary = {}
+var _tier_by_id: Dictionary = {}
 
 
-func _physics_process(_delta: float) -> void:
-	tick()
+func _physics_process(delta: float) -> void:
+	tick(delta)
 
 
-## Reconstruye el índice con la foto actual del grupo traffic.
-func tick() -> void:
+## Reconstruye el índice con la foto actual del grupo traffic y actualiza
+## los presupuestos LOD y el registro de aproximaciones del mismo tick.
+func tick(delta: float = 0.0) -> void:
 	if not is_inside_tree():
 		return
 	_vehicles = AiScheduler.nodes(&"traffic")
 	_lane_index.begin_frame(_vehicles.size())
+	_lod_solver.begin_frame()
+	_approach_registry.begin_tick()
+	var prev_tiers: Dictionary = _tier_by_id
+	_tier_by_id = {}
 	_slot_by_id.clear()
+	var reference := _reference_position()
 	for i in _vehicles.size():
 		var vehicle = _vehicles[i]
 		if not (vehicle is Node3D) or not is_instance_valid(vehicle):
 			continue
-		var node := vehicle as Node3D
-		_slot_by_id[node.get_instance_id()] = i
-		var frame := _lane_frame(node)
-		_lane_index.set_entry(i, int(frame[0]), float(frame[1]))
+		_tick_vehicle(i, vehicle as Node3D, reference, prev_tiers)
 	_lane_index.build()
+	_approach_registry.step(delta)
+
+
+## Registra un vehículo en el índice de líderes, su nivel LOD según la
+## distancia a la referencia y su aproximación si está junto a un cruce.
+func _tick_vehicle(slot: int, node: Node3D, reference: Vector3,
+		prev_tiers: Dictionary) -> void:
+	_slot_by_id[node.get_instance_id()] = slot
+	var frame := _lane_frame(node)
+	_lane_index.set_entry(slot, int(frame[0]), float(frame[1]))
+	var prev_tier: int = int(prev_tiers.get(node.get_instance_id(), TrafficLodTierSolver.Tier.DATA))
+	var dist: float = node.global_position.distance_to(reference)
+	_tier_by_id[node.get_instance_id()] = _lod_solver.evaluate_tier(dist, prev_tier)
+	if TrafficAI.near_intersection(node.global_position):
+		_approach_registry.register_approach(node.get_instance_id(), int(frame[2]))
 
 
 ## Slot del líder del vehículo en la última foto, o -1 si no hay líder.
@@ -65,6 +90,23 @@ func leader_gap_for(vehicle) -> float:
 	return _lane_index.get_leader_gap(slot)
 
 
+## Nivel LOD asignado al vehículo en el último tick, o DATA si no se siguió.
+func lod_tier_for(vehicle) -> int:
+	if vehicle == null or not is_instance_valid(vehicle):
+		return TrafficLodTierSolver.Tier.DATA
+	return int(_tier_by_id.get(vehicle.get_instance_id(), TrafficLodTierSolver.Tier.DATA))
+
+
+## Fase actual del registro de aproximaciones a cruces.
+func approach_phase() -> int:
+	return _approach_registry.get_phase()
+
+
+## Vehículos registrados en el último tick sobre el eje pedido.
+func approach_count(axis: int) -> int:
+	return _approach_registry.approach_count(axis)
+
+
 ## Carril y avance longitudinal de un vehículo sobre la cuadrícula.
 ## El eje dominante del rumbo parte la ciudad en calles verticales u
 ## horizontales. El carril fija la calle más cercana y el sentido, y el
@@ -88,7 +130,17 @@ func _lane_frame(node: Node3D) -> Array:
 		lateral = pos.x
 		street = roundi((lateral - CityConfig.STREET_X0) / CityConfig.PITCH)
 	var lane_id: int = (street + 64) * 4 + (2 if along_x else 0) + (1 if sign > 0.0 else 0)
-	return [lane_id, along]
+	var axis: int = IntersectionApproachRegistry.Axis.EAST_WEST if along_x \
+		else IntersectionApproachRegistry.Axis.NORTH_SOUTH
+	return [lane_id, along, axis]
+
+
+## Posición de referencia para los niveles LOD: el jugador si existe.
+func _reference_position() -> Vector3:
+	var player = get_tree().get_first_node_in_group("player")
+	if player is Node3D:
+		return (player as Node3D).global_position
+	return Vector3.ZERO
 
 
 ## Rumbo plano del vehículo: su velocidad si se mueve, su frente si no.

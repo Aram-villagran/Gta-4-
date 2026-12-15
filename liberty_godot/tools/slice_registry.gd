@@ -28,6 +28,7 @@ const LIST := [
 	preload("res://tools/slice8_camera_door_checks.gd"),
 	preload("res://tools/slice12_integration_checks.gd"),
 	preload("res://tools/slice12_hardening_checks.gd"),
+	preload("res://tools/slice12_traffic_scale_checks.gd"),
 ]
 
 
@@ -39,3 +40,8 @@ static func run_slice12_checks(runner: Node) -> void:
 ## Ejecuta la suite de endurecimiento Slice 12 con un callable de chequeo.
 static func run_slice12_hardening_checks(check_fn: Callable) -> void:
 	Slice12HardeningChecks.run_with_check(check_fn)
+
+
+## Ejecuta la suite de escala de tráfico Slice 12 con un callable de chequeo.
+static func run_slice12_traffic_scale_checks(check_fn: Callable) -> void:
+	Slice12TrafficScaleChecks.run_with_check(check_fn)
