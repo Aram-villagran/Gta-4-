@@ -30,6 +30,7 @@ const LIST := [
 	preload("res://tools/slice12_hardening_checks.gd"),
 	preload("res://tools/slice12_traffic_scale_checks.gd"),
 	preload("res://tools/slice_audit_checks.gd"),
+	preload("res://tools/slice12_reliability_checks.gd"),
 ]
 
 
@@ -46,3 +47,8 @@ static func run_slice12_hardening_checks(check_fn: Callable) -> void:
 ## Ejecuta la suite de escala de tráfico Slice 12 con un callable de chequeo.
 static func run_slice12_traffic_scale_checks(check_fn: Callable) -> void:
 	Slice12TrafficScaleChecks.run_with_check(check_fn)
+
+
+## Ejecuta la suite de fiabilidad Slice 12 con un callable de chequeo.
+static func run_slice12_reliability_checks(check_fn: Callable) -> void:
+	Slice12ReliabilityChecks.run_with_check(check_fn)

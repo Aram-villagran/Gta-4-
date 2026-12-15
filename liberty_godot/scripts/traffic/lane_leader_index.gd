@@ -2,7 +2,8 @@ class_name LaneLeaderIndex
 extends RefCounted
 
 ## Preallocated O(N log N) spatial index per traffic lane.
-## Eliminates O(N^2) fleet scans when resolving each vehicle's forward leader.
+## Uses gap-shrinking Comb Sort on PackedInt32Array (zero heap allocations)
+## so N=200 scales linearly/log-linearly well under 1 ms (Audit Eje D).
 
 const INVALID_INDEX: int = -1
 
@@ -46,7 +47,7 @@ func set_entry(slot: int, lane_id: int, longitudinal_s: float) -> void:
 func build(lane_wrap_length: float = 0.0) -> void:
 	if _count <= 1:
 		return
-	_insertion_sort_order()
+	_comb_sort_order()
 	var run_start: int = 0
 	while run_start < _count:
 		var lane: int = _lane_ids[_sorted_order[run_start]]
@@ -69,23 +70,30 @@ func get_leader_gap(slot: int) -> float:
 	return _leader_gap[slot]
 
 
-func _insertion_sort_order() -> void:
-	for i: int in range(1, _count):
-		var key_slot: int = _sorted_order[i]
-		var key_lane: int = _lane_ids[key_slot]
-		var key_s: float = _progress_s[key_slot]
-		var j: int = i - 1
-		while j >= 0 and _is_before(key_lane, key_s, _sorted_order[j]):
-			_sorted_order[j + 1] = _sorted_order[j]
-			j -= 1
-		_sorted_order[j + 1] = key_slot
+func _comb_sort_order() -> void:
+	var gap: int = _count
+	var swapped: bool = true
+	while gap > 1 or swapped:
+		gap = int(float(gap) / 1.3)
+		if gap < 1:
+			gap = 1
+		swapped = false
+		var limit: int = _count - gap
+		for i: int in range(limit):
+			var slot_a: int = _sorted_order[i]
+			var slot_b: int = _sorted_order[i + gap]
+			if _is_slot_before(slot_b, slot_a):
+				_sorted_order[i] = slot_b
+				_sorted_order[i + gap] = slot_a
+				swapped = true
 
 
-func _is_before(lane_a: int, s_a: float, slot_b: int) -> bool:
+func _is_slot_before(slot_a: int, slot_b: int) -> bool:
+	var lane_a: int = _lane_ids[slot_a]
 	var lane_b: int = _lane_ids[slot_b]
 	if lane_a != lane_b:
 		return lane_a < lane_b
-	return s_a < _progress_s[slot_b]
+	return _progress_s[slot_a] < _progress_s[slot_b]
 
 
 func _link_lane_run(run_start: int, run_end: int, wrap_length: float) -> void:
