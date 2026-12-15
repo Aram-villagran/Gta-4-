@@ -1,6 +1,8 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -8,6 +10,8 @@
 #include <glm/vec3.hpp>
 
 #include "liberty/game/idm.hpp"
+#include "liberty/traffic/intersection_preemption_fsm.hpp"
+#include "liberty/traffic/traffic_lod_solver.hpp"
 #include "liberty/game/intersection_fsm.hpp"
 #include "liberty/game/lane_follower.hpp"
 #include "liberty/game/road_network.hpp"
@@ -79,6 +83,13 @@ class TrafficFleet {
   [[nodiscard]] std::size_t red_crossings(std::size_t index) const;
   [[nodiscard]] bool is_emergency(std::size_t index) const;
   [[nodiscard]] const VehicleController& vehicle(std::size_t index) const;
+  /// Nivel LOD vigente del coche según `TrafficLodSolver` (P3.5).
+  [[nodiscard]] traffic::LodTier car_lod_tier(std::size_t index) const;
+  /// Presupuesto LOD consumido en el último tick (topes 40 FULL + 60 SIMPLIFIED).
+  [[nodiscard]] std::uint32_t lod_used_full() const;
+  [[nodiscard]] std::uint32_t lod_used_simplified() const;
+  /// Fase actual del coordinador de preempción P3.4.
+  [[nodiscard]] traffic::SignalPhase preempt_phase() const;
 
  private:
   struct Car {
@@ -93,6 +104,7 @@ class TrafficFleet {
     std::size_t lane_changes = 0;
     IntersectionFsm fsm;
     bool emergency = false;
+    traffic::LodTier lod_tier = traffic::LodTier::Data;
   };
 
   /// Distancia por la ruta desde `from` hasta `to`; infinita si `to` no está
@@ -101,10 +113,18 @@ class TrafficFleet {
 
   void compute_command(Car& car, float dt);
 
+  /// Actualiza en cada tick los niveles LOD (P3.5) y la preempción de
+  /// emergencias (P3.4) sin asignar memoria: el solver y la FSM viven como
+  /// miembros prealocados y las muestras salen de un array fijo.
+  void update_lod_and_preemption(float dt);
+
   physics::PhysicsWorld* world_;
   const RoadNetwork* network_;
   TrafficFleetConfig config_;
   std::vector<Car> cars_;
+  traffic::TrafficLodSolver lod_solver_;
+  traffic::IntersectionPreemptionFsm preempt_fsm_;
+  std::array<traffic::EmergencyApproachSample, 64> preempt_samples_{};
 };
 
 }  // namespace liberty::game

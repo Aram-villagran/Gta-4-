@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <utility>
 
 #include <glm/geometric.hpp>
@@ -85,6 +86,7 @@ void TrafficFleet::update(float dt) {
   if (config_.signal != nullptr) {
     config_.signal->update(dt);
   }
+  update_lod_and_preemption(dt);
   for (Car& car : cars_) {
     compute_command(car, dt);
   }
@@ -138,6 +140,70 @@ std::size_t TrafficFleet::red_crossings(std::size_t index) const {
 
 bool TrafficFleet::is_emergency(std::size_t index) const {
   return cars_.at(index).emergency;
+}
+
+traffic::LodTier TrafficFleet::car_lod_tier(std::size_t index) const {
+  return cars_.at(index).lod_tier;
+}
+
+std::uint32_t TrafficFleet::lod_used_full() const {
+  return lod_solver_.used_full();
+}
+
+std::uint32_t TrafficFleet::lod_used_simplified() const {
+  return lod_solver_.used_simplified();
+}
+
+traffic::SignalPhase TrafficFleet::preempt_phase() const {
+  return preempt_fsm_.phase();
+}
+
+void TrafficFleet::update_lod_and_preemption(float dt) {
+  lod_solver_.begin_frame();
+  preempt_fsm_.begin_tick();
+
+  std::size_t sample_count = 0;
+  glm::vec2 crossing(0.0f, 0.0f);
+  bool have_crossing = false;
+  for (Car& car : cars_) {
+    const Lane& lane = network_->lane(car.follower.lane());
+    const glm::vec3 position = car.vehicle->position();
+    const float dist_to_crossing =
+        glm::length(glm::vec2(lane.end.x - position.x, lane.end.y - position.z));
+    car.lod_tier = lod_solver_.evaluate_tier(dist_to_crossing, car.lod_tier);
+
+    const float remaining = lane.length - car.follower.progress();
+    if (car.emergency && remaining <= config_.emergency_range) {
+      const glm::vec3 velocity = car.vehicle->velocity();
+      glm::vec2 forward(velocity.x, velocity.z);
+      if (glm::length(forward) < 1.0e-4f) {
+        forward = direction_of(lane);
+      }
+      if (sample_count < preempt_samples_.size()) {
+        preempt_samples_[sample_count++] = {{position.x, position.z},
+                                            {forward.x, forward.y}, true};
+      }
+      if (!have_crossing) {
+        crossing = lane.end;
+        have_crossing = true;
+      }
+      const auto car_index =
+          static_cast<std::uint32_t>(static_cast<std::size_t>(&car - cars_.data()));
+      static_cast<void>(preempt_fsm_.register_approach(
+          car_index,
+          traffic::IntersectionPreemptionFsm::classify_axis({forward.x, forward.y})));
+    }
+  }
+
+  if (sample_count > 0) {
+    static_cast<void>(preempt_fsm_.evaluate_corridor_approaches(
+        {crossing.x, crossing.y},
+        std::span<const traffic::EmergencyApproachSample>(preempt_samples_.data(),
+                                                          sample_count),
+        dt));
+  } else {
+    static_cast<void>(preempt_fsm_.step(dt));
+  }
 }
 
 const VehicleController& TrafficFleet::vehicle(std::size_t index) const {
