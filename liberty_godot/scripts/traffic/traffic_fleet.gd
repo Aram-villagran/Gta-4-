@@ -5,20 +5,28 @@ extends Node
 ## carril una vez por tick y resuelve el líder de cada uno con
 ## LaneLeaderIndex en O(N log N), sin el doble bucle O(N por N).
 ## En el mismo tick asigna el nivel LOD de cada vehículo con
-## TrafficLodTierSolver y registra las aproximaciones a cruces con
-## IntersectionApproachRegistry. Todo es consultivo: no modifica la
-## conducción, los sensores ni las fases de los semáforos.
+## TrafficLodTierSolver, registra las aproximaciones a cruces con
+## IntersectionApproachRegistry y aplica la cadencia real de física y
+## visibilidad con TrafficLodActuator a los vehículos no controlados.
+## EmergencyPreemptionCoordinator actualiza la fase del registro cuando
+## hay vehículos de emergencia activos cerca de un cruce.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const TrafficAI := preload("res://scripts/traffic/traffic_ai.gd")
+const RoadGraph := preload("res://scripts/world/road_graph.gd")
+## Radio alrededor de la referencia donde se vigilan emergencias para preempción.
+const EMERGENCY_NEAR_SQ := 120.0 * 120.0
 
 ## Índice de líderes creado una sola vez al instanciar el gestor.
 var _lane_index: LaneLeaderIndex = LaneLeaderIndex.new()
 var _lod_solver: TrafficLodTierSolver = TrafficLodTierSolver.new()
 var _approach_registry: IntersectionApproachRegistry = IntersectionApproachRegistry.new()
+var _lod_actuator: TrafficLodActuator = TrafficLodActuator.new()
+var _preempt_coord: EmergencyPreemptionCoordinator = EmergencyPreemptionCoordinator.new()
 var _vehicles: Array = []
 var _slot_by_id: Dictionary = {}
 var _tier_by_id: Dictionary = {}
+var _tick_counter: int = 0
 
 
 func _physics_process(delta: float) -> void:
@@ -33,7 +41,9 @@ func tick(delta: float = 0.0) -> void:
 	_vehicles = AiScheduler.nodes(&"traffic")
 	_lane_index.begin_frame(_vehicles.size())
 	_lod_solver.begin_frame()
+	_lod_actuator.begin_tick()
 	_approach_registry.begin_tick()
+	_tick_counter += 1
 	var prev_tiers: Dictionary = _tier_by_id
 	_tier_by_id = {}
 	_slot_by_id.clear()
@@ -44,7 +54,7 @@ func tick(delta: float = 0.0) -> void:
 			continue
 		_tick_vehicle(i, vehicle as Node3D, reference, prev_tiers)
 	_lane_index.build()
-	_approach_registry.step(delta)
+	_update_preemption(reference, delta)
 
 
 ## Registra un vehículo en el índice de líderes, su nivel LOD según la
@@ -56,7 +66,10 @@ func _tick_vehicle(slot: int, node: Node3D, reference: Vector3,
 	_lane_index.set_entry(slot, int(frame[0]), float(frame[1]))
 	var prev_tier: int = int(prev_tiers.get(node.get_instance_id(), TrafficLodTierSolver.Tier.DATA))
 	var dist: float = node.global_position.distance_to(reference)
-	_tier_by_id[node.get_instance_id()] = _lod_solver.evaluate_tier(dist, prev_tier)
+	var tier: int = _lod_solver.evaluate_tier(dist, prev_tier)
+	_tier_by_id[node.get_instance_id()] = tier
+	if not bool(node.get("controlled")):
+		_lod_actuator.apply_to_vehicle(node, tier, _tick_counter, slot)
 	if TrafficAI.near_intersection(node.global_position):
 		_approach_registry.register_approach(node.get_instance_id(), int(frame[2]))
 
@@ -105,6 +118,33 @@ func approach_phase() -> int:
 ## Vehículos registrados en el último tick sobre el eje pedido.
 func approach_count(axis: int) -> int:
 	return _approach_registry.approach_count(axis)
+
+
+## Actualiza la fase del registro: con emergencias cerca de la referencia,
+## el coordinador evalúa el cruce más cercano a la emergencia más próxima.
+## Sin emergencias, el registro avanza su fase con normalidad.
+func _update_preemption(reference: Vector3, delta: float) -> void:
+	var positions: Array[Vector3] = []
+	var forwards: Array[Vector3] = []
+	var nearest_pos := Vector3.ZERO
+	var nearest_sq := INF
+	for node in AiScheduler.nodes(&"police"):
+		if not (node is Node3D) or not is_instance_valid(node):
+			continue
+		var body := node as Node3D
+		var dist_sq: float = body.global_position.distance_squared_to(reference)
+		if dist_sq > EMERGENCY_NEAR_SQ:
+			continue
+		positions.append(body.global_position)
+		forwards.append(_heading_of(body))
+		if dist_sq < nearest_sq:
+			nearest_sq = dist_sq
+			nearest_pos = body.global_position
+	if positions.is_empty():
+		_approach_registry.step(delta)
+		return
+	var crossing := RoadGraph.nearest_crossing(nearest_pos)
+	_preempt_coord.update_intersection(_approach_registry, crossing, positions, forwards, delta)
 
 
 ## Carril y avance longitudinal de un vehículo sobre la cuadrícula.
