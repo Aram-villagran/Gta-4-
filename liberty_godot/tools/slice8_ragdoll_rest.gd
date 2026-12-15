@@ -10,6 +10,8 @@ const HUGE := Vector3(400.0, 300.0, -500.0)
 
 const WAIT_REST := 4.0
 var _waited := 0.0
+## Calma física real de los huesos durante la espera, además del reposo dormido.
+var _settle_guard: RagdollSettleGuard = RagdollSettleGuard.new(WAIT_REST, 4)
 var _tree: SceneTree = null
 var _player = null
 var _check: Callable = Callable()
@@ -20,7 +22,9 @@ var _anchor := {}
 
 
 func setup(tree: SceneTree, player, check_cb: Callable) -> void:
-	_tree = tree; _player = player; _check = check_cb
+	_tree = tree
+	_player = player
+	_check = check_cb
 
 
 func spawn_step() -> void:
@@ -70,10 +74,19 @@ func motion_step() -> void:
 
 ## Espera a que ambos ragdolls estén asentados y dormidos, hasta WAIT_REST
 ## segundos: dormirse depende del motor y medirlo a tiempo fijo era intermitente.
+## La espera solo termina cuando la guardia confirma calma física estable en
+## los huesos y RagdollRest también declara el reposo dormido.
 func wait_rest_step() -> Variant:
 	_waited += 0.1
 	if _waited >= WAIT_REST:
 		return null
+	var bones: Array = []
+	for body in [_npc, _own]:
+		if body != null and is_instance_valid(body):
+			bones.append_array(_bones(body))
+	_settle_guard.step_bodies(0.1, bones)
+	if not _settle_guard.is_settled():
+		return &"retry"
 	for body in [_npc, _own]:
 		if body == null or not is_instance_valid(body): continue
 		var rest = body.get_node_or_null("RagdollRest")
@@ -111,7 +124,8 @@ func still_step() -> void:
 	var rig = _tree.get_first_node_in_group("camera")
 	if rig != null and rig.has_method("set_target"):
 		rig.set_target(_player, false)
-	_npc = null; _own = null
+	_npc = null
+	_own = null
 
 
 func _bones(body: Node) -> Array[PhysicalBone3D]:
