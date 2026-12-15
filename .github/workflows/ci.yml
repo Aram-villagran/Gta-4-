@@ -74,7 +74,77 @@ jobs:
       - name: Importar recursos
         run: ./godot --headless --path liberty_godot --import
 
-      - name: slice2_smoke
+      - name: Presupuesto de rendimiento (perf_bench --json)
         run: |
-          ./godot --headless --path liberty_godot --script res://tools/slice2_smoke.gd 2>&1 | tee smoke.log
-          grep -q "todas correctas" smoke.log
+          set -o pipefail
+          ./godot --headless --path liberty_godot --script res://tools/perf_bench.gd -- --json 2>&1 | tee perf.log
+          grep '^{' perf.log | tail -1 > perf.json
+          python3 -c "import json,sys; d=json.load(open('perf.json')); print(d); sys.exit(0 if d['passed'] is True and d['physics_p95_ms'] <= 7.80 else 1)"
+
+      - name: slice2_smoke (3 repeticiones, conteo estable)
+        run: |
+          set -o pipefail
+          for i in 1 2 3; do
+            ./godot --headless --path liberty_godot --script res://tools/slice2_smoke.gd 2>&1 | tee "smoke-$i.log"
+            grep -q "1218 comprobaciones, todas correctas" "smoke-$i.log"
+          done
+
+  cpp-sanitize-address:
+    name: "C++ sanitizers: Address + Undefined (ubuntu)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar vcpkg
+        run: |
+          git clone --depth 1 https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+
+      - name: Configurar (ASan/UBSan)
+        run: >
+          cmake -S . -B build-asan -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
+
+      - name: Compilar liberty_core y liberty_tests
+        run: cmake --build build-asan --target liberty_tests -j
+
+      - name: Tests con ASan/UBSan
+        run: ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 ctest --test-dir build-asan --output-on-failure
+
+  cpp-sanitize-thread:
+    name: "C++ sanitizer: Thread (ubuntu)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar vcpkg
+        run: |
+          git clone --depth 1 https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+
+      - name: Configurar (TSan)
+        run: >
+          cmake -S . -B build-tsan -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer"
+          -DCMAKE_C_FLAGS="-fsanitize=thread -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
+          -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=thread"
+
+      - name: Compilar liberty_core y liberty_tests
+        run: cmake --build build-tsan --target liberty_tests -j
+
+      - name: Tests con TSan
+        run: TSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-tsan --output-on-failure
