@@ -1,9 +1,12 @@
 extends SceneTree
-## Prueba funcional headless de la Rebanada 2.
-## Ejecuta el distrito y verifica tráfico, peatones, combate, policía y club.
+## Prueba funcional headless de la Rebanada 2: distrito, tráfico, peatones, combate, policía y club.
 ## Uso: godot --headless --path liberty_godot -s res://tools/slice2_smoke.gd
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const SliceRegistry := preload("res://tools/slice_registry.gd")
+## Total exacto esperado: si falta una (un "return" temprano), debe fallar.
+const EXPECTED_CHECKS := 1220
+## Etapa sin avanzar en este tiempo (await colgado) falla en vez de colgar CI.
+const STAGE_TIMEOUT_SEC := 30.0
 var _district: Node = null
 var _signals: Node = null
 var _money: Node = null
@@ -19,6 +22,9 @@ var _garage: Node3D = null
 var _garage_car = null
 var _garage_health = null
 var _slices: Array = []
+## 13/14 encadenan muchas rebanadas: vigilan progreso (checks nuevos), no tiempo total de etapa, o la suite entera dispararía el timeout.
+var _last_check_count := 0
+var _idle_time := 0.0
 func _initialize() -> void:
 	var packed: PackedScene = load("res://scenes/world/district_01.tscn")
 	_district = packed.instantiate()
@@ -29,13 +35,25 @@ func _process(delta: float) -> bool:
 		if _signals == null:
 			return false
 	_stage_time += delta
+	if _stage >= 13:
+		if _checks != _last_check_count:
+			_last_check_count = _checks
+			_idle_time = 0.0
+		else:
+			_idle_time += delta
+		if _idle_time >= STAGE_TIMEOUT_SEC:
+			_check(false, "etapa %d sin comprobaciones nuevas en %.0fs (await colgado o condición nunca cumplida)" % [_stage, STAGE_TIMEOUT_SEC])
+			_finish()
+			return true
+	elif _stage_time >= STAGE_TIMEOUT_SEC:
+		_check(false, "etapa %d avanza antes de %.0fs (await colgado o condición nunca cumplida)" % [_stage, STAGE_TIMEOUT_SEC])
+		_finish()
+		return true
 	return _run_stage(delta)
 func _advance(step: Callable) -> void:
 	step.call()
 	_next_stage()
-## Despacho por etapa: las 0 a 12 son el escenario base y las 13/14 ejecutan
-## las rebanadas registradas (respetando --suite) hasta que terminan todas.
-func _run_stage(delta: float) -> bool:
+func _run_stage(delta: float) -> bool:  # 0-12: escenario base. 13/14: rebanadas registradas (--suite).
 	if _stage == 0 and _stage_time >= 0.3: _advance(_stage_initial_world)
 	elif _stage == 1 and _stage_time >= 0.2: _advance(_stage_shots_and_panic)
 	elif _stage == 2 and _stage_time >= 0.2: _advance(_stage_damage_vehicle)
@@ -67,8 +85,7 @@ func _check(condition: bool, label: String) -> void:
 	if not condition:
 		_fails.append(label)
 	print("  OK   " + label if condition else "  FALLO " + label)
-## Monta las rebanadas registradas tras la etapa de audio y consola.
-func _build_slices() -> void:
+func _build_slices() -> void:  # Monta las rebanadas tras audio/consola.
 	_stage_audio_and_console()
 	for script in _scripts_for_suite():
 		var node: Variant = Node.new()
@@ -76,8 +93,7 @@ func _build_slices() -> void:
 		root.add_child(node)
 		node.bind(self, _district, Callable(self, "_check"))
 		_slices.append(node)
-## Scripts del registro según --suite (sin filtro: todo el registro).
-## El filtro compara sin distinción de mayúsculas contra la ruta del script.
+## Scripts del registro según --suite (sin filtro: todo el registro); el filtro compara sin mayúsculas contra la ruta del script.
 func _scripts_for_suite() -> Array:
 	var needle := ""
 	var args: Array = OS.get_cmdline_args() + OS.get_cmdline_user_args()
@@ -94,8 +110,7 @@ func _scripts_for_suite() -> Array:
 		if String(script.resource_path).to_lower().contains(needle):
 			picked.append(script)
 	return picked
-## Avanza las rebanadas en orden (las dos primeras juntas, como antes) y
-## devuelve true cuando todas han terminado, o si no hay ninguna montada.
+## Avanza las rebanadas en orden (las dos primeras juntas) y devuelve true cuando todas terminaron, o si no hay ninguna montada.
 func _advance_slices(delta: float) -> bool:
 	for i in _slices.size():
 		if _slices[i].finished():
@@ -181,8 +196,6 @@ func _stage_police() -> void:
 	var patrols: Array = get_nodes_in_group("police")
 	_check(patrols.size() >= 1, "aparecen patrullas con búsqueda activa (%d)" % patrols.size())
 	_isolate_player()
-
-
 func _stage_club() -> void:
 	print("[9] Club nocturno The Triangle")
 	var club_scene: PackedScene = load("res://scenes/interior/nightclub.tscn")
@@ -194,8 +207,6 @@ func _stage_club() -> void:
 	_check(club.get_node_or_null("BarCounter") != null and club.has_method("interact"),
 		"el club construye la barra y expone interacción")
 	club.free()
-
-
 func _stage_garage_setup() -> void:
 	print("[10] Taller Pay 'n' Spray")
 	_garage = _district.get_node_or_null("PayNSpray")
@@ -213,8 +224,6 @@ func _stage_garage_setup() -> void:
 	_check(_garage_health != null and _garage_health.is_damaged(),
 		"el vehículo aparca en el taller con daños")
 	_money_before = _money.money
-
-
 func _stage_garage_result() -> void:
 	if _garage_health == null or not is_instance_valid(_garage_car):
 		_check(false, "el vehículo reparado sigue en la escena")
@@ -224,8 +233,6 @@ func _stage_garage_result() -> void:
 	_check(_wanted.stars == 0, "el taller borra hasta 3 estrellas (%d)" % _wanted.stars)
 	_check(_garage.get_prompt().contains("reparado"), "el taller anuncia la reparación")
 	_garage_car.queue_free()
-
-
 func _stage_bullet_time() -> void:
 	print("[11] Tiempo bala")
 	var bullet = root.get_node_or_null("BulletTime")
@@ -240,8 +247,6 @@ func _stage_bullet_time() -> void:
 	bullet.toggle_active()
 	_check(not bullet.active and is_equal_approx(Engine.time_scale, 1.0),
 		"al desactivarlo vuelve a velocidad normal")
-
-
 func _stage_audio_and_console() -> void:
 	print("[12] Audio procedural y consola de trucos")
 	var sfx = root.get_node_or_null("SfxManager")
@@ -265,10 +270,7 @@ func _stage_audio_and_console() -> void:
 	_isolate_player()
 	console.execute("gravity")
 	console.execute("gravity")
-
-
-## Corta la búsqueda y aparta a la policía para que no mate al jugador ni le
-## cobre gastos médicos durante la prueba del taller.
+## Corta la búsqueda y aparta a la policía para que no mate al jugador ni le cobre gastos médicos durante la prueba del taller.
 func _isolate_player() -> void:
 	_wanted.clear_wanted()
 	var witness = _district.get_node_or_null("WitnessSystem")
@@ -282,12 +284,12 @@ func _isolate_player() -> void:
 		player.visible = true
 		player.set_collision_enabled(true)
 		_signals.is_player_dead = false
-
-
 func _finish() -> void:
 	for slice in _slices: if is_instance_valid(slice): slice.free()
 	_slices.clear()
 	print("")
+	if _checks != EXPECTED_CHECKS:
+		_fails.append("se esperaban %d comprobaciones y se hicieron %d (corte temprano en alguna etapa)" % [EXPECTED_CHECKS, _checks])
 	if _fails.is_empty():
 		print("RESULTADO: %d comprobaciones, todas correctas." % _checks)
 		quit(0)

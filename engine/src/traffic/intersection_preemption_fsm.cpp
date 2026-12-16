@@ -46,7 +46,16 @@ void IntersectionPreemptionFsm::request_preemption(RoadAxis target_axis) noexcep
 }
 
 void IntersectionPreemptionFsm::clear_preemption() noexcept {
+    const bool was_active = preempt_active_;
     preempt_active_ = false;
+    // Si la preempción se apaga mientras el eje prioritario seguía en verde
+    // (no el eje por defecto NsGreen), la FSM debe volver a pasar por
+    // AllRedClearance antes de reanudar el ciclo normal: nunca un salto
+    // directo de EwGreen a NsGreen.
+    if (was_active && phase_ == SignalPhase::EwGreen) {
+        phase_ = SignalPhase::AllRedClearance;
+        phase_timer_ = clearance_duration_;
+    }
 }
 
 SignalPhase IntersectionPreemptionFsm::step(float delta_sec) noexcept {

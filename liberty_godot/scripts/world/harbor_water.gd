@@ -175,6 +175,11 @@ func _advance_vehicle(vehicle: RigidBody3D, id: int, delta: float) -> void:
 		entry["sunk"] = sunk + delta
 		if float(entry["sunk"]) >= SINK_LIFETIME:
 			_vehicles.erase(id)
+			# Si seguía conducido, lo expulsa (ruta "vehículo destruido": visible,
+			# activo, con colisión) antes de borrarlo; si no, queda encerrado en un
+			# nodo libre (softlock, WORLD-4).
+			if vehicle.is_in_group(&"player_vehicle"):
+				GlobalSignals.emit_vehicle_sunk(vehicle)
 			vehicle.queue_free()
 		return
 	if float(entry["t"]) >= FLOAT_DURATION:

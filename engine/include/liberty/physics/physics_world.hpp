@@ -51,6 +51,10 @@ struct ContactEvent {
 /// llamante no debe llamar a ningún método de `PhysicsWorld` desde aquí.
 using ContactCallback = void (*)(void* context, const ContactEvent& event);
 
+/// Número de aserciones de Jolt fallidas desde el arranque del proceso.
+/// Pensado para tests: debe permanecer en 0 durante flujos correctos.
+[[nodiscard]] std::uint64_t jolt_assert_count();
+
 /// Mundo físico de paso fijo sobre Jolt.
 ///
 /// - Un `step(dt)` equivale a un paso de simulación; el llamante controla la

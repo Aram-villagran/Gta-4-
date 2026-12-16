@@ -125,6 +125,9 @@ class TrafficFleet {
   traffic::TrafficLodSolver lod_solver_;
   traffic::IntersectionPreemptionFsm preempt_fsm_;
   std::array<traffic::EmergencyApproachSample, 64> preempt_samples_{};
+  // Cadencia de `TrafficLodSolver::should_step_tier`: cada coche se salta su
+  // paso de IA (no la física) salvo que le toque este tick según su nivel.
+  std::uint32_t tick_index_ = 0U;
 };
 
 }  // namespace liberty::game

@@ -87,13 +87,21 @@ void TrafficFleet::update(float dt) {
     config_.signal->update(dt);
   }
   update_lod_and_preemption(dt);
-  for (Car& car : cars_) {
-    compute_command(car, dt);
+  for (std::size_t i = 0; i < cars_.size(); ++i) {
+    Car& car = cars_[i];
+    // Los coches en Interval/Data no recalculan su mando todos los ticks:
+    // la cadencia real de `should_step_tier` es lo que limita el coste de
+    // IA por nivel de detalle (antes se llamaba a compute_command siempre).
+    if (traffic::TrafficLodSolver::should_step_tier(
+            car.lod_tier, tick_index_, static_cast<std::uint32_t>(i))) {
+      compute_command(car, dt);
+    }
   }
   for (Car& car : cars_) {
     car.vehicle->update(car.input, dt);
   }
   world_->step(dt);
+  ++tick_index_;
 }
 
 std::size_t TrafficFleet::car_count() const { return cars_.size(); }
@@ -264,9 +272,16 @@ void TrafficFleet::compute_command(Car& car, float dt) {
   car.gap = best_gap;
   car.leader_speed = leader_speed;
 
-  // El vehículo de emergencia pide preempción al acercarse a la intersección.
+  // El vehículo de emergencia pide preempción al acercarse a la intersección,
+  // pero solo si su eje es el que `preempt_fsm_` ya resolvió como ganador
+  // este tick (un solo árbitro de conflictos de ejes, nunca uno por coche):
+  // así nunca compiten dos ejes por el mismo semáforo en el mismo paso.
   if (car.emergency && config_.signal != nullptr &&
-      lane.length - car.follower.progress() <= config_.emergency_range) {
+      lane.length - car.follower.progress() <= config_.emergency_range &&
+      preempt_fsm_.preempt_active() &&
+      preempt_fsm_.preempted_axis() ==
+          traffic::IntersectionPreemptionFsm::classify_axis(
+              {direction_of(lane).x, direction_of(lane).y})) {
     config_.signal->request_priority(lane_id);
   }
 

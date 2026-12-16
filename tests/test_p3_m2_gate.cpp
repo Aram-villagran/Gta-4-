@@ -93,6 +93,12 @@ struct GateResult {
   std::size_t red_crossings = 0;
   float min_center_gap = kInfinity;
   bool saw_all_red_clearance = false;
+  // Afirmaciones directas sobre TrafficSignal (no sobre preempt_fsm_, que es
+  // un árbitro de ejes aparte): nunca dos ejes en verde el mismo tick, y
+  // siempre todo-rojo (TrafficSignal en Red para ambos ejes) entre un verde
+  // y el siguiente de otro eje.
+  bool saw_double_green = false;
+  bool axis_switch_without_all_red = false;
 };
 
 GateResult run_gate_simulation() {
@@ -120,6 +126,8 @@ GateResult run_gate_simulation() {
 
   GateResult result;
   result.hash = 1469598103934665603ULL;
+  int axis_last_green = -1;  // -1 = ninguno, 0 = norte-sur, 1 = este-oeste
+  bool saw_all_red_since_switch = true;
   for (int step = 0; step < kTotalSteps; ++step) {
     fleet.update(kStep);
 
@@ -127,6 +135,25 @@ GateResult run_gate_simulation() {
     REQUIRE(fleet.lod_used_simplified() <= 60U);
     if (fleet.preempt_phase() == liberty::traffic::SignalPhase::AllRedClearance) {
       result.saw_all_red_clearance = true;
+    }
+
+    using liberty::game::SignalState;
+    const bool ns_green = signal.state(fixture.north_in) == SignalState::Green;
+    const bool ew_green = signal.state(fixture.east_in) == SignalState::Green;
+    if (ns_green && ew_green) {
+      result.saw_double_green = true;
+    }
+    if (signal.state(fixture.north_in) == SignalState::Red &&
+        signal.state(fixture.east_in) == SignalState::Red) {
+      saw_all_red_since_switch = true;
+    }
+    const int axis_now = ns_green ? 0 : (ew_green ? 1 : -1);
+    if (axis_now != -1 && axis_now != axis_last_green) {
+      if (axis_last_green != -1 && !saw_all_red_since_switch) {
+        result.axis_switch_without_all_red = true;
+      }
+      axis_last_green = axis_now;
+      saw_all_red_since_switch = false;
     }
 
     for (std::size_t i = 0; i < fleet.car_count(); ++i) {
@@ -166,6 +193,8 @@ TEST_CASE("gate M2: 10 min determinista sin colisiones ni cruces en rojo", "[tra
   // ningún centro penetre a menos de 1,5 m de otro en ningún tick.
   REQUIRE(first.min_center_gap > 1.5f);
   REQUIRE(first.saw_all_red_clearance);
+  REQUIRE_FALSE(first.saw_double_green);
+  REQUIRE_FALSE(first.axis_switch_without_all_red);
   REQUIRE(second.hash == first.hash);
   REQUIRE(second.red_crossings == 0);
   REQUIRE(second.crossings == first.crossings);

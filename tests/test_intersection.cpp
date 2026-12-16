@@ -132,6 +132,43 @@ TEST_CASE("semaforo: el ciclo alterna verde, ambar y rojo", "[signal]") {
   REQUIRE(signal.time_to_green(4) == 0.0f);
 }
 
+// Regresión GAME-1..4: pedir la misma preempción cada tick no debe acumular
+// +priority_hold por tick (el retén original crecía sin límite real hasta
+// chocar con priority_max en vez de simplemente refrescarse), y cambiar de
+// eje mientras el otro está en verde nunca debe saltar directo a verde.
+TEST_CASE("semaforo: la preempcion refresca el reten sin acumularlo y nunca salta a verde", "[signal]") {
+  TrafficSignalConfig config = quick_cycle();
+  config.priority_hold = 8.0f;
+  config.priority_max = 24.0f;
+  TrafficSignal signal({{0, 2}, {4, 6}}, config);
+
+  // El carril 0 ya está en su verde natural: toma la preempción directo.
+  signal.request_priority(0);
+  REQUIRE(signal.priority_active());
+  REQUIRE(signal.priority_remaining() == 8.0f);
+  for (int i = 0; i < 300; ++i) {
+    signal.request_priority(0);
+    REQUIRE(signal.priority_remaining() <= config.priority_max);
+  }
+  REQUIRE(signal.priority_remaining() == 8.0f);
+
+  // Pide el otro eje (carril 4) mientras el 0 sigue en verde: no debe saltar
+  // directo, tiene que cortar a ámbar y pasar por el todo-rojo del resto del
+  // segmento antes de dar verde al carril 4.
+  signal.request_priority(4);
+  REQUIRE_FALSE(signal.priority_active());
+  REQUIRE(signal.state(0) == SignalState::Amber);
+  REQUIRE(signal.state(4) == SignalState::Red);
+  for (int i = 0; i < 200 && !signal.priority_active(); ++i) {
+    signal.update(kStep);
+    const bool double_green = signal.state(0) == SignalState::Green && signal.state(4) == SignalState::Green;
+    REQUIRE_FALSE(double_green);
+  }
+  REQUIRE(signal.priority_active());
+  REQUIRE(signal.state(4) == SignalState::Green);
+  REQUIRE(signal.state(0) == SignalState::Red);
+}
+
 TEST_CASE("semaforo: la flota se detiene en la linea roja", "[signal]") {
   PhysicsWorld world;
   add_ground(world);
@@ -244,7 +281,21 @@ TEST_CASE("semaforo: el vehiculo de emergencia se lleva el verde", "[signal]") {
   REQUIRE(fleet.is_emergency(0));
   REQUIRE_FALSE(fleet.is_emergency(1));
 
+  // La preempción nunca salta directo a verde: corta el verde este-oeste a
+  // ámbar ya mismo y dejar que el resto del segmento (ámbar + todo-rojo)
+  // transcurra antes de dar el verde al norte (GAME-1..4).
   fleet.update(kStep);
+  REQUIRE_FALSE(signal.priority_active());
+  REQUIRE(signal.state(fixture.east_in) == SignalState::Amber);
+  REQUIRE(signal.state(fixture.north_in) == SignalState::Red);
+
+  // Ámbar (2 s) + todo-rojo (1 s) del eje este-oeste a 60 Hz.
+  for (int step = 0; step < 200 && !signal.priority_active(); ++step) {
+    fleet.update(kStep);
+    const bool double_green = signal.state(fixture.east_in) == SignalState::Green &&
+                              signal.state(fixture.north_in) == SignalState::Green;
+    REQUIRE_FALSE(double_green);
+  }
   REQUIRE(signal.priority_active());
   REQUIRE(signal.state(fixture.north_in) == SignalState::Green);
   REQUIRE(signal.state(fixture.east_in) == SignalState::Red);

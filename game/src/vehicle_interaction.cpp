@@ -67,9 +67,9 @@ bool VehicleInteraction::exit() {
     return false;
   }
   const glm::vec3 target = door_position();
+  world_->set_body_active(player_->body(), true);
   world_->set_transform(player_->body(), target);
   world_->set_linear_velocity(player_->body(), glm::vec3(0.0f));
-  world_->set_body_active(player_->body(), true);
   driving_ = false;
   return true;
 }

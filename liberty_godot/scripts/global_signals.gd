@@ -11,6 +11,7 @@ signal wanted_level_changed(level: int)
 signal threat_state_changed(state: String)
 signal vehicle_damaged(vehicle, damage: float)
 signal vehicle_destroyed(vehicle)
+signal vehicle_sunk(vehicle)
 signal vehicle_fire_started(vehicle)
 signal vehicle_extinguished(vehicle)
 signal enter_interior(interior_name: String)
@@ -82,6 +83,10 @@ func emit_vehicle_damaged(vehicle, damage: float) -> void:
 
 func emit_vehicle_destroyed(vehicle) -> void:
 	emit_signal("vehicle_destroyed", vehicle)
+
+
+func emit_vehicle_sunk(vehicle) -> void:
+	emit_signal("vehicle_sunk", vehicle)
 
 
 func emit_vehicle_fire_started(vehicle) -> void:

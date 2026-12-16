@@ -56,6 +56,8 @@ TEST_CASE("interaccion: entrar y salir del vehiculo", "[interaction]") {
     world.step(kStep);
   }
 
+  const std::uint64_t asserts_before = liberty::physics::jolt_assert_count();
+
   liberty::game::VehicleInteraction interaction(world, vehicle, player);
   REQUIRE(interaction.can_enter());
   REQUIRE(interaction.enter());
@@ -82,6 +84,9 @@ TEST_CASE("interaccion: entrar y salir del vehiculo", "[interaction]") {
   REQUIRE(glm::length(glm::vec2(player.position().x - door.x,
                                 player.position().z - door.z)) < 0.02f);
   REQUIRE(std::abs(player.position().y - target.y) < 0.05f);
+
+  // Entrar y salir del vehiculo no debe disparar ninguna aserción de Jolt.
+  REQUIRE(liberty::physics::jolt_assert_count() == asserts_before);
 }
 
 // Lejos del coche no se puede entrar.

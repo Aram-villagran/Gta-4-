@@ -262,7 +262,7 @@ func _stage_respawn_checks() -> void:
 		"tras el temporizador el jugador reaparece vivo")
 	_check.call(_player.active and _player.visible and _player.health >= 100.0,
 		"vuelve con controles activos y 100 %% de salud")
-	_check.call(_wanted == null or _wanted.stars == 0, "el hospital limpia las estrellas")
+	_check.call(_wanted != null and _wanted.stars == 0, "el hospital limpia las estrellas")
 	var money = _tree.root.get_node_or_null("GlobalMoney")
 	_check.call(money.money == _death_money - 100,
 		"cobra $100 de gastos médicos (%d)" % money.money)

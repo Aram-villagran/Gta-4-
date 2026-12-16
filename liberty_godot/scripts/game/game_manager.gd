@@ -44,6 +44,7 @@ func _ready() -> void:
 	hud.set_prompt("")
 	_club_scene = load("res://scenes/interior/nightclub.tscn")
 	GlobalSignals.vehicle_destroyed.connect(_on_vehicle_destroyed)
+	GlobalSignals.vehicle_sunk.connect(_on_vehicle_sunk)
 	_setup_systems()
 
 
@@ -212,8 +213,21 @@ func _exit_vehicle() -> void:
 ## El coche que conduce el jugador ha explotado: lo expulsa antes de
 ## convertirlo en chatarra y lo mata con el impulso de la onda.
 func _on_vehicle_destroyed(vehicle) -> void:
-	if vehicle != _vehicle:
+	if not _eject_driver(vehicle):
 		return
+	var blast: Vector3 = vehicle.global_transform.basis * Vector3(-3.0, 1.5, 0.0)
+	player.take_damage(500.0, blast)
+
+
+## El coche conducido se hundió del todo en el puerto: expulsa al jugador
+## igual que una destrucción, pero sin la onda expansiva (WORLD-4).
+func _on_vehicle_sunk(vehicle) -> void:
+	_eject_driver(vehicle)
+
+
+func _eject_driver(vehicle) -> bool:
+	if vehicle != _vehicle:
+		return false
 	VehicleAccess.release(vehicle, 0.0)
 	player.get_node(^"VehicleBoarding").cancel_driving()
 	var extras = vehicle.get_node_or_null("VehicleExtras")
@@ -229,8 +243,7 @@ func _on_vehicle_destroyed(vehicle) -> void:
 	camera_rig.set_target(player, false)
 	hud.set_vehicle(null)
 	hud.set_prompt("")
-	var blast: Vector3 = vehicle.global_transform.basis * Vector3(-3.0, 1.5, 0.0)
-	player.take_damage(500.0, blast)
+	return true
 
 
 ## Eyección por parabrisas: el conductor sale despedido por delante del cofre

@@ -70,6 +70,11 @@ class TrafficSignal {
   int priority_phase_ = 0;
   float priority_remaining_ = 0.0f;
   bool priority_active_ = false;
+  // Preempción pedida mientras otra fase seguía en verde: no se salta
+  // directo, se corta ese verde a ámbar y se espera al todo-rojo que ya
+  // trae el resto del segmento antes de aterrizar en `priority_target_`.
+  bool priority_pending_ = false;
+  int priority_target_ = 0;
 };
 
 }  // namespace liberty::game

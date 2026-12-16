@@ -14,7 +14,6 @@ var _peds: Array[Node] = []; var _a = null; var _talk_spot := Vector3.ZERO
 var _car = null; var _car_home := Transform3D(); var _player_home := Vector3.ZERO
 var _car_spot := Vector3.ZERO; var _wall: StaticBody3D = null; var _frozen: Array[Node] = []
 
-
 func setup(tree: SceneTree, district: Node, player, check_cb: Callable) -> void:
 	_tree = tree; _district = district; _player = player; _check = check_cb
 	if _player != null:
@@ -23,12 +22,10 @@ func setup(tree: SceneTree, district: Node, player, check_cb: Callable) -> void:
 		_npc = _district.get_node_or_null("Slice7World/NpcInteraction")
 	_reactions = load("res://scripts/combat/melee_reactions.gd")
 
-
 func steps() -> Array:
 	return [[gait_step, 0.0], [npc_spawn_step, 0.25], [npc_talk_step, 0.6], [npc_hold_step, 0.05],
 		[npc_stagger_step, 0.25], [npc_threat_step, 0.1], [car_board_step, 1.4], [car_wall_step, 0.1],
 		[car_exit_step, 1.3], [car_parked_step, 0.1], [car_restore_step, 0.0]]
-
 
 func gait_step() -> void:
 	print("[41f] Locomoción: zancada continua, giro y asentamiento según rapidez y apoyo")
@@ -68,7 +65,6 @@ func gait_step() -> void:
 	_visual_turn()
 	_settle()
 
-
 func _visual_turn() -> void:
 	var yaw: float = _player._visual_yaw; var lado: Vector3 = _player.global_basis.x; var giros: Array[float] = []
 	for rapidez in [Gait.RAPIDEZ_PASEO, Gait.RAPIDEZ_ESPRINT]:
@@ -79,7 +75,6 @@ func _visual_turn() -> void:
 	var esperado := PI * 0.5 * (1.0 - exp(-Gait.giro(Gait.RAPIDEZ_PASEO, true) * 0.05))
 	_check.call(absf(giros[0] - esperado) < 0.002 and giros[0] > giros[1],
 		"la malla encara la marcha según la rapidez (%.3f / %.3f rad)" % [giros[0], giros[1]])
-
 
 func _settle() -> void:
 	var driver = _player.get_node_or_null("AnimationDriver")
@@ -106,7 +101,6 @@ func _settle() -> void:
 	_check.call(is_equal_approx(silencio, Gait.SILENCIO_ATERRIZAJE) and corto == 0.0 and fx._aire == 0.0,
 		"al aterrizar de un salto se calla una pisada; un bache no")
 
-
 func npc_spawn_step() -> void:
 	print("[41g] Interacción contextual con peatones y bloqueo en stagger/knockdown/muerto")
 	_check.call(_npc != null, "el mundo monta NpcInteraction")
@@ -114,7 +108,6 @@ func npc_spawn_step() -> void:
 		return
 	_ws.select_slot(WeaponSlots.UNARMED)
 	_a = _spawn(_front(1.2))
-
 
 func npc_talk_step() -> void:
 	if _npc == null or _a == null:
@@ -131,7 +124,6 @@ func npc_talk_step() -> void:
 	_check.call(_npc.LINES.has(linea) and _a.has_meta(&"talk_t"), "hablar detiene al peatón con una frase (%s)" % linea)
 	_talk_spot = _a.global_position
 
-
 func npc_hold_step() -> void:
 	if _a == null:
 		return
@@ -140,7 +132,6 @@ func npc_hold_step() -> void:
 		"el peatón se queda quieto mientras habla (%.2f m)" % Vector2(d.x, d.z).length())
 	_check.call(_npc.nearest(_player) != _a, "no se puede volver a hablar con quien ya está hablando")
 	_reactions.apply(_a, _player.global_basis.x * 2.0, false)
-
 
 func npc_stagger_step() -> void:
 	if _a == null:
@@ -151,7 +142,6 @@ func npc_stagger_step() -> void:
 	_reactions.apply(_a, _player.global_basis.x * 2.0, true)
 	_check.call(_reactions.is_knocked(_a) and not _npc.eligible(_a), "un peatón derribado (knockdown) no es interactuable")
 	_spawn(_front(1.0) - _player.global_basis.x * 0.8)
-
 
 func npc_threat_step() -> void:
 	if _a == null or _peds.size() < 2:
@@ -172,7 +162,6 @@ func npc_threat_step() -> void:
 		if is_instance_valid(ped):
 			ped.queue_free()
 	_peds.clear(); _a = null
-
 
 func car_board_step() -> void:
 	print("[41h] Subir y bajar de un coche civil: controlled, aparcado y puerta libre")
@@ -195,7 +184,6 @@ func car_board_step() -> void:
 		and _car.engine_force == 0.0 and _car.brake == 0.0, "al subir, el jugador toma el control con motor y freno limpios")
 	_check.call(not VehicleAccess.can_board(_car), "no se puede volver a subir a un coche ya conducido")
 
-
 func car_wall_step() -> void:
 	if _car == null:
 		return
@@ -205,7 +193,6 @@ func car_wall_step() -> void:
 	_tree.root.add_child(_wall)
 	_wall.global_position = _car.to_global(Vector3(-1.75, 1.0, 0.42))
 
-
 func car_exit_step() -> void:
 	if _car == null:
 		return
@@ -214,7 +201,6 @@ func car_exit_step() -> void:
 	var boarding = _player.get("_boarding")
 	_check.call(boarding != null and boarding.exit_side() == -1.0, "la bajada usa la puerta libre")
 	_car_spot = _car.global_position
-
 
 func car_parked_step() -> void:
 	if _car == null:
@@ -227,7 +213,6 @@ func car_parked_step() -> void:
 		"al bajar, el coche civil queda aparcado con freno de mano")
 	_check.call(Vector2(d.x, d.z).length() < 0.75, "la IA de tráfico no se lleva el coche robado (%.2f m)" % Vector2(d.x, d.z).length())
 	_wall.queue_free(); _wall = null
-
 
 func car_restore_step() -> void:
 	if _car == null:
@@ -243,13 +228,13 @@ func car_restore_step() -> void:
 	_player.global_position = _player_home
 	_car = null; _freeze_traffic(false)
 
-
-## Coches sin `controlled`, siniestrados o sin vida: nada de subir ni de errores.
+## Coches sin ningún soporte de control (ni `controlled`, ni `VehicleHealth`,
+## ni `speed_kmh()`), siniestrados o sin vida: nada de subir ni de errores.
 func _wreck_checks() -> void:
 	var bare := VehicleBody3D.new(); _tree.root.add_child(bare); bare.add_to_group(&"player_vehicle")
 	VehicleAccess.release(bare, 900.0)
-	_check.call(bare.brake == 900.0 and not bare.is_in_group(&"player_vehicle") and VehicleAccess.can_board(bare),
-		"soltar un vehículo sin `controlled` no falla y lo deja frenado")
+	_check.call(bare.brake == 900.0 and not bare.is_in_group(&"player_vehicle") and not VehicleAccess.can_board(bare),
+		"soltar un vehículo sin `controlled` no falla, lo deja frenado y sin poder subir (GD-1)")
 	var health := GDScript.new(); health.source_code = "extends Node\nvar health := 0.0\n"; health.reload()
 	var salud := Node.new(); salud.name = "VehicleHealth"; salud.set_script(health); bare.add_child(salud)
 	var muerto := VehicleAccess.can_board(bare)
@@ -258,7 +243,10 @@ func _wreck_checks() -> void:
 	_check.call(not muerto and not VehicleAccess.can_board(bare) and _district.get("_vehicle") == null,
 		"no se sube a un coche sin vida ni a la chatarra")
 	bare.queue_free()
-
+	var truck: VehicleBody3D = (load("res://scripts/police/armored_truck.gd") as GDScript).new()
+	_tree.root.add_child(truck)
+	_check.call(not VehicleAccess.can_board(truck), "no se sube al blindado policial (GD-1)")
+	truck.queue_free()
 
 func _freeze_traffic(freeze: bool) -> void:
 	if not freeze:
@@ -268,7 +256,6 @@ func _freeze_traffic(freeze: bool) -> void:
 	for node in _tree.get_nodes_in_group(&"vehicles"):
 		if node != _car and node.process_mode != Node.PROCESS_MODE_DISABLED:
 			node.process_mode = Node.PROCESS_MODE_DISABLED; _frozen.append(node)
-
 
 func _free_car():
 	var best = null; var best_d := INF
@@ -280,7 +267,6 @@ func _free_car():
 			best_d = d; best = node
 	return best
 
-
 func _spawn(position: Vector3) -> Node:
 	var ped: Node3D = (load(PED_SCENE) as PackedScene).instantiate()
 	_player.get_parent().add_child(ped)
@@ -290,10 +276,8 @@ func _spawn(position: Vector3) -> Node:
 		if child.has_method(&"set_traits"): child.set_traits(0.0, 0.0, 0.0); child.get(&"_memory").clear()
 	return ped
 
-
 func _front(distance: float) -> Vector3:
 	return _player.global_position - _flat(_player.global_basis.z) * distance
-
 
 func _flat(v: Vector3) -> Vector3:
 	return Vector3(v.x, 0.0, v.z).normalized()
