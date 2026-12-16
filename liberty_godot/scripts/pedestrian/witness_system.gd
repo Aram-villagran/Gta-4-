@@ -63,11 +63,11 @@ func _process(delta: float) -> void:
 
 ## Inicia una llamada al 911 desde el testigo más cercano al crimen (o desde
 ## `caller` si se pasa). Devuelve el peatón que llama o null si no procede.
-func report_crime(position: Vector3, caller = null, crime := "vehicle_destroyed") -> Node:
+## `already_counted`: el +25 inmediato ya se sumó, la llamada aporta carga 0.
+func report_crime(position: Vector3, caller = null, crime := "vehicle_destroyed", already_counted := false) -> Node:
 	if not is_inside_tree() or GlobalSignals.is_player_dead:
 		return null
-
-	var delta := ThreatRules.crime_delta(crime)
+	var delta := 0.0 if already_counted else ThreatRules.crime_delta(crime)
 	if _loads.is_empty():
 		_loads = [delta]
 		_call_position = position
@@ -131,7 +131,8 @@ func _on_civilian_killed(killer) -> void:
 	# Solo delata al jugador: una muerte entre peatones no es un crimen suyo.
 	if player == null or killer != player:
 		return
-	report_crime(player.global_position, null, "civilian_killed")
+	var counted: bool = WantedManager.civilian_killed_already_counted(player.global_position)
+	report_crime(player.global_position, null, "civilian_killed", counted)
 
 
 func _on_vehicle_destroyed(vehicle) -> void:

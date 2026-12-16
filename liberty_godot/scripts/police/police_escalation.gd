@@ -29,13 +29,13 @@ var _helicopter = null
 var _armored = null
 var _roadblock_timer := 0.0
 var _dog_timer := 0.0
+var _helicopter_timer := 0.0
+var _armored_timer := 0.0
 var _player = null
 var _script_cache := {}
 
-
 func _process(delta: float) -> void:
 	update_escalation(delta)
-
 
 func update_escalation(delta: float = 0.0) -> void:
 	if GlobalSignals.is_player_dead:
@@ -43,6 +43,8 @@ func update_escalation(delta: float = 0.0) -> void:
 	var stars := WantedManager.stars
 	_roadblock_timer = maxf(_roadblock_timer - delta, 0.0)
 	_dog_timer = maxf(_dog_timer - delta, 0.0)
+	_helicopter_timer = maxf(_helicopter_timer - delta, 0.0)
+	_armored_timer = maxf(_armored_timer - delta, 0.0)
 	_prune(_roadblocks)
 	_prune(_dogs)
 
@@ -50,7 +52,6 @@ func update_escalation(delta: float = 0.0) -> void:
 	_update_dogs(stars)
 	_update_helicopter(stars)
 	_update_armored(stars)
-
 
 func _update_roadblocks(stars: int) -> void:
 	if stars < ROADBLOCK_STARS:
@@ -64,7 +65,6 @@ func _update_roadblocks(stars: int) -> void:
 	else:
 		_roadblock_timer = FAILED_SPAWN_RETRY
 
-
 func _update_dogs(stars: int) -> void:
 	if stars < ROADBLOCK_STARS or not GlobalSignals.k9_enabled:
 		_free_array(_dogs)
@@ -77,24 +77,29 @@ func _update_dogs(stars: int) -> void:
 	else:
 		_dog_timer = FAILED_SPAWN_RETRY
 
-
 func _update_helicopter(stars: int) -> void:
-	if stars >= HELICOPTER_STARS:
-		if not is_instance_valid(_helicopter):
-			_helicopter = spawn_helicopter()
-	else:
+	if stars < HELICOPTER_STARS:
 		_free_node(_helicopter)
 		_helicopter = null
-
+		_helicopter_timer = 0.0
+		return
+	if is_instance_valid(_helicopter) or _helicopter_timer > 0.0:
+		return
+	_helicopter = spawn_helicopter()
+	if _helicopter == null:
+		_helicopter_timer = FAILED_SPAWN_RETRY
 
 func _update_armored(stars: int) -> void:
-	if stars >= ARMORED_STARS:
-		if not is_instance_valid(_armored):
-			_armored = spawn_armored()
-	else:
+	if stars < ARMORED_STARS:
 		_free_node(_armored)
 		_armored = null
-
+		_armored_timer = 0.0
+		return
+	if is_instance_valid(_armored) or _armored_timer > 0.0:
+		return
+	_armored = spawn_armored()
+	if _armored == null:
+		_armored_timer = FAILED_SPAWN_RETRY
 
 func spawn_roadblock_ahead() -> Node:
 	var player = _get_player()
@@ -116,7 +121,6 @@ func spawn_roadblock_ahead() -> Node:
 	_roadblocks.append(roadblock)
 	return roadblock
 
-
 func spawn_helicopter() -> Node:
 	var player = _get_player()
 	if player == null:
@@ -132,7 +136,6 @@ func spawn_helicopter() -> Node:
 	helicopter.global_position = WantedManager.search_center() + Vector3.UP * HELICOPTER_HEIGHT
 	_helicopter = helicopter
 	return helicopter
-
 
 func spawn_armored() -> Node:
 	var player = _get_player()
@@ -157,7 +160,6 @@ func spawn_armored() -> Node:
 	_armored = truck
 	return truck
 
-
 func spawn_dog() -> Node:
 	var player = _get_player()
 	if player == null:
@@ -173,28 +175,22 @@ func spawn_dog() -> Node:
 	_dogs.append(dog)
 	return dog
 
-
 func roadblock_count() -> int:
 	_prune(_roadblocks)
 	return _roadblocks.size()
-
 
 func dog_count() -> int:
 	_prune(_dogs)
 	return _dogs.size()
 
-
 func has_helicopter() -> bool:
 	return is_instance_valid(_helicopter)
-
 
 func helicopter() -> Node:
 	return _helicopter if is_instance_valid(_helicopter) else null
 
-
 func armored() -> Node:
 	return _armored if is_instance_valid(_armored) else null
-
 
 func clear_all() -> void:
 	# Barrido de hijos por si alguna unidad quedó fuera de las listas.
@@ -211,14 +207,14 @@ func clear_all() -> void:
 	_armored = null
 	_roadblock_timer = 0.0
 	_dog_timer = 0.0
-
+	_helicopter_timer = 0.0
+	_armored_timer = 0.0
 
 func _get_player():
 	if is_instance_valid(_player):
 		return _player
 	_player = get_tree().get_first_node_in_group("player")
 	return _player
-
 
 func _player_forward(player) -> Vector3:
 	if player is Node3D:
@@ -228,10 +224,8 @@ func _player_forward(player) -> Vector3:
 			return forward.normalized()
 	return Vector3(0.0, 0.0, -1.0)
 
-
 func _side_of(forward: Vector3) -> Vector3:
 	return Vector3(-forward.z, 0.0, forward.x)
-
 
 func _face_toward(node: Node3D, point: Vector3) -> void:
 	var direction := point - node.global_position
@@ -241,7 +235,6 @@ func _face_toward(node: Node3D, point: Vector3) -> void:
 	# La -Z del nodo mira hacia el punto (convención de Godot).
 	node.rotation.y = atan2(-direction.x, -direction.z)
 
-
 func _find_ground_across(center: Vector3, side: Vector3):
 	for step in [-2, -1, 0, 1, 2]:
 		var candidate := center + side * (float(step) * 2.0)
@@ -249,7 +242,6 @@ func _find_ground_across(center: Vector3, side: Vector3):
 		if ground != null:
 			return ground
 	return null
-
 
 func _find_dog_ground(player_position: Vector3):
 	for i in 5:
@@ -262,7 +254,6 @@ func _find_dog_ground(player_position: Vector3):
 			return ground
 	return null
 
-
 func _raycast_ground(candidate: Vector3):
 	var space := get_world_3d().direct_space_state
 	var from := Vector3(candidate.x, 30.0, candidate.z)
@@ -273,7 +264,6 @@ func _raycast_ground(candidate: Vector3):
 		return null
 	return hit.position
 
-
 func _script_for(path: String):
 	if _script_cache.has(path):
 		return _script_cache[path]
@@ -282,18 +272,15 @@ func _script_for(path: String):
 	_script_cache[path] = script
 	return script
 
-
 func _prune(nodes: Array) -> void:
 	for i in range(nodes.size() - 1, -1, -1):
 		if not is_instance_valid(nodes[i]):
 			nodes.remove_at(i)
 
-
 func _free_array(nodes: Array) -> void:
 	for node in nodes:
 		_free_node(node)
 	nodes.clear()
-
 
 func _free_node(node) -> void:
 	if is_instance_valid(node):

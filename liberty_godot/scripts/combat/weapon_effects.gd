@@ -115,9 +115,8 @@ static func _apply_fire(host: Node3D, center: Vector3, radius: float,
 		if not _tick_guard.try_register_hit(collider):
 			continue
 		var impulse := Vector3.UP * 2.0
-		if DamageUtil.apply(collider, damage, impulse, owner != null):
-			if collider.is_in_group("vehicles"):
-				GlobalSignals.emit_vehicle_damaged(collider, damage)
+		# vehicle_damaged lo emite solo VehicleHealth vía DamageUtil.
+		DamageUtil.apply(collider, damage, impulse, owner != null)
 
 
 ## Onda gravitacional: levanta autos y NPCs en un radio amplio.

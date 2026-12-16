@@ -56,7 +56,8 @@ class HotDogCart extends StaticBody3D:
 		label.position = Vector3(0.0, 1.28, 0.40)
 		add_child(label)
 		_solid(Vector3(1.5, 1.15, 0.85), Vector3(0.0, 0.6, 0.0))
-	func distance_to(pos: Vector3) -> float: return Vector2(global_position.x - pos.x, global_position.z - pos.z).length()
+	# Distancia 3D (T17): un interior subterráneo bajo el carrito no está a tiro.
+	func distance_to(pos: Vector3) -> float: return global_position.distance_to(pos)
 	func in_range(player) -> bool: return is_instance_valid(player) and distance_to(player.global_position) <= RANGE
 	func get_prompt(player = null) -> String: return PROMPT if in_range(player) else ""
 	func interact(player = null) -> String:
@@ -128,8 +129,7 @@ class CashMachine extends StaticBody3D:
 		collision.shape = shape
 		collision.position = Vector3(0.0, 0.95, 0.0)
 		add_child(collision)
-	## El daño real llega por señales globales; el golpe físico se ignora para
-	## no contarlo dos veces cuando la explosión emite esas mismas señales.
+	## El daño real llega por señales globales y el golpe físico se ignora.
 	func take_damage(_amount: float, _impulse: Vector3 = Vector3.ZERO,
 			_from_player: bool = false) -> bool:
 		return false

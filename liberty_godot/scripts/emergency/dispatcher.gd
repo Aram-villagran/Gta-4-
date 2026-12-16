@@ -19,6 +19,8 @@ const FALLBACK_PROBES := 12
 
 var _ambulances: Array = []
 var _fire_trucks: Array = []
+## Peatones caídos en espera de ambulancia (en cooldown o flota llena).
+var _pending_ambulance_peds: Array = []
 var _ambulance_timer := 0.0
 var _fire_timer := 0.0
 
@@ -33,6 +35,7 @@ func _process(delta: float) -> void:
 	_ambulance_timer = maxf(_ambulance_timer - delta, 0.0)
 	_fire_timer = maxf(_fire_timer - delta, 0.0)
 	_cleanup()
+	_flush_pending_ambulances()
 
 
 ## Crea una ambulancia rumbo al peatón si queda hueco en la flota.
@@ -89,6 +92,11 @@ func fire_truck_count() -> int:
 	return _fire_trucks.size()
 
 
+## Peatones en espera de ambulancia (cooldown o flota completa).
+func pending_ambulance_count() -> int:
+	return _pending_ambulance_peds.size()
+
+
 func is_ambulance_cooldown() -> bool:
 	return _ambulance_timer > 0.0
 
@@ -107,17 +115,48 @@ func clear_all() -> void:
 			unit.queue_free()
 	_ambulances.clear()
 	_fire_trucks.clear()
+	_pending_ambulance_peds.clear()
 
 
 func _on_ped_down(ped, _position: Vector3) -> void:
-	if _ambulance_timer > 0.0:
-		return
 	if ped == null or not is_instance_valid(ped):
 		return
 	if ped.has_method("get_state") and ped.get_state() == "dead":
 		return
+	_cleanup()
+	if _ambulance_timer > 0.0 or _ambulances.size() >= MAX_AMBULANCES:
+		_enqueue_ambulance(ped)
+		return
 	if dispatch_ambulance(ped) != null:
 		_ambulance_timer = AMBULANCE_COOLDOWN
+
+
+## Anota al peatón una sola vez: al liberarse hueco/cooldown se despacha.
+func _enqueue_ambulance(ped) -> void:
+	if not _pending_ambulance_peds.has(ped):
+		_pending_ambulance_peds.append(ped)
+
+
+## Despacha la cola mientras haya hueco y sin cooldown, descartando inválidos.
+func _flush_pending_ambulances() -> void:
+	while not _pending_ambulance_peds.is_empty() \
+			and _ambulance_timer <= 0.0 \
+			and _ambulances.size() < MAX_AMBULANCES:
+		var ped = _pending_ambulance_peds[0]
+		_pending_ambulance_peds.remove_at(0)
+		if not _still_needs_ambulance(ped):
+			continue
+		if dispatch_ambulance(ped) != null:
+			_ambulance_timer = AMBULANCE_COOLDOWN
+
+
+## Sigue necesitando ambulancia: válido, caído y no muerto ni reanimado.
+func _still_needs_ambulance(ped) -> bool:
+	if ped == null or not is_instance_valid(ped) or not (ped is Node3D):
+		return false
+	if ped.has_method("get_state") and ped.get_state() == "dead":
+		return false
+	return not ped.has_method("is_downed") or bool(ped.is_downed())
 
 
 func _on_vehicle_fire(vehicle) -> void:

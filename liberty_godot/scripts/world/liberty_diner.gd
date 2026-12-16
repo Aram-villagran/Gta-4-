@@ -2,14 +2,12 @@ extends Node3D
 ## Liberty Diner: fachada de 8 x 4 x 0,6 m con neón e interior 200 m bajo
 ## tierra (barra con taburetes, tres mesas, camarera). Menú completo: $25,
 ## salud al 100 % y un 20 % de resistencia al daño durante 60 s.
-
 const INTERACT_RANGE := 3.0
 const INTERIOR_DEPTH := -200.0
 const MENU_PRICE := 25
 const BUFF_SECONDS := 60.0
 const BUFF_FRACTION := 0.2
 const ThresholdSlab := preload("res://scripts/world/threshold_slab.gd")
-
 const SIGN_COLOR := Color(1.0, 0.42, 0.62)
 const LAMP_COLOR := Color(1.0, 0.74, 0.48)
 const CREAM_COLOR := Color(0.91, 0.87, 0.76)
@@ -19,7 +17,6 @@ const COUNTER_POINT := Vector3(-2.0, 0.0, -2.8)
 const INTERIOR_EXIT := Vector3(0.0, 0.1, 4.8)
 const TABLE_SPOTS: Array[Vector3] = [
 	Vector3(4.6, 0.0, -1.0), Vector3(4.8, 0.0, 2.4), Vector3(-4.6, 0.0, 2.4)]
-
 var _anchor := Vector3.ZERO
 var _player = null
 var _inside := false
@@ -30,16 +27,15 @@ var _buff_ends_ms := 0
 var _wood: StandardMaterial3D
 var _metal: StandardMaterial3D
 var _cream: StandardMaterial3D
-
 func _enter_tree() -> void:
 	add_to_group("interactables")
 	add_to_group("liberty_diner")
 	position = _anchor
 
-
 func _ready() -> void:
+	if not GlobalSignals.player_respawned.is_connected(_on_player_respawned):
+		GlobalSignals.player_respawned.connect(_on_player_respawned)
 	_build()
-
 
 ## Coloca la cafetería en el mundo. El ancla es el centro de la fachada.
 func setup(anchor: Vector3) -> void:
@@ -47,7 +43,6 @@ func setup(anchor: Vector3) -> void:
 	position = anchor
 	_build()
 	_interior.position = Vector3(_anchor.x, INTERIOR_DEPTH, _anchor.z)
-
 
 func _build() -> void:
 	if _built:
@@ -62,7 +57,6 @@ func _build() -> void:
 	_build_interior()
 	_interior.visible = false
 	set_process(false)
-
 
 func _build_facade() -> void:
 	_solid(self, "Facade", Vector3(8.0, 4.0, 0.6), Vector3(0.0, 2.0, 0.0), _cream)
@@ -79,7 +73,6 @@ func _build_facade() -> void:
 	label.outline_size = 12
 	_build_light(self, Vector3(0.0, 3.0, 1.2), SIGN_COLOR, 2.4, 8.0)
 	ThresholdSlab.build(self, Vector3(0.0, -0.17, 1.4), Vector3(4.4, 0.3, 2.8))
-
 
 func _build_interior() -> void:
 	_interior = Node3D.new()
@@ -117,7 +110,6 @@ func _build_interior() -> void:
 	_build_light(_interior, Vector3(-2.0, 3.4, -2.6), LAMP_COLOR, 2.6, 12.0)
 	_build_light(_interior, Vector3(4.0, 3.4, 1.8), LAMP_COLOR, 2.2, 12.0)
 
-
 ## Texto del HUD: invita a entrar desde la puerta o a comer/salir desde dentro.
 func get_prompt(player = null) -> String:
 	var actor = _resolve_player(player)
@@ -131,7 +123,6 @@ func get_prompt(player = null) -> String:
 		return ""
 	return "E — Entrar al Liberty Diner" if _near(actor, door_position()) else ""
 
-
 ## Entrada genérica del hub: entra, come en la barra o sale del local.
 func interact(player = null) -> String:
 	var actor = _resolve_player(player)
@@ -142,7 +133,6 @@ func interact(player = null) -> String:
 	if _near(actor, _interior_point(COUNTER_POINT)):
 		return eat(actor)
 	return _leave(actor)
-
 
 ## Menú completo: $25, salud al 100 % y resistencia al daño durante 60 s.
 func eat(player) -> String:
@@ -164,15 +154,17 @@ func eat(player) -> String:
 	_last_message = "Menú completo: salud al 100 % y -20 % de daño durante 60 s"
 	return _last_message
 
+## Al reaparecer el jugador en el hospital ya no está dentro (T17).
+func _on_player_respawned() -> void:
+	_inside = false
+	if _interior != null:
+		_interior.visible = false
 
 func inside() -> bool: return _inside
 
-
 func interior() -> Node3D: return _interior
 
-
 func door_position() -> Vector3: return _anchor + DOOR_OFFSET
-
 
 func buff_remaining() -> float:
 	if _player == null or not is_instance_valid(_player):
@@ -180,7 +172,6 @@ func buff_remaining() -> float:
 	if _player.has_method("damage_reduction") and _player.damage_reduction() <= 0.0:
 		return 0.0
 	return maxf(float(_buff_ends_ms - Time.get_ticks_msec()) / 1000.0, 0.0)
-
 
 func _enter(actor) -> String:
 	_player = actor
@@ -192,7 +183,6 @@ func _enter(actor) -> String:
 	_last_message = "Liberty Diner: barra al fondo y mesas junto a la entrada"
 	return _last_message
 
-
 func _leave(actor) -> String:
 	_inside = false
 	_interior.visible = false
@@ -202,11 +192,9 @@ func _leave(actor) -> String:
 	_last_message = "Sales del Liberty Diner"
 	return _last_message
 
-
 func _clear_velocity(actor: Node) -> void:
 	if "velocity" in actor:
 		actor.set("velocity", Vector3.ZERO)
-
 
 func _resolve_player(player):
 	if player != null and is_instance_valid(player):
@@ -215,17 +203,14 @@ func _resolve_player(player):
 		return null
 	return get_tree().get_first_node_in_group("player")
 
-
 func _near(actor, point: Vector3) -> bool:
 	if not (actor is Node3D):
 		return false
 	return (actor as Node3D).global_position.distance_to(point) <= INTERACT_RANGE
 
-
 func _interior_point(local_pos: Vector3) -> Vector3:
 	return Vector3(_anchor.x + local_pos.x, INTERIOR_DEPTH + local_pos.y,
 		_anchor.z + local_pos.z)
-
 
 func _solid(parent: Node3D, node_name: String, size: Vector3, at: Vector3,
 		material: Material) -> StaticBody3D:
@@ -247,7 +232,6 @@ func _solid(parent: Node3D, node_name: String, size: Vector3, at: Vector3,
 	parent.add_child(body)
 	return body
 
-
 func _decor(parent: Node3D, mesh: PrimitiveMesh, at: Vector3) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
@@ -256,13 +240,11 @@ func _decor(parent: Node3D, mesh: PrimitiveMesh, at: Vector3) -> MeshInstance3D:
 	parent.add_child(instance)
 	return instance
 
-
 func _box(size: Vector3, material: Material) -> BoxMesh:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	mesh.material = material
 	return mesh
-
 
 func _cyl(radius: float, height: float, material: Material) -> CylinderMesh:
 	var mesh := CylinderMesh.new()
@@ -272,7 +254,6 @@ func _cyl(radius: float, height: float, material: Material) -> CylinderMesh:
 	mesh.radial_segments = 12
 	mesh.material = material
 	return mesh
-
 
 func _label(parent: Node3D, text: String, at: Vector3, color: Color,
 		size: int) -> Label3D:
@@ -286,7 +267,6 @@ func _label(parent: Node3D, text: String, at: Vector3, color: Color,
 	label.position = at
 	parent.add_child(label)
 	return label
-
 
 func _build_light(parent: Node3D, at: Vector3, color: Color, energy: float,
 		range_m: float) -> OmniLight3D:

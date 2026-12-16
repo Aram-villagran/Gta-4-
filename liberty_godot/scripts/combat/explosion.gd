@@ -75,9 +75,9 @@ static func apply_blast(host: Node3D, center: Vector3, radius: float, damage: fl
 			impact = lerpf(edge_damage, damage, falloff)
 		var direction := to_target.normalized() if distance > 0.01 else Vector3.UP
 		var impulse := direction * (25.0 * falloff)
+		# vehicle_damaged lo emite solo VehicleHealth (dueño de la salud):
+		# DamageUtil ya lo enrutó ahí, emitirlo aquí lo duplicaba.
 		var handled := DamageUtil.apply(collider, impact, impulse, from_player)
-		if handled and collider.is_in_group("vehicles"):
-			GlobalSignals.emit_vehicle_damaged(collider, impact)
 		if collider is RigidBody3D:
 			if profile.is_empty():
 				if not handled:

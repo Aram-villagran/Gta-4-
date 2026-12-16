@@ -251,10 +251,13 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bo
 	if from_player:
 		WantedManager.add_crime("police_shot")
 	if _health <= 0.0:
-		_die(impulse)
+		_die(impulse, from_player)
 
 
-func _die(impulse: Vector3) -> void:
+## Muerte por el jugador: delito `police_killed` (+40 en ThreatRules).
+func _die(impulse: Vector3, from_player: bool = false) -> void:
+	if from_player:
+		WantedManager.add_crime("police_killed")
 	_active = false
 	set_physics_process(false)
 	# Un agente muerto no cuenta como policía cerca (WantedManager) ni como
