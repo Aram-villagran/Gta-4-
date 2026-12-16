@@ -205,8 +205,15 @@ func _race_start() -> void:
 	_check.call(_race.racer_count() == 3, "tres deportivos rivales toman la salida")
 	_check.call(_race.track_points().size() == 5, "el circuito rodea la manzana")
 func _race_finish() -> void:
-	_check.call(_race.track_player_lap(_player), "el jugador cruza la meta")
-	_race.track_player_lap(_player)
+	# Dos giros en U junto a la meta ya no regalan una vuelta.
+	_check.call(not _race.track_player_lap(_player),
+		"sin cruzar los checkpoints la meta no paga premio")
+	for _lap in 2:
+		for corner in _race.track_points().slice(1):
+			_race_car.global_position = corner
+			_race._update_player_tracking()
+		_race_car.global_position = _race.start_position()
+		_race._update_player_tracking()
 	_check.call(_race.player_laps() == 2, "el jugador completa las 2 vueltas")
 	_check.call(_race.payout() == 200, "el ganador cobra el doble de la apuesta")
 	_check.call(not _race.is_active(), "la carrera se cierra al terminar")

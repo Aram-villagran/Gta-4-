@@ -2,6 +2,7 @@ extends Node3D
 ## Sistema de salud vehicular: humo → fuego → explosión con onda física.
 ## Se añade como hijo del vehículo. Puntos de daño: 100 → humo, 50 → fuego, 0 → explota.
 const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
+const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 ## Salud máxima: el taller clandestino la sube a 200 con el blindaje.
 var max_health: float = 100.0
 const SMOKE_THRESHOLD := 70.0
@@ -162,8 +163,11 @@ func _apply_blast(pos: Vector3) -> void:
 		if collider.is_in_group("vehicles") and collider.has_method("take_damage"):
 			var chain_damage: float = VehicleChainExplosion.compute_blast_damage(
 				dist, EXPLOSION_RADIUS, EXPLOSION_DAMAGE)
+			# Daño estructural real (VehicleHealth) y sin atribución: el cuerpo
+			# del coche no es un delincuente y `take_damage` en una patrulla
+			# sumaba un `police_shot` falso por una cadena accidental.
 			if chain_damage > 0.0:
-				collider.take_damage(chain_damage, impulse_force, _player_caused)
+				DamageUtil.apply(collider, chain_damage, impulse_force, false)
 		elif collider.has_method("take_damage"):
 			collider.take_damage(EXPLOSION_DAMAGE * falloff, impulse_force, _player_caused)
 

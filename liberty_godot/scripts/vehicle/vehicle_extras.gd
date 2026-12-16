@@ -208,7 +208,16 @@ func set_driver(driver) -> void:
 	_driver = driver
 	_overspeed_time = 0.0
 	_prev_velocity = Vector3.ZERO
+	_prev_speed = 0.0
 	_ejected = false
+
+
+## Recolocar un coche (reciclado de tráfico) no es un choque: la velocidad
+## anterior deja de contar para no desprender capó ni puertas al reaparecer.
+func reset_impact() -> void:
+	_prev_speed = 0.0
+	_prev_velocity = Vector3.ZERO
+	_overspeed_time = 0.0
 
 func clear_driver() -> void:
 	_driver = null

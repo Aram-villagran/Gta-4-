@@ -50,6 +50,7 @@ TrafficFleet::TrafficFleet(physics::PhysicsWorld& world,
                            const TrafficFleetConfig& config)
     : world_(&world), network_(&network), config_(config) {
   cars_.reserve(spawns.size());
+  snapshots_.resize(spawns.size());
   for (const TrafficCarSpawn& spawn : spawns) {
     const Lane& lane = network.lane(spawn.lane);
     Car car{
@@ -87,14 +88,23 @@ void TrafficFleet::update(float dt) {
     config_.signal->update(dt);
   }
   update_lod_and_preemption(dt);
+  // Foto del tick: ningún mando ve el avance de otro coche ya procesado, así
+  // el orden de iteración (y el de creación) no altera la simulación.
   for (std::size_t i = 0; i < cars_.size(); ++i) {
-    Car& car = cars_[i];
+    const Car& car = cars_[i];
+    const glm::vec3 velocity = car.vehicle->velocity();
+    snapshots_[i].lane = car.follower.lane();
+    snapshots_[i].progress = car.follower.progress();
+    snapshots_[i].velocity_x = velocity.x;
+    snapshots_[i].velocity_z = velocity.z;
+  }
+  for (std::size_t i = 0; i < cars_.size(); ++i) {
     // Los coches en Interval/Data no recalculan su mando todos los ticks:
     // la cadencia real de `should_step_tier` es lo que limita el coste de
     // IA por nivel de detalle (antes se llamaba a compute_command siempre).
     if (traffic::TrafficLodSolver::should_step_tier(
-            car.lod_tier, tick_index_, static_cast<std::uint32_t>(i))) {
-      compute_command(car, dt);
+            cars_[i].lod_tier, tick_index_, static_cast<std::uint32_t>(i))) {
+      compute_command(i, dt);
     }
   }
   for (Car& car : cars_) {
@@ -218,19 +228,20 @@ const VehicleController& TrafficFleet::vehicle(std::size_t index) const {
   return *cars_.at(index).vehicle;
 }
 
-float TrafficFleet::route_gap(const Car& from, const Car& to) const {
-  const LaneId from_lane = from.follower.lane();
-  const LaneId target_lane = to.follower.lane();
+float TrafficFleet::route_gap(const CarSnapshot& from,
+                              const CarSnapshot& to) const {
+  const LaneId from_lane = from.lane;
+  const LaneId target_lane = to.lane;
 
   if (from_lane == target_lane) {
-    const float ahead = to.follower.progress() - from.follower.progress();
+    const float ahead = to.progress - from.progress;
     return ahead > 0.0f ? ahead : std::numeric_limits<float>::infinity();
   }
 
   // Distancia hasta el final del carril actual y longitud de cada carril
   // intermedio, hasta encontrar el carril del líder.
   float distance = std::max(
-      network_->lane(from_lane).length - from.follower.progress(), 0.0f);
+      network_->lane(from_lane).length - from.progress, 0.0f);
   LaneId id = from_lane;
   for (int hop = 0; hop < kMaxRouteHops; ++hop) {
     const Lane& lane = network_->lane(id);
@@ -239,34 +250,35 @@ float TrafficFleet::route_gap(const Car& from, const Car& to) const {
     }
     id = lane.next.front();
     if (id == target_lane) {
-      return distance + std::max(to.follower.progress(), 0.0f);
+      return distance + std::max(to.progress, 0.0f);
     }
     distance += network_->lane(id).length;
   }
   return std::numeric_limits<float>::infinity();
 }
 
-void TrafficFleet::compute_command(Car& car, float dt) {
+void TrafficFleet::compute_command(std::size_t index, float dt) {
+  Car& car = cars_[index];
+  const CarSnapshot& self = snapshots_[index];
   const glm::vec3 position = car.vehicle->position();
   const glm::vec3 velocity = car.vehicle->velocity();
-  const LaneId lane_id = car.follower.lane();
+  const LaneId lane_id = self.lane;
   const Lane& lane = network_->lane(lane_id);
   car.idm.set_desired_speed(lane.speed_limit);
 
   float best_gap = std::numeric_limits<float>::infinity();
   float leader_speed = 0.0f;
-  for (const Car& other : cars_) {
-    if (&other == &car) {
+  for (std::size_t other = 0; other < cars_.size(); ++other) {
+    if (other == index) {
       continue;
     }
-    const float gap = route_gap(car, other);
+    const CarSnapshot& ahead = snapshots_[other];
+    const float gap = route_gap(self, ahead);
     if (gap < best_gap) {
       best_gap = gap;
-      const glm::vec2 direction = direction_of(network_->lane(other.follower.lane()));
+      const glm::vec2 direction = direction_of(network_->lane(ahead.lane));
       leader_speed =
-          glm::dot(glm::vec2(other.vehicle->velocity().x,
-                             other.vehicle->velocity().z),
-                   direction);
+          glm::dot(glm::vec2(ahead.velocity_x, ahead.velocity_z), direction);
     }
   }
   car.gap = best_gap;
@@ -277,7 +289,7 @@ void TrafficFleet::compute_command(Car& car, float dt) {
   // este tick (un solo árbitro de conflictos de ejes, nunca uno por coche):
   // así nunca compiten dos ejes por el mismo semáforo en el mismo paso.
   if (car.emergency && config_.signal != nullptr &&
-      lane.length - car.follower.progress() <= config_.emergency_range &&
+      lane.length - self.progress <= config_.emergency_range &&
       preempt_fsm_.preempt_active() &&
       preempt_fsm_.preempted_axis() ==
           traffic::IntersectionPreemptionFsm::classify_axis(
@@ -294,7 +306,7 @@ void TrafficFleet::compute_command(Car& car, float dt) {
 
   // La intersección impone un límite adicional (0 en rojo hasta la línea).
   const float intersection_limit = car.fsm.update(
-      *network_, lane_id, car.follower.progress(), speed, dt);
+      *network_, lane_id, self.progress, speed, dt);
   car.target_speed = std::min(car.target_speed, intersection_limit);
 
   car.follower.set_speed_limit_override(car.target_speed);

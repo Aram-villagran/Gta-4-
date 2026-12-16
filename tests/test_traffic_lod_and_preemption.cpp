@@ -130,7 +130,12 @@ TEST_CASE("IntersectionPreemptionFsm resolves simultaneous emergencies on both a
         {Vec2Xz{0.0f, 40.0f}, Vec2Xz{0.0f, -1.0f}, true}    // 40 m, norte-sur
     }};
     REQUIRE(fsm.evaluate_corridor_approaches(crossing, both_axes, 0.1f) == SignalPhase::AllRedClearance);
+    // El ganador es el eje más cercano (este-oeste), y la preempción queda
+    // activa a su favor: no hay dos ejes compitiendo.
+    REQUIRE(fsm.preempt_active());
+    REQUIRE(fsm.preempted_axis() == RoadAxis::EastWest);
     REQUIRE(fsm.step(1.6f) == SignalPhase::EwGreen);
+    REQUIRE(fsm.is_axis_green(RoadAxis::EastWest));
     REQUIRE_FALSE(fsm.is_axis_green(RoadAxis::NorthSouth));
 }
 
@@ -174,8 +179,10 @@ TEST_CASE("Combined P3.4 and P3.5 scale tick runs deterministically for 200 vehi
 
     REQUIRE(lod.used_full() == 40U);
     REQUIRE(lod.used_simplified() == 60U);
-    REQUIRE(stepped_count > 100U);
-    REQUIRE(stepped_count < 200U);
+    // Cálculo exacto con tick_index 4: 80 coches en FULL/SIMPLIFIED siempre
+    // entran; los 20 siguientes agotan el presupuesto SIMPLIFIED y caen a
+    // INTERVAL (15 de 60 por i%4==0) y los 40 últimos a DATA (3 por i%12==8).
+    REQUIRE(stepped_count == 118U);
     REQUIRE(fsm.approach_count(RoadAxis::NorthSouth) == 20U);
     REQUIRE(fsm.approach_count(RoadAxis::EastWest) == 20U);
 }

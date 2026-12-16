@@ -90,7 +90,16 @@ func _refresh_near() -> void:
 ## Texto del comercio o punto de interés más cercano (Rebanada 7).
 func _interact_prompt() -> String:
 	var hub = get_node_or_null("Slice7World/InteractHub")
-	return hub.prompt_for(player) if hub != null else ""
+	return hub.get_prompt(player) if hub != null else ""
+
+
+## ¿El prompt activo solo tiene sentido dentro del coche? Entonces pulsar E
+## interactúa (carrera, aparcar en el refugio, mejoras) en vez de bajarse.
+func _hub_requires_vehicle() -> bool:
+	var hub = get_node_or_null("Slice7World/InteractHub")
+	if hub == null or not hub.has_method("active_requires_vehicle"):
+		return false
+	return bool(hub.active_requires_vehicle())
 
 
 func _interact() -> void:
@@ -142,7 +151,10 @@ func _toggle_action() -> void:
 		else:
 			_try_exit_club()
 	elif _vehicle != null:
-		_exit_vehicle()
+		if _hub_requires_vehicle():
+			_interact()
+		else:
+			_exit_vehicle()
 	elif VehicleAccess.can_board(_near):
 		_enter_vehicle(_near)
 	elif _near_club:

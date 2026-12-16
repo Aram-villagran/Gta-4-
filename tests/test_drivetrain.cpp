@@ -55,12 +55,20 @@ TEST_CASE("transmision: sube de marcha al llegar al regimen", "[vehicle]") {
     drivetrain.update(1.0f, speed, kStep);
   }
 
+  // A 40 m/s la caja queda en cuarta (la quinta necesitaría ~46 m/s para
+  // superar el corte) y el régimen es el teórico de esa marcha, no un rango
+  // laxo entre ralentí y corte.
   const int final_gear = drivetrain.gear();
   const float final_rpm = drivetrain.rpm();
+  constexpr float kPi = 3.14159265358979323846f;
+  const float expected_rpm = 40.0f / config.wheel_radius *
+                             config.gear_ratios[3] * config.final_drive * 60.0f /
+                             (2.0f * kPi);
 
-  REQUIRE(final_gear >= 3);
-  REQUIRE(final_rpm >= config.idle_rpm);
-  REQUIRE(final_rpm <= config.max_rpm + 1.0f);
+  REQUIRE(final_gear == 4);
+  REQUIRE(std::abs(final_rpm - expected_rpm) < 0.5f);
+  REQUIRE(final_rpm < config.upshift_rpm);
+  REQUIRE(final_rpm > config.downshift_rpm);
 }
 
 // Mientras dura el cambio el par es nulo; al agotarse el temporizador vuelve a

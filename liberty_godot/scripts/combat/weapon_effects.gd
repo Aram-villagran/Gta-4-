@@ -53,8 +53,11 @@ static func throw_molotov(host: Node3D, origin: Vector3, direction: Vector3,
 
 static func _shatter_molotov(body: RigidBody3D, host: Node3D, owner,
 		damage: float, radius: float) -> void:
-	if not is_instance_valid(body):
+	# Bordillo y peatón pueden entrar en el mismo frame: un solo fuego.
+	if not is_instance_valid(body) or body.is_queued_for_deletion() \
+			or bool(body.get_meta(&"shattered", false)):
 		return
+	body.set_meta(&"shattered", true)
 	var center := body.global_position
 	body.queue_free()
 	if is_instance_valid(host):

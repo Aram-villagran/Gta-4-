@@ -213,9 +213,10 @@ func _shoot_at_target() -> void:
 	if not result.is_empty() and result.collider != _player_target:
 		return  # Obstáculo en medio
 
-	# Aplicar daño al jugador (si tiene método)
+	# Aplicar daño al jugador (si tiene método). El disparo es de la policía:
+	# marcar `from_player` convertiría el impacto en un delito del propio jugador.
 	if _player_target.has_method("take_damage"):
-		_player_target.take_damage(DAMAGE, dir * 4.0, true)
+		_player_target.take_damage(DAMAGE, dir * 4.0, false)
 
 	# Efecto de disparo
 	SfxManager.play_gunshot(0, from)

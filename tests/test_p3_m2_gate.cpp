@@ -1,12 +1,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <vector>
 
 #include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
@@ -87,11 +89,40 @@ void mix_hash(std::uint64_t& hash, std::uint64_t value) {
   hash ^= value + 0x9e3779b97f4a7c15ULL + (hash << 6U) + (hash >> 2U);
 }
 
+/// Separación en el plano XZ entre dos cajas orientadas (SAT). Positiva si
+/// están separadas; negativa indica penetración. Sustituye al hueco entre
+/// centros, que no distingue un roce de esquina de una colisión real.
+float obb_gap_xz(const glm::quat& rotation_a, const glm::vec3& position_a,
+                 const glm::quat& rotation_b, const glm::vec3& position_b,
+                 const glm::vec2& half) {
+  const glm::vec3 ax_a = rotation_a * glm::vec3(1.0f, 0.0f, 0.0f);
+  const glm::vec3 az_a = rotation_a * glm::vec3(0.0f, 0.0f, 1.0f);
+  const glm::vec3 ax_b = rotation_b * glm::vec3(1.0f, 0.0f, 0.0f);
+  const glm::vec3 az_b = rotation_b * glm::vec3(0.0f, 0.0f, 1.0f);
+  const glm::vec2 delta{position_a.x - position_b.x,
+                        position_a.z - position_b.z};
+  const std::array<glm::vec2, 4> axes{{{ax_a.x, ax_a.z}, {az_a.x, az_a.z},
+                                       {ax_b.x, ax_b.z}, {az_b.x, az_b.z}}};
+  float gap = -kInfinity;
+  for (const glm::vec2& axis : axes) {
+    const float distance = std::abs(delta.x * axis.x + delta.y * axis.y);
+    const float reach_a =
+        half.x * std::abs(ax_a.x * axis.x + ax_a.z * axis.y) +
+        half.y * std::abs(az_a.x * axis.x + az_a.z * axis.y);
+    const float reach_b =
+        half.x * std::abs(ax_b.x * axis.x + ax_b.z * axis.y) +
+        half.y * std::abs(az_b.x * axis.x + az_b.z * axis.y);
+    gap = std::max(gap, distance - (reach_a + reach_b));
+  }
+  return gap;
+}
+
 struct GateResult {
   std::uint64_t hash = 0;
   std::size_t crossings = 0;
   std::size_t red_crossings = 0;
   float min_center_gap = kInfinity;
+  float min_obb_gap = kInfinity;
   bool saw_all_red_clearance = false;
   // Afirmaciones directas sobre TrafficSignal (no sobre preempt_fsm_, que es
   // un árbitro de ejes aparte): nunca dos ejes en verde el mismo tick, y
@@ -158,9 +189,18 @@ GateResult run_gate_simulation() {
 
     for (std::size_t i = 0; i < fleet.car_count(); ++i) {
       for (std::size_t j = i + 1; j < fleet.car_count(); ++j) {
-        result.min_center_gap = std::min(
-            result.min_center_gap,
-            glm::length(fleet.car_position(i) - fleet.car_position(j)));
+        const glm::vec3 position_i = fleet.car_position(i);
+        const glm::vec3 position_j = fleet.car_position(j);
+        const float center_gap = glm::length(position_i - position_j);
+        result.min_center_gap = std::min(result.min_center_gap, center_gap);
+        if (center_gap < 5.0f) {
+          const glm::vec3 half = VehicleConfig{}.half_extents;
+          result.min_obb_gap = std::min(
+              result.min_obb_gap,
+              obb_gap_xz(world.rotation(fleet.vehicle(i).body()), position_i,
+                         world.rotation(fleet.vehicle(j).body()), position_j,
+                         glm::vec2(half.x, half.z)));
+        }
       }
     }
   }
@@ -188,9 +228,10 @@ TEST_CASE("gate M2: 10 min determinista sin colisiones ni cruces en rojo", "[tra
 
   REQUIRE(first.red_crossings == 0);
   REQUIRE(first.crossings >= 40);
-  // Con 40 coches hay roces de esquina < 2,0 m en la descarga del cruce
-  // (los tests ligeros de 8 coches sí exigen > 2,0 m); aquí se exige que
-  // ningún centro penetre a menos de 1,5 m de otro en ningún tick.
+  // Con 40 coches hay roces de esquina; lo que no puede haber es penetración
+  // real entre las cajas orientadas (SAT en XZ), no solo centros lejanos.
+  CAPTURE(first.min_obb_gap, first.min_center_gap);
+  REQUIRE(first.min_obb_gap > -0.05f);
   REQUIRE(first.min_center_gap > 1.5f);
   REQUIRE(first.saw_all_red_clearance);
   REQUIRE_FALSE(first.saw_double_green);

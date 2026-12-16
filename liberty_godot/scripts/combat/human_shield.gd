@@ -82,7 +82,10 @@ func release(flee: bool) -> void:
 	var world := get_tree().current_scene
 	if world == null:
 		world = _player.get_parent()
-	ped.reparent(world, false)
+	# Si murió ya se soltó solo: reparentar al mismo padre con keep=false
+	# devolvería el cuerpo al origen.
+	if ped.get_parent() != world:
+		ped.reparent(world, false)
 	ped.global_position = drop_position
 	if ped.get_state() != "dead":
 		var layers: Vector2i = ped.get_meta(&"shield_layers", PED_LAYERS)

@@ -1,7 +1,7 @@
 extends Node
 
 ## Deterministic verification suite (16 checks) for Slice 13B active traffic LOD & preemption:
-## 1) TrafficLodActuator cadence & visibility toggling across FULL/INTERVAL/DATA (8 checks)
+## 1) TrafficLodActuator cadence & accounting across FULL/INTERVAL/DATA (8 checks)
 ## 2) EmergencyPreemptionCoordinator corridor detection, ALL_RED_CLEARANCE & release (8 checks)
 
 var _check_cb: Callable = Callable()
@@ -60,15 +60,17 @@ static func _check_lod_node_application(check_fn: Callable) -> void:
 	var car: Node3D = Node3D.new()
 	act.begin_tick()
 
+	var was_visible: bool = car.visible
+	var was_physics: bool = car.is_physics_processing()
 	var s_data: bool = act.apply_to_vehicle(car, TrafficLodTierSolver.Tier.DATA, 1, 0)
-	check_fn.call(not s_data and not car.visible, "LodActuator: DATA hides mesh and skips off-cadence tick")
+	check_fn.call(not s_data, "LodActuator: DATA skips the off-cadence tick")
 	check_fn.call(
-		int(car.get_meta(TrafficLodActuator.META_LOD_TIER)) == TrafficLodTierSolver.Tier.DATA,
-		"LodActuator: stamps active LOD tier metadata"
+		car.visible == was_visible and car.is_physics_processing() == was_physics,
+		"LodActuator: no toca visible ni physics_process (dueño único: SimDirector)"
 	)
 
 	var s_full: bool = act.apply_to_vehicle(car, TrafficLodTierSolver.Tier.FULL, 1, 0)
-	check_fn.call(s_full and car.visible, "LodActuator: promoting back to FULL restores visibility and physics")
+	check_fn.call(s_full, "LodActuator: FULL entra siempre en el tick")
 	check_fn.call(
 		act.get_stepped_count() == 1 and act.get_throttled_count() == 1,
 		"LodActuator: tracks stepped vs throttled budgets accurately"

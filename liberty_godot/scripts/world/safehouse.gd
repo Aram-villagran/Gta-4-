@@ -69,6 +69,11 @@ func interact(player = null) -> String:
 	return enter(player)
 
 
+## Aparcar en el refugio exige llegar conduciendo: E no debe bajarse antes.
+func requires_vehicle() -> bool:
+	return _driven_vehicle() != null
+
+
 ## Entra al piso franco: aparca el coche, cura y limpia las estrellas de
 ## búsqueda. La hora solo cambia al dormir en la cama. Devuelve el mensaje.
 func enter(player) -> String:

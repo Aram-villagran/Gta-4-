@@ -62,6 +62,10 @@ func interact(player = null) -> String:
 	if actor == null or not (actor is Node3D):
 		return "No hay jugador"
 	return _leave(actor) if _inside else _enter(actor)
+## Las mejoras se aplican al coche que entra: E debe abrir el taller en vez de
+## bajarse del vehículo.
+func requires_vehicle() -> bool:
+	return not _inside and _current_vehicle() != null
 func inside() -> bool:
 	return _inside
 func interior() -> Node3D:

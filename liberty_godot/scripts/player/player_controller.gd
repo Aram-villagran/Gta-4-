@@ -218,7 +218,9 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO,
 		from_player: bool = false) -> void:
 	if _dead: return
 	if shield != null and is_instance_valid(shield):
-		shield.take_damage(amount, impulse, from_player)
+		# El escudo absorbe el golpe de un tercero: el jugador no es el agresor,
+		# así que no se le suma amenaza ni se llama al 911 por su rehén.
+		shield.take_damage(amount, impulse, false)
 		return
 	amount *= 1.0 - _damage_reduction
 	if armor > 0.0:
