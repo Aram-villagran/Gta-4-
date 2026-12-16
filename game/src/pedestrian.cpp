@@ -29,7 +29,9 @@ PedestrianController::PedestrianController(physics::PhysicsWorld& world,
     : world_(&world),
       route_(std::move(route)),
       speed_(speed) {
-  const glm::vec2 start = route_.front();
+  // Una ruta vacía no tiene punto de salida: se coloca en el origen y `update`
+  // la deja inerte en vez de desreferenciar `front()`.
+  const glm::vec2 start = route_.empty() ? glm::vec2(0.0f) : route_.front();
   body_ = world_->add_upright_capsule(
       kCapsuleRadius, kCapsuleHalfHeight,
       glm::vec3(start.x, kCenterHeight, start.y), kMass);

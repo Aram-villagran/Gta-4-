@@ -1,8 +1,6 @@
 extends Node3D
-## Modo FRENESÍ: icono flotante de lanzacohetes de neón que, al recogerse,
-## entrega 90 s de lanzacohetes con munición infinita. Cada vehículo destruido
-## suma 3 puntos de daño y $150; el icono reaparece 10 s después de terminar.
-## Temporización por acumuladores de delta, sin timers ni await.
+## Modo FRENESÍ: icono de lanzacohetes de neón que entrega 90 s de arma con
+## munición infinita. Solo los coches reventados por el jugador suman puntos.
 
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
 
@@ -170,9 +168,9 @@ func _finish_mayhem() -> void:
 	_disconnect_reward()
 	var weapons = _weapon_system()
 	if weapons != null:
-		var target := WeaponDefs.PISTOL
-		if _previous_weapon != WeaponDefs.ROCKET:
-			target = _previous_weapon
+		var target: int = _previous_weapon
+		if target == WeaponDefs.ROCKET:
+			target = WeaponDefs.PISTOL
 		# Sin recarga activa para que _switch_weapon no ignore el cambio.
 		weapons.refill_ammo()
 		weapons._switch_weapon(target)
@@ -181,8 +179,12 @@ func _finish_mayhem() -> void:
 	_respawn_timer = RESPONSE_DELAY
 
 
-func _on_vehicle_destroyed(_vehicle) -> void:
+func _on_vehicle_destroyed(vehicle) -> void:
 	if not _active:
+		return
+	# Los accidentes del tráfico y el daño en cadena no pagan: solo cuenta lo
+	# que el jugador reventó (VehicleHealth deja la marca antes de emitir).
+	if vehicle == null or not bool(vehicle.get_meta("player_caused", false)):
 		return
 	_score += DAMAGE_PER_VEHICLE
 	_money_earned += MONEY_PER_VEHICLE

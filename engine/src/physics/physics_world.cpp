@@ -246,6 +246,13 @@ struct PhysicsWorld::Impl {
                      const glm::quat& rotation, JPH::EMotionType motion,
                      float mass, bool continuous_collision,
                      JPH::EAllowedDOFs allowed_dofs = JPH::EAllowedDOFs::All) {
+    // Una masa no positiva o no finita hace que Jolt calcule una inercia
+    // inválida (NaN) y propaga el error a todo el mundo físico: se rechaza el
+    // cuerpo devolviendo un id inválido, igual que cuando se agota el pool.
+    if (motion == JPH::EMotionType::Dynamic &&
+        !(std::isfinite(mass) && mass > 0.0f)) {
+      return JPH::BodyID();
+    }
     const JPH::ObjectLayer layer =
         motion == JPH::EMotionType::Static ? Layers::kNonMoving
                                            : Layers::kMoving;

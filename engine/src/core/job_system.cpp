@@ -48,6 +48,10 @@ void JobSystem::parallel_for(
     min_grain = 1;
   }
 
+  // Un único emisor a la vez: si dos hilos publican lotes a la vez, los
+  // metadatos de uno pisan los del otro y se repiten o se pierden bloques.
+  std::lock_guard<std::mutex> submit_lock(submit_mutex_);
+
   const std::size_t participants = workers_.size() + 1;  // incluye al llamante
   std::size_t chunk = (count + participants - 1) / participants;
   chunk = std::max(chunk, min_grain);

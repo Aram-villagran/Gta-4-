@@ -29,6 +29,8 @@ struct IntersectionFsmConfig {
 ///   se mide desde el morro, no desde el centro: el coche queda entero antes de
 ///   la línea y no invade el cruce.
 /// - **Cross**: cruzando con verde (o con ámbar ya sin distancia para parar).
+///   Si un líder lo detiene antes de la línea, vuelve a **Wait** y, si el
+///   semáforo ya está en rojo, el cruce posterior cuenta como violación.
 /// - **Exit**: ya en la continuación; no impone límite.
 ///
 /// Cuenta los cruces de la línea y, entre ellos, los hechos en rojo. Un carril

@@ -1,8 +1,6 @@
 extends Node3D
-## Piso franco del distrito: edificio bajo de fachada con puerta de entrada,
-## cochera lateral abierta, rótulo de neón y una cama para descansar. Al entrar
-## guarda el coche del jugador, restaura la salud y limpia la búsqueda policial;
-## dormir en la cama adelanta seis horas el ciclo. Sin esperas ni temporizadores.
+## Piso franco: al entrar guarda el coche, cura y limpia la búsqueda; con la
+## policía detrás no se puede usar. Dormir en la cama adelanta seis horas.
 
 const PROMPT_RANGE := 3.0
 const HOURS_ADVANCED := 6.0
@@ -59,9 +57,11 @@ func get_prompt(player = null) -> String:
 		return ""
 	var offset: Vector3 = actor.global_position - door_position()
 	offset.y = 0.0
-	if offset.length() <= PROMPT_RANGE:
-		return "E — Entrar al piso franco"
-	return ""
+	if offset.length() > PROMPT_RANGE:
+		return ""
+	if WantedManager != null and WantedManager.stars > 0:
+		return "E — Piso franco cerrado: te buscan"
+	return "E — Entrar al piso franco"
 
 
 ## Entrada genérica usada por el hub de interacción.
@@ -78,6 +78,11 @@ func requires_vehicle() -> bool:
 ## búsqueda. La hora solo cambia al dormir en la cama. Devuelve el mensaje.
 func enter(player) -> String:
 	var actor = _resolve_player(player)
+	# Borrar seis estrellas entrando a pie es un exploit: con búsqueda activa
+	# ni se aparca el coche ni se cura al jugador.
+	if WantedManager != null and WantedManager.stars > 0:
+		_last_message = "La policía te sigue: no puedes esconderte ahora"
+		return _last_message
 	var vehicle = _driven_vehicle()
 	if vehicle != null:
 		_park_vehicle(vehicle)
@@ -119,13 +124,11 @@ func door_position() -> Vector3:
 
 
 func stored_vehicle() -> Node:
-	if _stored_vehicle == null:
-		return null
-	var vehicle: Node = _stored_vehicle.get_ref()
-	if vehicle == null or not is_instance_valid(vehicle):
-		_stored_vehicle = null
-		return null
-	return vehicle
+	var vehicle: Node = _stored_vehicle.get_ref() if _stored_vehicle != null else null
+	if vehicle != null and is_instance_valid(vehicle):
+		return vehicle
+	_stored_vehicle = null
+	return null
 
 
 ## El piso queda abierto para el jugador tras la primera entrada.
@@ -145,10 +148,7 @@ func last_message() -> String:
 func _driven_vehicle():
 	if not is_inside_tree():
 		return null
-	for node in get_tree().get_nodes_in_group("player_vehicle"):
-		if is_instance_valid(node):
-			return node
-	return null
+	return get_tree().get_first_node_in_group("player_vehicle")
 
 
 func _resolve_player(player):
@@ -156,10 +156,7 @@ func _resolve_player(player):
 		return player
 	if not is_inside_tree():
 		return null
-	for node in get_tree().get_nodes_in_group("player"):
-		if is_instance_valid(node):
-			return node
-	return null
+	return get_tree().get_first_node_in_group("player")
 
 
 func _park_vehicle(vehicle) -> void:
@@ -226,10 +223,9 @@ func _build_body() -> void:
 	_box("Roof", Vector3(10.4, 0.25, 8.4), Vector3(0.0, 6.1, 0.0), _trim)
 	_box("Cornice", Vector3(10.6, 0.3, 0.4), Vector3(0.0, 5.85, 4.05), _trim)
 	for side in [-1.0, 1.0]:
-		var tag := int(side)
-		_box("Window%d" % tag, Vector3(1.8, 1.5, 0.12),
+		_box("Window%d" % int(side), Vector3(1.8, 1.5, 0.12),
 			Vector3(side * 2.9, 3.6, 3.92), _glass)
-		_box("Sill%d" % tag, Vector3(2.1, 0.12, 0.3),
+		_box("Sill%d" % int(side), Vector3(2.1, 0.12, 0.3),
 			Vector3(side * 2.9, 2.8, 3.98), _trim)
 
 

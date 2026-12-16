@@ -101,6 +101,27 @@ TEST_CASE("peaton: evita el coche en 100 semillas", "[pedestrian]") {
   REQUIRE(successes == 100);
 }
 
+// Regresión: una ruta vacía no debe desreferenciar `front()` al construir el
+// cuerpo; el controlador queda inerte en el origen.
+TEST_CASE("peaton: ruta vacia no rompe el controlador", "[pedestrian]") {
+  const VehicleConfig config;
+  liberty::physics::PhysicsWorld world;
+  world.add_static_box(glm::vec3(200.0f, 0.5f, 200.0f),
+                       glm::vec3(0.0f, -0.5f, 0.0f));
+  VehicleController car(world, config, car_spawn(config, -6.0f));
+  PedestrianController ped(world, std::vector<glm::vec2>{});
+  const liberty::game::VehicleInput idle{};
+
+  for (int step = 0; step < 60; ++step) {
+    ped.update(car, kStep);
+    car.update(idle, kStep);
+    world.step(kStep);
+  }
+  REQUIRE_FALSE(ped.yielding());
+  REQUIRE(std::abs(ped.position().x) < 1.0f);
+  REQUIRE(std::abs(ped.position().z) < 1.0f);
+}
+
 TEST_CASE("peaton: cede al coche que se acerca y reanuda al pasar",
           "[pedestrian]") {
   const VehicleConfig config;

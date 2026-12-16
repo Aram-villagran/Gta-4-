@@ -36,10 +36,7 @@ func setup(anchor: Vector3) -> void:
 func _enter_tree() -> void:
 	add_to_group("interactables")
 	add_to_group("mod_garage")
-	var tree := get_tree()
-	if not tree.node_added.is_connected(_on_node_added):
-		tree.node_added.connect(_on_node_added)
-func _on_node_added(_node: Node) -> void:
+func _on_car_child(_child: Node, _car_id: int) -> void:
 	_apply_pending_armor()
 func _ready() -> void:
 	if _has_anchor:
@@ -173,11 +170,13 @@ func _install_armor(car, car_id: int, applied: Dictionary) -> void:
 	var health = car.get_node_or_null("VehicleHealth")
 	if health == null:
 		_pending_armor[car_id] = true
+		var cb := _on_car_child.bind(car_id)
+		if car is Node and not (car as Node).child_entered_tree.is_connected(cb):
+			(car as Node).child_entered_tree.connect(cb)
 		return
 	health.max_health = ARMOR_HEALTH
 	_pending_armor.erase(car_id)
 	applied["max_health"] = ARMOR_HEALTH
-
 ## Aplica el blindaje pendiente en cuanto el coche expone su VehicleHealth.
 func _apply_pending_armor() -> void:
 	for id in _pending_armor.keys():
@@ -189,7 +188,9 @@ func _apply_pending_armor() -> void:
 		if health != null:
 			health.max_health = ARMOR_HEALTH
 			_pending_armor.erase(id)
-
+			var cb := _on_car_child.bind(int(id))
+			if (car as Node).child_entered_tree.is_connected(cb):
+				(car as Node).child_entered_tree.disconnect(cb)
 func _first_in_group(group: String):
 	if not is_inside_tree():
 		return null
@@ -197,15 +198,12 @@ func _first_in_group(group: String):
 		if is_instance_valid(node):
 			return node
 	return null
-
 func _current_vehicle():
 	return _first_in_group("player_vehicle")
-
 func _resolve_player(player = null):
 	if player != null and is_instance_valid(player):
 		return player
 	return _first_in_group("player")
-
 func _build() -> void:
 	if _built:
 		return
@@ -230,7 +228,6 @@ func _build_facade() -> void:
 	_add_label("TALLER CLANDESTINO", Vector3(0.0, 3.4, 0.34), 64, self)
 	ThresholdSlab.build(self, Vector3(0.0, -0.17, 1.6), Vector3(5.5, 0.3, 3.4))
 	_add_light(self, Vector3(0.0, 3.2, 1.4), NEON, 2.6)
-
 func _build_interior() -> void:
 	_interior = Node3D.new()
 	add_child(_interior)
@@ -260,7 +257,6 @@ func _build_interior() -> void:
 	for lamp in [Vector3(-3.5, 3.6, -3.0), Vector3(3.5, 3.6, -3.0),
 			Vector3(0.0, 3.6, 3.5)]:
 		_add_light(_interior, lamp, LAMP, 3.0)
-
 func _add_static(box_name: String, size: Vector3, position3: Vector3,
 		material: Material, parent: Node3D) -> void:
 	var body := StaticBody3D.new()
@@ -279,7 +275,6 @@ func _add_static(box_name: String, size: Vector3, position3: Vector3,
 	shape.size = size
 	collision.shape = shape
 	body.add_child(collision)
-
 func _add_label(text: String, position3: Vector3, size: int,
 		parent: Node3D) -> void:
 	var label := Label3D.new()
@@ -291,7 +286,6 @@ func _add_label(text: String, position3: Vector3, size: int,
 	label.outline_modulate = Color(0.0, 0.05, 0.02, 1.0)
 	label.position = position3
 	parent.add_child(label)
-
 func _add_light(parent: Node3D, position3: Vector3, color: Color,
 		energy: float) -> void:
 	var light := OmniLight3D.new()

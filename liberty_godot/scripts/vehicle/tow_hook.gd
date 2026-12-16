@@ -53,6 +53,8 @@ func _build_cable() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if GlobalSignals.is_ui_blocking():
+		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	if vehicle == null or not is_instance_valid(vehicle) or not vehicle.controlled:
@@ -71,6 +73,7 @@ func toggle() -> bool:
 
 
 func try_hook() -> bool:
+	release()
 	if vehicle == null or not is_instance_valid(vehicle):
 		return false
 	var hook_point := _hook_point()
@@ -143,7 +146,9 @@ func _hook_point() -> Vector3:
 func _physics_process(_delta: float) -> void:
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
-	if is_hooked() and _hook_point().distance_to(_target.global_position) > BREAK_DISTANCE:
+	if _joint != null and not is_hooked():
+		release()
+	elif is_hooked() and _hook_point().distance_to(_target.global_position) > BREAK_DISTANCE:
 		release()
 	_update_cable()
 

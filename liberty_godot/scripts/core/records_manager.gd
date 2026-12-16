@@ -23,12 +23,22 @@ var _player: CharacterBody3D = null
 var _was_on_floor: bool = true
 var _airborne: bool = false
 var _jump_start := Vector3.ZERO
+var _last_player_pos := Vector3.ZERO
+var _has_last_pos: bool = false
+
+const TELEPORT_DELTA_SQ := 36.0
 
 
 func _ready() -> void:
 	load_records()
 	if not GlobalSignals.vehicle_destroyed.is_connected(_on_vehicle_destroyed):
 		GlobalSignals.vehicle_destroyed.connect(_on_vehicle_destroyed)
+	if not GlobalSignals.enter_interior.is_connected(_on_interior_entered):
+		GlobalSignals.enter_interior.connect(_on_interior_entered)
+	if not GlobalSignals.exit_interior.is_connected(_reset_jump_state):
+		GlobalSignals.exit_interior.connect(_reset_jump_state)
+	if not GlobalSignals.player_respawned.is_connected(_reset_jump_state):
+		GlobalSignals.player_respawned.connect(_reset_jump_state)
 
 
 func _exit_tree() -> void:
@@ -177,13 +187,27 @@ func _track_jump() -> void:
 	if _player == null or not is_instance_valid(_player) or not _player.is_inside_tree():
 		_acquire_player()
 		return
+	var inactive: bool = not bool(_player.get(&"active")) or not _player.visible
+	var dead: bool = GlobalSignals.is_player_dead \
+		or (_player.has_method("is_dead") and bool(_player.is_dead()))
+	if inactive or dead:
+		_reset_jump_state()
+		return
+	var pos: Vector3 = _player.global_position
+	if _has_last_pos and pos.distance_squared_to(_last_player_pos) > TELEPORT_DELTA_SQ:
+		_reset_jump_state()
+		_last_player_pos = pos
+		_has_last_pos = true
+		return
+	_last_player_pos = pos
+	_has_last_pos = true
 	var on_floor := _player.is_on_floor()
 	if _was_on_floor and not on_floor:
 		_airborne = true
-		_jump_start = _player.global_position
+		_jump_start = pos
 	elif _airborne and on_floor:
 		_airborne = false
-		var traveled := _player.global_position - _jump_start
+		var traveled := pos - _jump_start
 		var distance := Vector2(traveled.x, traveled.z).length()
 		if distance > float(_records["longest_jump"]):
 			_records["longest_jump"] = distance
@@ -191,12 +215,22 @@ func _track_jump() -> void:
 	_was_on_floor = on_floor
 
 
+func _on_interior_entered(_name: String) -> void:
+	_reset_jump_state()
+
+
+func _reset_jump_state() -> void:
+	_airborne = false
+	_jump_start = Vector3.ZERO
+	_has_last_pos = false
+	_was_on_floor = true if (_player == null or not is_instance_valid(_player)) \
+		else _player.is_on_floor()
+
+
 func _acquire_player() -> void:
 	var candidate := get_tree().get_first_node_in_group("player")
 	_player = candidate as CharacterBody3D
-	_airborne = false
-	_was_on_floor = true if _player == null else _player.is_on_floor()
-	_jump_start = Vector3.ZERO
+	_reset_jump_state()
 
 
 func _on_vehicle_destroyed(_vehicle) -> void:

@@ -7,6 +7,7 @@ const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 const MAX_SKID_MARKS := 70
 const SKID_FADE_TIME := 9.0
 
+static var headless_test_mode: bool = false
 static var _marks: Array = []
 
 
@@ -23,6 +24,8 @@ static func sparks(parent: Node, position3: Vector3, normal: Vector3) -> void:
 
 ## Marca de derrape plana sobre el suelo, con desvanecido.
 static func skid_mark(tree: SceneTree, position3: Vector3, yaw: float) -> void:
+	if tree == null or (DisplayServer.get_name() == "headless" and not headless_test_mode):
+		return
 	var space = tree.root.world_3d.direct_space_state
 	var from := position3 + Vector3.UP * 2.0
 	var to := position3 - Vector3.UP * 3.0
@@ -72,6 +75,8 @@ static func _trim_marks() -> void:
 static func _emit(parent: Node, position3: Vector3, normal: Vector3, color: Color,
 		amount: int, speed: float, scale_min: float, scale_max: float,
 		lifetime: float) -> void:
+	if DisplayServer.get_name() == "headless" and not headless_test_mode:
+		return
 	if parent == null or not parent.is_inside_tree():
 		return
 	var particles := GPUParticles3D.new()

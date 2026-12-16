@@ -1,8 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <numeric>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 
 #include "liberty/core/job_system.hpp"
@@ -92,4 +94,40 @@ TEST_CASE("jobs: el pool sigue usable tras una excepcion", "[jobs]") {
     });
     REQUIRE(std::accumulate(hits.begin(), hits.end(), 0) == 8);
   }
+}
+
+// Regresión: dos hilos que llamaban a parallel_for a la vez compartían `body_`,
+// `total_` y `chunk_count_`, y un lote podía repetir o perder bloques del otro.
+// El emisor se serializa con un mutex y cada lote visita sus índices una vez.
+TEST_CASE("jobs: dos emisores concurrentes no mezclan lotes", "[jobs]") {
+  liberty::core::JobSystem jobs(3);
+  const std::size_t count = 2000;
+  constexpr int kRounds = 200;
+  std::atomic<int> rounds_done{0};
+  std::atomic<int> mismatches{0};
+
+  auto emitter = [&] {
+    for (int round = 0; round < kRounds; ++round) {
+      std::vector<int> hits(count, 0);
+      jobs.parallel_for(count, 8, [&hits](std::size_t begin, std::size_t end) {
+        for (std::size_t i = begin; i < end; ++i) {
+          ++hits[i];
+        }
+      });
+      for (const int hit : hits) {
+        if (hit != 1) {
+          mismatches.fetch_add(1, std::memory_order_relaxed);
+        }
+      }
+      rounds_done.fetch_add(1, std::memory_order_relaxed);
+    }
+  };
+
+  std::thread first(emitter);
+  std::thread second(emitter);
+  first.join();
+  second.join();
+
+  REQUIRE(mismatches.load() == 0);
+  REQUIRE(rounds_done.load() == 2 * kRounds);
 }

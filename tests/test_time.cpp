@@ -53,6 +53,24 @@ TEST_CASE("reloj: tiempo negativo no avanza", "[time]") {
   REQUIRE(clock.step_count() == 0);
 }
 
+// Regresión: con fixed_dt <= 0 el bucle no avanzaba, pero el descarte y
+// `alpha()` dividían por cero y el acumulador quedaba en NaN/infinito.
+TEST_CASE("reloj: paso fijo no positivo no avanza ni envenena el estado",
+          "[time]") {
+  FixedStepClock zero(make_config(0.0, 4, 0.25));
+  REQUIRE(zero.advance(1.0) == 0);
+  REQUIRE(zero.step_count() == 0);
+  REQUIRE(zero.accumulator() == 0.0);
+  REQUIRE(zero.alpha() == 0.0);
+
+  FixedStepClock negative(make_config(-1.0 / 60.0, 4, 0.25));
+  REQUIRE(negative.advance(1.0) == 0);
+  REQUIRE(negative.step_count() == 0);
+  REQUIRE(negative.accumulator() == 0.0);
+  REQUIRE(negative.alpha() == 0.0);
+  REQUIRE(negative.dropped_seconds() == 0.0);
+}
+
 TEST_CASE("reloj: independiente del troceado con fracciones exactas",
           "[time]") {
   FixedStepClock per_sixty_fourth(make_config(1.0 / 64.0, 1000, 1000.0));

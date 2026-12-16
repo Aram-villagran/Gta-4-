@@ -93,6 +93,7 @@ func is_serving() -> bool:
 func _refresh_vehicle(delta: float):
 	_search_timer -= delta
 	if _cached_vehicle != null and is_instance_valid(_cached_vehicle) \
+			and _cached_vehicle.is_in_group(&"player_vehicle") \
 			and _search_timer > 0.0:
 		return _cached_vehicle
 	_search_timer = SEARCH_INTERVAL
@@ -104,6 +105,10 @@ func _refresh_vehicle(delta: float):
 func _find_vehicle():
 	for node in AiScheduler.nodes(&"vehicles"):
 		if not is_instance_valid(node):
+			continue
+		# Solo el coche que conduce el jugador: meter a empujones un coche
+		# ajeno en el taller no debe repararlo ni borrar estrellas de búsqueda.
+		if not node.is_in_group(&"player_vehicle"):
 			continue
 		var local: Vector3 = to_local(node.global_position)
 		if absf(local.x) > ZONE_HALF_X or absf(local.z) > ZONE_HALF_Z:
@@ -125,14 +130,20 @@ func _needs_service(vehicle) -> bool:
 func _finish_service(vehicle) -> void:
 	_serving = false
 	_timer = SERVICE_TIME
+	var health = vehicle.get_node_or_null("VehicleHealth") \
+		if is_instance_valid(vehicle) else null
+	# El jugador pudo bajarse o dejar de ser su coche durante los 2 s: entonces
+	# no se cobra ni se toca el vehículo.
+	if health == null or not vehicle.is_in_group(&"player_vehicle") \
+			or not health.has_method("is_damaged") or not health.is_damaged():
+		return
 	if not GlobalMoney.spend(COST):
 		_retry_cooldown = RETRY_DELAY
 		_set_message("Pay 'n' Spray — sin dinero (necesitas $%d)" % COST)
 		_update_status("Sin dinero")
 		return
 
-	var health = vehicle.get_node_or_null("VehicleHealth")
-	if health != null and health.has_method("repair"):
+	if health.has_method("repair"):
 		health.repair()
 	VehiclePaint.repaint(vehicle, VehiclePaint.random_color())
 	WantedManager.set_stars(maxi(WantedManager.stars - STAR_RELIEF, 0))

@@ -43,6 +43,10 @@ class JobSystem {
 
   std::vector<std::thread> workers_;
 
+  // Serializa a los emisores: dos `parallel_for` concurrentes compartirían
+  // `body_`, `total_` y `chunk_count_` y mezclarían bloques de dos lotes.
+  std::mutex submit_mutex_;
+
   // Un solo mutex protege la publicación del lote, el conteo de workers
   // dentro de run_chunks() y la espera del llamante.
   std::mutex work_mutex_;

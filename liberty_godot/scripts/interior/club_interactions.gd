@@ -188,8 +188,18 @@ func _throw_money() -> void:
 		tween.tween_property(bill, "rotation", bill.rotation + Vector3(2.0, 3.0, 0.0), 1.0)
 		tween.chain().tween_callback(bill.queue_free)
 		_money_bags.append(bill)
-	if _money_bags.size() > 24:
-		var old = _money_bags.pop_front()
+	_trim_bills()
+
+
+func _trim_bills() -> void:
+	var write_idx := 0
+	for item in _money_bags:
+		if is_instance_valid(item) and not item.is_queued_for_deletion():
+			_money_bags[write_idx] = item
+			write_idx += 1
+	_money_bags.resize(write_idx)
+	while _money_bags.size() > 24:
+		var old: Node3D = _money_bags.pop_front() as Node3D
 		if is_instance_valid(old):
 			old.queue_free()
 

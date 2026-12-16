@@ -64,6 +64,8 @@ static func _check_ragdoll_settle_guard(check_fn: Callable) -> void:
 	check_fn.call(guard.are_bodies_calm(bones), "RagdollGuard: ignores queued_for_deletion bone")
 	bone_a.queue_free()
 	check_fn.call(not guard.are_bodies_calm(bones), "RagdollGuard: false when no live bodies remain")
+	bone_a.free()
+	bone_b.free()
 
 
 static func _check_vehicle_fuzz_invariants(check_fn: Callable) -> void:

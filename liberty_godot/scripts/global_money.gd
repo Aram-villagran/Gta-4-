@@ -16,12 +16,14 @@ func _on_pickup(_position: Vector3, amount: int) -> void:
 
 
 func add(amount: int) -> void:
+	if amount <= 0:
+		return
 	money += amount
 	emit_signal("money_changed", money)
 
 
 func spend(amount: int) -> bool:
-	if money < amount:
+	if amount <= 0 or money < amount:
 		return false
 	money -= amount
 	emit_signal("money_changed", money)
@@ -29,4 +31,4 @@ func spend(amount: int) -> bool:
 
 
 func can_afford(amount: int) -> bool:
-	return money >= amount
+	return amount > 0 and money >= amount

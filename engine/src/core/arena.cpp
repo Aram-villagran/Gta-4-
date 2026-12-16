@@ -33,7 +33,12 @@ void* LinearArena::allocate(std::size_t size_bytes, std::size_t alignment) {
       (raw + (alignment - 1)) & ~static_cast<std::uintptr_t>(alignment - 1);
   const std::size_t padding = aligned - raw;
 
-  if (offset_ + padding + size_bytes > capacity_) {
+  if (offset_ > capacity_ || padding > capacity_ - offset_) {
+    return nullptr;
+  }
+  // Se compara en dos pasos para que una `size_bytes` enorme no desborde la
+  // suma y dé por válida una reserva que no cabe.
+  if (size_bytes > capacity_ - offset_ - padding) {
     return nullptr;
   }
 

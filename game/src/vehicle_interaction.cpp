@@ -27,8 +27,11 @@ bool VehicleInteraction::driving() const { return driving_; }
 glm::vec3 VehicleInteraction::door_position() const {
   const VehicleConfig& config = vehicle_->config();
   const glm::quat rotation = world_->rotation(vehicle_->body());
+  // La puerta queda fuera del chasis con sitio para la cápsula del jugador:
+  // media anchura real del coche, su radio y la holgura de pie.
   const glm::vec3 door_local(
-      -(config.track_width * 0.5f + kDoorLateralMargin),
+      -(config.half_extents.x + PlayerController::kCapsuleRadius +
+        kDoorLateralMargin),
       -config.half_extents.y, kDoorLongitudinal);
   const glm::vec3 door = vehicle_->position() + rotation * door_local;
 

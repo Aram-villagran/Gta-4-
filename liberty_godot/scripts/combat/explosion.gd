@@ -16,6 +16,8 @@ const VEHICLE_LIFT := 0.35
 ## por encima del centro de masa, así que además de subirlo lo puede volcar.
 const VEHICLE_TIP_OFFSET := 0.4
 
+static var headless_test_mode: bool = false
+
 
 ## Detona en `center` con el efecto completo. `source` queda inmune.
 ## `profile` permite ajustar el daño (borde, núcleo), el empuje físico y el
@@ -110,8 +112,9 @@ static func _push_body(body: RigidBody3D, direction: Vector3, falloff: float,
 static func spawn_effect(host: Node3D, center: Vector3, radius: float) -> void:
 	if host == null or not host.is_inside_tree():
 		return
-	# En headless no se crean partículas, luces, temporizadores ni tweens.
-	if DisplayServer.get_name() == "headless":
+	# En headless no se crean partículas, luces, temporizadores ni tweens,
+	# salvo en modo de prueba para validar la lógica y limpieza de nodos.
+	if DisplayServer.get_name() == "headless" and not headless_test_mode:
 		return
 	var tree := host.get_tree()
 	var particles := GPUParticles3D.new()
@@ -132,9 +135,9 @@ static func spawn_effect(host: Node3D, center: Vector3, radius: float) -> void:
 	mat.emission_sphere_radius = 1.0
 	var ramp := Gradient.new()
 	ramp.set_color(0, Color(1.0, 0.9, 0.3, 1.0))
-	ramp.set_color(0.3, Color(1.0, 0.5, 0.1, 1.0))
-	ramp.set_color(0.7, Color(0.5, 0.2, 0.1, 0.8))
 	ramp.set_color(1, Color(0.1, 0.1, 0.1, 0.0))
+	ramp.add_point(0.3, Color(1.0, 0.5, 0.1, 1.0))
+	ramp.add_point(0.7, Color(0.5, 0.2, 0.1, 0.8))
 	mat.color_ramp = _ramp_texture(ramp)
 	particles.process_material = mat
 	ParticleFX.apply(particles, 1.6)

@@ -23,11 +23,12 @@ signal melee_toggled(active: bool)
 signal witness_call_started(pedestrian, position: Vector3)
 signal witness_call_completed(pedestrian)
 signal player_damaged(amount: float, direction: Vector3)
+signal player_respawned()
 
 var shots_fired_recently: bool = false
 ## Verdadero mientras hay una interfaz abierta (consola de trucos): los
 ## controladores dejan de leer el teclado para no mover al jugador al escribir.
-var ui_blocking: bool = false
+var ui_blocking: int = 0
 ## Verdadero entre la muerte del jugador y su reaparición en el hospital:
 ## bloquea disparo, movimiento, armas y entrada a vehículos.
 var is_player_dead: bool = false
@@ -125,8 +126,25 @@ func emit_player_damaged(amount: float, direction: Vector3) -> void:
 	emit_signal("player_damaged", amount, direction)
 
 
+## El jugador ha revivido en el hospital: los interiores resetan su estado.
+func emit_player_respawned() -> void:
+	emit_signal("player_respawned")
+
+
 func emit_enter_interior(name: String) -> void:
 	emit_signal("enter_interior", name)
+
+
+func push_ui_block() -> void:
+	ui_blocking += 1
+
+
+func pop_ui_block() -> void:
+	ui_blocking = maxi(ui_blocking - 1, 0)
+
+
+func is_ui_blocking() -> bool:
+	return ui_blocking > 0
 
 
 func emit_exit_interior() -> void:

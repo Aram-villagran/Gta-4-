@@ -27,6 +27,9 @@ var _detail_root: Node3D
 var _low_root: Node3D
 var _detail_nodes: Dictionary = {}
 var _low_nodes: Dictionary = {}
+var _detail_cache: Dictionary = {}
+var _low_cache: Dictionary = {}
+var _actor_positions: Array[Vector3] = []
 var _dirty := true
 
 
@@ -90,12 +93,13 @@ func _refresh() -> void:
 	for key in _desired_detail():
 		if not _chunks.has(key):
 			_pending.append(key)
+	_cache_actor_positions()
 	var keep := CityConfig.DETAIL_RADIUS + CityConfig.DETAIL_KEEP
 	for entry in _chunks.keys():
 		var key: Vector2i = entry
 		var dist := Vector2(float(key.x - _center.x),
 			float(key.y - _center.y)).length()
-		if dist <= keep or _has_actor(key):
+		if dist <= keep or _has_actor_cached(key):
 			continue
 		var node := _chunks[key] as Node3D
 		_chunks.erase(key)
@@ -123,24 +127,33 @@ func _spawn(key: Vector2i) -> void:
 	_dirty = true
 
 
-## ¿Hay jugador, coche o policía dentro de la manzana? Entonces no se libera,
-## aunque quede fuera del radio con histéresis. Más allá del alcance del anillo
-## lejano el actor no mantiene su manzana: el suelo de extensión sigue debajo.
-func _has_actor(key: Vector2i) -> bool:
+func _cache_actor_positions() -> void:
+	_actor_positions.clear()
+	var tree := get_tree()
+	if tree == null:
+		return
+	for group in ["player", "player_vehicle", "vehicles", "police"]:
+		for node in tree.get_nodes_in_group(group):
+			if node is Node3D and is_instance_valid(node):
+				_actor_positions.append((node as Node3D).global_position)
+
+
+func _has_actor_cached(key: Vector2i) -> bool:
 	var dist := Vector2(float(key.x - _center.x),
 		float(key.y - _center.y)).length()
 	if dist > CityConfig.LOW_RADIUS + 2.0:
 		return false
 	var center := CityConfig.block_center(key.x, key.y)
 	var half := CityConfig.PITCH * 0.5
-	for group in ["player", "player_vehicle", "vehicles", "police"]:
-		for node in get_tree().get_nodes_in_group(group):
-			if node is Node3D:
-				var point: Vector3 = (node as Node3D).global_position
-				if absf(point.x - center.x) <= half \
-						and absf(point.z - center.z) <= half:
-					return true
+	for point in _actor_positions:
+		if absf(point.x - center.x) <= half and absf(point.z - center.z) <= half:
+			return true
 	return false
+
+
+func _has_actor(key: Vector2i) -> bool:
+	_cache_actor_positions()
+	return _has_actor_cached(key)
 
 
 func _rebuild_detail() -> void:
@@ -148,7 +161,7 @@ func _rebuild_detail() -> void:
 	for entry in _chunks.keys():
 		var key: Vector2i = entry
 		ChunkBuilder.fill_batches(key.x, key.y, batches)
-	_apply_batches(_detail_nodes, _detail_root, batches, "Detail", true)
+	_apply_batches(_detail_nodes, _detail_cache, _detail_root, batches, "Detail", true)
 	_dirty = false
 
 
@@ -166,38 +179,57 @@ func _rebuild_ring2() -> void:
 					or dist > CityConfig.LOW_RADIUS:
 				continue
 			ChunkBuilder.fill_low_batches(col, row, batches)
-	_apply_batches(_low_nodes, _low_root, batches, "Low", false)
+	_apply_batches(_low_nodes, _low_cache, _low_root, batches, "Low", false)
 
 
 ## Vuelca los lotes en un MultiMeshInstance3D por material. Se reutiliza el
-## nodo que ya existe para que el cambio de geometría no parpadee.
-func _apply_batches(nodes: Dictionary, root: Node3D, batches: Dictionary,
-		prefix: String, shadows: bool) -> void:
+## nodo y su MultiMesh si existen, y se omite reconstruir cuando no cambió.
+func _apply_batches(nodes: Dictionary, cache: Dictionary, root: Node3D,
+		batches: Dictionary, prefix: String, shadows: bool) -> void:
 	for material in batches:
 		var transforms := batches[material] as Array
+		if nodes.has(material) and cache.has(material) \
+				and _same_transforms(cache[material] as Array, transforms):
+			continue
+		cache[material] = transforms.duplicate()
+		if nodes.has(material):
+			var existing := (nodes[material] as MultiMeshInstance3D).multimesh
+			_fill_multimesh(existing, transforms)
+			continue
 		var multimesh := MultiMesh.new()
 		multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		var mesh := BoxMesh.new()
 		mesh.size = Vector3.ONE
 		mesh.material = material
 		multimesh.mesh = mesh
-		multimesh.instance_count = transforms.size()
-		for i in transforms.size():
-			multimesh.set_instance_transform(i, transforms[i])
-		if nodes.has(material):
-			(nodes[material] as MultiMeshInstance3D).multimesh = multimesh
-		else:
-			var instance := MultiMeshInstance3D.new()
-			instance.name = "%s_%d" % [prefix, nodes.size()]
-			instance.multimesh = multimesh
-			if not shadows:
-				instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(instance)
-			nodes[material] = instance
+		_fill_multimesh(multimesh, transforms)
+		var instance := MultiMeshInstance3D.new()
+		instance.name = "%s_%d" % [prefix, nodes.size()]
+		instance.multimesh = multimesh
+		if not shadows:
+			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(instance)
+		nodes[material] = instance
 	for material in nodes.keys():
 		if not batches.has(material):
 			(nodes[material] as Node).queue_free()
 			nodes.erase(material)
+			cache.erase(material)
+
+
+func _fill_multimesh(multimesh: MultiMesh, transforms: Array) -> void:
+	multimesh.instance_count = transforms.size()
+	for i in transforms.size():
+		multimesh.set_instance_transform(i, transforms[i])
+
+
+func _same_transforms(a: Array, b: Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in a.size():
+		if a[i] != b[i]:
+			return false
+	return true
 
 
 func _make_root(root_name: String) -> Node3D:

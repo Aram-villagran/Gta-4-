@@ -6,11 +6,17 @@
 
 namespace liberty::core {
 
-EventBus::~EventBus() { clear(); }
+EventBus::~EventBus() {
+  clear();
+  release(dispatching_);
+}
 
 void EventBus::dispatch() {
   LIBERTY_ZONE_SCOPED("EventBus::dispatch");
-  for (const Envelope& envelope : queue_) {
+  // Se reparte una cola local: si un handler publica, su evento no invalida el
+  // iterador ni se descarta al vaciar la cola original.
+  queue_.swap(dispatching_);
+  for (const Envelope& envelope : dispatching_) {
     const auto it = handlers_.find(envelope.type);
     if (it == handlers_.end()) {
       continue;
@@ -21,17 +27,19 @@ void EventBus::dispatch() {
       handler(payload);
     }
   }
-  clear();
+  release(dispatching_);
 }
 
-void EventBus::clear() {
-  for (Envelope& envelope : queue_) {
+void EventBus::clear() { release(queue_); }
+
+void EventBus::release(std::vector<Envelope>& queue) {
+  for (Envelope& envelope : queue) {
     if (envelope.heap != nullptr) {
       envelope.destroy(envelope.heap);
       envelope.heap = nullptr;
     }
   }
-  queue_.clear();
+  queue.clear();
 }
 
 std::size_t EventBus::next_type_id() {
