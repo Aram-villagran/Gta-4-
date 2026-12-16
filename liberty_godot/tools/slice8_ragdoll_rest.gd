@@ -8,8 +8,9 @@ extends RefCounted
 const SPAWNER := "res://scripts/pedestrian/ragdoll_spawner.gd"
 const HUGE := Vector3(400.0, 300.0, -500.0)
 
-const WAIT_REST := 4.0
+const WAIT_REST := 20.0
 var _waited := 0.0
+var _frozen: Array[Node] = []
 ## Calma física real de los huesos durante la espera, además del reposo dormido.
 var _settle_guard: RagdollSettleGuard = RagdollSettleGuard.new(WAIT_REST, 4)
 var _tree: SceneTree = null
@@ -33,6 +34,7 @@ func spawn_step() -> void:
 	if _player == null or _spawner == null:
 		_check.call(false, "hay jugador y generador de ragdolls")
 		return
+	_freeze_traffic(true)
 	_check.call(_spawner.capped_impulse(HUGE).length() <= _spawner.MAX_IMPULSE + 0.001,
 		"el impulso de muerte tiene tope (%.0f → %.0f)" % [HUGE.length(), _spawner.capped_impulse(HUGE).length()])
 	var side: Vector3 = _player.global_transform.basis.x
@@ -118,6 +120,7 @@ func still_step() -> void:
 			drift = maxf(drift, bones[i].global_position.distance_to(before[i]))
 		_check.call(drift < 0.01 and _asleep(body) and _max_speed(body) < 0.05,
 			"el ragdoll del %s ya no vibra (%.4f m)" % [pair[1], drift])
+	_freeze_traffic(false)
 	if _npc != null and is_instance_valid(_npc):
 		_npc.queue_free()
 	_player.call("_clear_ragdoll")
@@ -126,6 +129,25 @@ func still_step() -> void:
 		rig.set_target(_player, false)
 	_npc = null
 	_own = null
+
+
+## Detiene tráfico y peatones de la ciudad durante la ventana de reposo:
+## un roce ajeno reinicia la calma de los huesos y alarga la espera.
+func _freeze_traffic(freeze: bool) -> void:
+	if not freeze:
+		for node in _frozen:
+			if is_instance_valid(node):
+				node.process_mode = Node.PROCESS_MODE_INHERIT
+				if node.has_meta(&"loco_layer"): node.collision_layer = int(node.get_meta(&"loco_layer"))
+		_frozen.clear()
+		return
+	for node in _tree.get_nodes_in_group(&"vehicles") + _tree.get_nodes_in_group(&"pedestrians"):
+		if node.process_mode != Node.PROCESS_MODE_DISABLED:
+			node.process_mode = Node.PROCESS_MODE_DISABLED
+			if node is CollisionObject3D:
+				node.set_meta(&"loco_layer", node.collision_layer)
+				node.collision_layer = 0
+			_frozen.append(node)
 
 
 func _bones(body: Node) -> Array[PhysicalBone3D]:
