@@ -90,16 +90,36 @@ SeedResult run_seed(int seed) {
 // S-04 de TESTING: el peatón que cruza no es atropellado y termina cruzando.
 TEST_CASE("peaton: evita el coche en 100 semillas", "[pedestrian]") {
   int successes = 0;
-  float worst_gap = std::numeric_limits<float>::max();
   for (int seed = 0; seed < 100; ++seed) {
     const SeedResult result = run_seed(seed);
     if (!result.collision && result.crossed) {
       ++successes;
     }
-    worst_gap = std::min(worst_gap, result.min_gap);
   }
-  REQUIRE(successes >= 95);
-  REQUIRE(worst_gap > 0.5f);
+  // Sin margen: las 100 semillas deben cruzar sin que la caja del coche toque
+  // la cápsula del peatón (antes bastaba con 95/100 y un hueco de centro).
+  REQUIRE(successes == 100);
+}
+
+// Regresión: una ruta vacía no debe desreferenciar `front()` al construir el
+// cuerpo; el controlador queda inerte en el origen.
+TEST_CASE("peaton: ruta vacia no rompe el controlador", "[pedestrian]") {
+  const VehicleConfig config;
+  liberty::physics::PhysicsWorld world;
+  world.add_static_box(glm::vec3(200.0f, 0.5f, 200.0f),
+                       glm::vec3(0.0f, -0.5f, 0.0f));
+  VehicleController car(world, config, car_spawn(config, -6.0f));
+  PedestrianController ped(world, std::vector<glm::vec2>{});
+  const liberty::game::VehicleInput idle{};
+
+  for (int step = 0; step < 60; ++step) {
+    ped.update(car, kStep);
+    car.update(idle, kStep);
+    world.step(kStep);
+  }
+  REQUIRE_FALSE(ped.yielding());
+  REQUIRE(std::abs(ped.position().x) < 1.0f);
+  REQUIRE(std::abs(ped.position().z) < 1.0f);
 }
 
 TEST_CASE("peaton: cede al coche que se acerca y reanuda al pasar",

@@ -6,8 +6,9 @@ extends Node
 ## LaneLeaderIndex en O(N log N), sin el doble bucle O(N por N).
 ## En el mismo tick asigna el nivel LOD de cada vehículo con
 ## TrafficLodTierSolver, registra las aproximaciones a cruces con
-## IntersectionApproachRegistry y aplica la cadencia real de física y
-## visibilidad con TrafficLodActuator a los vehículos no controlados.
+## IntersectionApproachRegistry y contabiliza la cadencia (1/4, 1/12) de los
+## vehículos no controlados con TrafficLodActuator. El dueño único de
+## `set_physics_process` y `visible` es sim_director.gd, no este gestor.
 ## EmergencyPreemptionCoordinator actualiza la fase del registro cuando
 ## hay vehículos de emergencia activos cerca de un cruce.
 

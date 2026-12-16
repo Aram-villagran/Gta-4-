@@ -163,6 +163,8 @@ func _estado(id: int, grupo: String) -> Dictionary:
 	return est
 func _cambiar_nivel(entidad: Node3D, est: Dictionary, nivel: int) -> void:
 	var antes := entidad.global_position; var anterior := int(est["nivel"])
+	# Dueño único de `set_physics_process` y `visible` para tráfico y peatones:
+	# TrafficLodActuator solo contabiliza la cadencia y no compite por el nodo.
 	if anterior == Niveles.OUT and nivel != Niveles.OUT: entidad.visible = true
 	if nivel == Niveles.FULL or nivel == Niveles.SIMPLIFIED:
 		_soltar_vehiculo(entidad); _reanudar(entidad, est)

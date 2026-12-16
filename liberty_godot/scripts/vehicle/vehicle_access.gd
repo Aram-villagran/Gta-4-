@@ -22,13 +22,19 @@ const DOOR_RADIUS := 0.35
 const DOOR_MASK := 1 | 2
 
 
-## ¿Se puede subir el jugador a este vehículo ahora mismo?
+## ¿Se puede subir el jugador a este vehículo ahora mismo? Rechaza cualquiera
+## que no exponga ningún soporte de control jugable (`controlled`,
+## `VehicleHealth` o `speed_kmh()`), como el blindado policial: sin esto el
+## jugador queda con el prompt de abordaje puesto y el HUD lanza errores al
+## pulsar E (GD-1).
 static func can_board(vehicle) -> bool:
 	if not is_instance_valid(vehicle) or not (vehicle is VehicleBody3D) or not vehicle.is_inside_tree():
 		return false
 	if vehicle.is_in_group(&"wrecks") or vehicle.is_in_group(&"player_vehicle"):
 		return false
 	var salud = vehicle.get_node_or_null(^"VehicleHealth")
+	if vehicle.get(&"controlled") == null and salud == null and not vehicle.has_method(&"speed_kmh"):
+		return false
 	return salud == null or salud.get(&"health") == null or float(salud.get(&"health")) > 0.0
 
 

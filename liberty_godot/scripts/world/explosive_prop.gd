@@ -208,8 +208,8 @@ func _spawn_warning() -> void:
 	mat.scale_max = 0.22
 	var ramp := Gradient.new()
 	ramp.set_color(0, Color(1.0, 0.75, 0.2, 1.0))
-	ramp.set_color(0.4, Color(0.9, 0.3, 0.05, 0.9))
 	ramp.set_color(1, Color(0.12, 0.12, 0.12, 0.0))
+	ramp.add_point(0.4, Color(0.9, 0.3, 0.05, 0.9))
 	var texture := GradientTexture1D.new()
 	texture.gradient = ramp
 	mat.color_ramp = texture

@@ -32,12 +32,14 @@ const DECAY_FLOOR := 0.5
 const SHOT_CAP := 10.0
 const SHOT_WINDOW := 1.0
 
+## Matar a un policía (solo si lo mata el jugador): el delito más grave.
+const POLICE_KILLED_DELTA := 40.0
 const CRIME_DELTAS := {
 	"civilian_killed": 25.0,
 	"police_shot": 30.0,
 	"police_injured": 30.0,
 	"police_rehit": 8.0,
-	"police_killed": 40.0,
+	"police_killed": POLICE_KILLED_DELTA,
 	"vehicle_destroyed": 15.0,
 	"vehicle_stolen": 10.0,
 	"car_theft": 10.0,

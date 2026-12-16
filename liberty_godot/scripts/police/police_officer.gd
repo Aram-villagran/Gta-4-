@@ -213,9 +213,10 @@ func _shoot_at_target() -> void:
 	if not result.is_empty() and result.collider != _player_target:
 		return  # Obstáculo en medio
 
-	# Aplicar daño al jugador (si tiene método)
+	# Aplicar daño al jugador (si tiene método). El disparo es de la policía:
+	# marcar `from_player` convertiría el impacto en un delito del propio jugador.
 	if _player_target.has_method("take_damage"):
-		_player_target.take_damage(DAMAGE, dir * 4.0, true)
+		_player_target.take_damage(DAMAGE, dir * 4.0, false)
 
 	# Efecto de disparo
 	SfxManager.play_gunshot(0, from)
@@ -250,10 +251,13 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bo
 	if from_player:
 		WantedManager.add_crime("police_shot")
 	if _health <= 0.0:
-		_die(impulse)
+		_die(impulse, from_player)
 
 
-func _die(impulse: Vector3) -> void:
+## Muerte por el jugador: delito `police_killed` (+40 en ThreatRules).
+func _die(impulse: Vector3, from_player: bool = false) -> void:
+	if from_player:
+		WantedManager.add_crime("police_killed")
 	_active = false
 	set_physics_process(false)
 	# Un agente muerto no cuenta como policía cerca (WantedManager) ni como

@@ -11,6 +11,7 @@ concurrency:
 
 env:
   GODOT_VERSION: 4.7.1
+  VCPKG_COMMIT: 9eec002df1cd109f8f104cd966a763daf9751489  # tag 2026.10.16
 
 jobs:
   cpp-build-test:
@@ -32,12 +33,14 @@ jobs:
       - name: Preparar vcpkg
         shell: pwsh
         run: |
-          git clone --depth 1 https://github.com/microsoft/vcpkg.git "$env:VCPKG_ROOT"
+          git init "$env:VCPKG_ROOT"
+          git -C "$env:VCPKG_ROOT" fetch --depth 1 https://github.com/microsoft/vcpkg.git "$env:VCPKG_COMMIT"
+          git -C "$env:VCPKG_ROOT" checkout FETCH_HEAD
           & "$env:VCPKG_ROOT/bootstrap-vcpkg.bat" -disableMetrics
           New-Item -ItemType Directory -Force "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
 
       - name: Configurar
-        run: cmake --preset windows
+        run: cmake --preset windows -G "Visual Studio 17 2022"
 
       - name: Compilar (Release)
         run: cmake --build --preset release
@@ -86,7 +89,7 @@ jobs:
           set -o pipefail
           for i in 1 2 3; do
             ./godot --headless --path liberty_godot --script res://tools/slice2_smoke.gd 2>&1 | tee "smoke-$i.log"
-            grep -q "1218 comprobaciones, todas correctas" "smoke-$i.log"
+            grep -q "1239 comprobaciones, todas correctas" "smoke-$i.log"
           done
 
   cpp-sanitize-address:
@@ -100,7 +103,9 @@ jobs:
 
       - name: Preparar vcpkg
         run: |
-          git clone --depth 1 https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+          git init "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" fetch --depth 1 https://github.com/microsoft/vcpkg.git "$VCPKG_COMMIT"
+          git -C "$VCPKG_ROOT" checkout FETCH_HEAD
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
 
       - name: Configurar (ASan/UBSan)
@@ -113,8 +118,8 @@ jobs:
           -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
           -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
 
-      - name: Compilar liberty_core y liberty_tests
-        run: cmake --build build-asan --target liberty_tests -j
+      - name: Compilar liberty_tests y test_physics_bubble
+        run: cmake --build build-asan --target liberty_tests test_physics_bubble -j
 
       - name: Tests con ASan/UBSan
         run: ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 ctest --test-dir build-asan --output-on-failure
@@ -130,7 +135,9 @@ jobs:
 
       - name: Preparar vcpkg
         run: |
-          git clone --depth 1 https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+          git init "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" fetch --depth 1 https://github.com/microsoft/vcpkg.git "$VCPKG_COMMIT"
+          git -C "$VCPKG_ROOT" checkout FETCH_HEAD
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
 
       - name: Configurar (TSan)
@@ -143,8 +150,8 @@ jobs:
           -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
           -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=thread"
 
-      - name: Compilar liberty_core y liberty_tests
-        run: cmake --build build-tsan --target liberty_tests -j
+      - name: Compilar liberty_tests y test_physics_bubble
+        run: cmake --build build-tsan --target liberty_tests test_physics_bubble -j
 
       - name: Tests con TSan
         run: TSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-tsan --output-on-failure

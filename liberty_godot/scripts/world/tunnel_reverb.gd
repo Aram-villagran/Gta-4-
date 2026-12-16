@@ -214,6 +214,11 @@ func reverb_wet() -> float:
 func effect_index() -> int:
 	return _effect_index
 
+## El efecto de reverb sigue siendo el que este túnel registró en el bus
+## Master (no se duplicó ni lo reemplazó otro sistema).
+func effect_valid() -> bool:
+	return _effect_valid()
+
 ## Comprueba si un punto en coordenadas de mundo está dentro del túnel.
 func is_inside(point: Vector3) -> bool:
 	return tunnel_bounds().has_point(point)

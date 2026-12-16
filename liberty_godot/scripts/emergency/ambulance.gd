@@ -85,8 +85,8 @@ func arrive_now() -> void:
 func revive_now() -> bool:
 	if not _is_target_valid() or not _target.is_downed():
 		return false
+	# pedestrian_revived lo emite solo el peatón en revive() (dueño del estado).
 	_target.revive()
-	GlobalSignals.emit_pedestrian_revived(_target)
 	_revived = true
 	_begin_leave()
 	return true
@@ -134,8 +134,7 @@ func _start_arrival() -> void:
 
 func _finish_revive() -> void:
 	if _is_target_valid() and _target.is_downed():
-		_target.revive()
-		GlobalSignals.emit_pedestrian_revived(_target)
+		_target.revive()  # emite pedestrian_revived el propio peatón
 		_revived = true
 	_begin_leave()
 

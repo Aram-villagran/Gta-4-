@@ -220,8 +220,8 @@ func _hit_target(collider, hit_pos: Vector3, normal: Vector3,
 		var killed: bool = collider.has_method("get_state") \
 			and collider.call("get_state") == "dead"
 		hit_confirmed.emit(headshot or killed)
+		# vehicle_damaged lo emite solo VehicleHealth vía DamageUtil.
 		if collider.is_in_group("vehicles"):
-			GlobalSignals.emit_vehicle_damaged(collider, damage)
 			_hit_tire(collider, hit_pos)
 
 ## Un disparo que pasa cerca de una llanta la revienta.

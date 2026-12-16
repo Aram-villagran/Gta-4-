@@ -52,6 +52,10 @@ float IntersectionFsm::update(const RoadNetwork& network, LaneId lane,
   const float standoff =
       config_.stop_line_offset + config_.front_offset + config_.stop_margin;
   const float gap = std::max(remaining - standoff, 0.0f);
+  // El morro sigue antes de la línea de parada: el coche no ha entrado aún en
+  // la caja del cruce, aunque el semáforo ya no le diera distancia para frenar.
+  const bool before_line =
+      remaining > config_.stop_line_offset + config_.front_offset;
   const SignalState color = signal_->state(lane);
   last_controlled_ = true;
 
@@ -74,7 +78,15 @@ float IntersectionFsm::update(const RoadNetwork& network, LaneId lane,
 
   if (state_ == IntersectionState::Cross) {
     // Se comprometió con verde o ámbar antes de que cambiara el color: termina
-    // de cruzar y no cuenta como violación.
+    // de cruzar y no cuenta como violación. Si un líder lo ha detenido antes
+    // de la línea, no ha invadido el cruce: deja de estar comprometido y
+    // vuelve a esperar, para no colarse cuando el líder arranque en rojo.
+    if (before_line && speed <= config_.stop_speed) {
+      state_ = IntersectionState::Wait;
+      violation_pending_ = color == SignalState::Red;
+      stop_committed_ = true;
+      return 0.0f;
+    }
     violation_pending_ = false;
     return kNoLimit;
   }

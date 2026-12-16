@@ -5,7 +5,7 @@ extends Node3D
 ## está lejos, así que aquí solo se elige el más próximo con texto válido.
 
 const GROUP := &"interactables"
-## Un barrido sirve a prompt_for e interact durante este intervalo (~10 Hz).
+## Un barrido sirve a get_prompt e interact durante este intervalo (~10 Hz).
 const REFRESH_MS := 100
 ## La lista del grupo se cachea y solo se renueva cuando cambia su tamaño.
 var _nodes: Array[Node] = []
@@ -52,11 +52,22 @@ func _refresh(player) -> void:
 
 
 ## Texto que debe mostrar el HUD, o "" si no hay nada al alcance.
-func prompt_for(player) -> String:
+func get_prompt(player) -> String:
 	if player == null or not is_instance_valid(player):
 		return ""
 	_refresh(player)
 	return _best_text
+
+
+## ¿La interacción activa necesita ir dentro de un vehículo? (carrera,
+## aparcar en el piso franco, taller de mejoras). GameManager la prioriza
+## sobre la salida del coche al pulsar E.
+func active_requires_vehicle() -> bool:
+	if _best == null or not is_instance_valid(_best):
+		return false
+	if not _best.has_method("requires_vehicle"):
+		return false
+	return bool(_best.requires_vehicle())
 
 
 ## Ejecuta la interacción más cercana y devuelve su mensaje.

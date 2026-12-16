@@ -31,6 +31,8 @@ var _search_center := Vector3.ZERO
 var _seen_signature := ""
 var _incident_time := NEVER
 var _incident_pos := Vector3.ZERO
+var _civilian_counted_time := NEVER
+var _civilian_counted_pos := Vector3.ZERO
 var _incident_base := 0.0
 var _incident_deltas: Array[float] = []
 var _shot_budget := ThreatRules.SHOT_CAP
@@ -43,10 +45,8 @@ var _refuge_point := Vector3.ZERO
 ## Ritmo de decaimiento dentro del refugio: 0 lo congela, 1.25 es un 25 % más rápido.
 var _refuge_rate := 0.0
 
-
 func _ready() -> void:
 	GlobalSignals.civilian_killed.connect(_on_civilian_killed)
-
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -90,10 +90,8 @@ func set_stars(level: int) -> void:
 	_incident_time = NEVER
 	_sync()
 
-
 func get_stars() -> int:
 	return stars
-
 
 func add_crime(crime_type: String, model_id := "") -> void:
 	# Herir o disparar a un policía comparte la regla de reincidencia.
@@ -125,10 +123,8 @@ func add_police_hit() -> void:
 	_police_hit_time = _time
 	_apply_delta(delta, _player_pos())
 
-
 func add_impact(mass: float, speed_change: float) -> void:
 	_apply_delta(ThreatRules.impact_delta(mass, speed_change), _player_pos())
-
 
 func add_mass_destruction(mass: float) -> void:
 	_apply_delta(ThreatRules.mass_delta(mass), _player_pos())
@@ -162,7 +158,6 @@ func apply_witness_load(pos: Vector3, load: float, min_threat: float) -> void:
 	_incident_time = NEVER
 	_sync()
 
-
 func search_center() -> Vector3:
 	return _refuge_point if _refuge else _search_center
 
@@ -173,10 +168,8 @@ func set_refuge(active: bool, point := Vector3.ZERO) -> void:
 	_refuge_point = point
 	_refuge_rate = _refuge_rate if active else 0.0
 
-
 func set_refuge_rate(rate: float) -> void:
 	_refuge_rate = maxf(rate, 0.0)
-
 
 func in_refuge() -> bool:
 	return _refuge
@@ -197,7 +190,6 @@ func recognized() -> bool:
 		return true
 	return _state == ThreatRules.STATE_LOCKDOWN and _lockdown_contact >= LOCKDOWN_TIME
 
-
 func threat_state() -> String:
 	return _state
 
@@ -206,9 +198,9 @@ func threat_state() -> String:
 func unseen_for() -> float:
 	return _time - _last_seen_time
 
-
 func clear_wanted() -> void:
 	_seen_signature = ""
+	_civilian_counted_time = NEVER
 	_last_crime_seen_time = NEVER
 	_lockdown_contact = 0.0
 	heat_model.reset()
@@ -246,7 +238,6 @@ func _sync() -> void:
 	stars = level
 	GlobalSignals.emit_wanted_level_changed(stars)
 
-
 func _police_near(radius: float) -> bool:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:
@@ -277,7 +268,6 @@ func _current_signature() -> String:
 		return "ped:%s" % String(custom.call("current_name"))
 	return "ped:%d" % player.get_instance_id()
 
-
 func _car_paint(car: Node3D) -> String:
 	var paint := String(car.get_meta("paint_id", ""))
 	if not paint.is_empty():
@@ -287,11 +277,17 @@ func _car_paint(car: Node3D) -> String:
 	var material := mesh.material as StandardMaterial3D if mesh != null else null
 	return material.albedo_color.to_html(false) if material != null else "base"
 
-
 func _player_pos() -> Vector3:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	return player.global_position if player != null else Vector3.ZERO
 
 
+## El +25 inmediato de esta muerte ya se aplicó aquí: el testigo no lo repite.
+func civilian_killed_already_counted(pos: Vector3) -> bool:
+	return _time - _civilian_counted_time <= 2.0 \
+		and pos.distance_to(_civilian_counted_pos) <= ThreatRules.GROUP_RADIUS
+
 func _on_civilian_killed(_killer) -> void:
+	_civilian_counted_time = _time
+	_civilian_counted_pos = _player_pos()
 	add_crime("civilian_killed")

@@ -66,6 +66,13 @@ public:
         return phase_ == SignalPhase::EwGreen;
     }
 
+    /// Eje que esta preempción está favoreciendo ahora mismo (válido solo si
+    /// `preempt_active()` es verdadero). Es la autoridad que `TrafficFleet`
+    /// debe consultar antes de pedirle verde a `TrafficSignal`: así nunca hay
+    /// dos ejes compitiendo por el mismo semáforo en el mismo tick.
+    [[nodiscard]] constexpr RoadAxis preempted_axis() const noexcept { return preempt_target_axis_; }
+    [[nodiscard]] constexpr bool preempt_active() const noexcept { return preempt_active_; }
+
     [[nodiscard]] constexpr std::size_t approach_count(RoadAxis axis) const noexcept {
         return (axis == RoadAxis::NorthSouth) ? ns_count_ : ew_count_;
     }

@@ -31,16 +31,13 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_money = tree.root.get_node_or_null("GlobalMoney")
 	_wanted = tree.root.get_node_or_null("WantedManager")
 	_signals = tree.root.get_node_or_null("GlobalSignals")
-
 func finished() -> bool:
 	return _done
-
 func advance(_delta: float) -> void:
 	if _started or _check.is_null():
 		return
 	_started = true
 	_run()
-
 func _run() -> void:
 	await _locals()
 	await _store_rob()
@@ -53,7 +50,6 @@ func _run() -> void:
 	_ghost_crimes()
 	_damage_feedback()
 	_done = true
-
 ## [108] Los cuatro locales entran y salen con la E, con el jugador teletransportado.
 func _locals() -> void:
 	print("[108] 4D: locales entrables")
@@ -126,10 +122,14 @@ func _pawn_trade() -> void:
 	_check.call(String(pawn.call("sell_scrap", _player)) == "No llevas nada que vender",
 		"sin chatarra, la casa de empeño no paga nada")
 	_money.call("add", 200)
+	var before_ammo := int(_money.get("money"))
 	_player.global_position = pawn.call("door_position") + Vector3(0.0, 1.0, 0.0)
 	pawn.call("interact", _player)
 	pawn.call("buy_ammo", _player)
-	_check.call(int(_money.get("money")) >= 0,
+	var charge := before_ammo - int(_money.get("money"))
+	pawn.call("buy_ammo", _player)
+	var after_ammo := int(_money.get("money"))
+	_check.call(charge > 0 and before_ammo - charge - after_ammo == charge and after_ammo >= 0,
 		"la munición se cobra una sola vez y sin dejar saldo negativo")
 	pawn.call("interact", _player)
 	_money.call("spend", 200)

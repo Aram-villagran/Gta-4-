@@ -81,13 +81,19 @@ func _label(text: String, size: int, color: Color) -> Label:
 	return label
 
 
+func _exit_tree() -> void:
+	if _open:
+		_open = false
+		GlobalSignals.pop_ui_block()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or event.echo or not event.pressed:
 		return
 	var key := (event as InputEventKey).physical_keycode
 	if key == KEY_F2 or (_open and key == KEY_ESCAPE):
 		# Con la consola de trucos abierta no se pisa su panel.
-		if not _open and GlobalSignals.ui_blocking:
+		if not _open and GlobalSignals.is_ui_blocking():
 			return
 		_toggle()
 		get_viewport().set_input_as_handled()
@@ -99,11 +105,12 @@ func _toggle() -> void:
 	if _open:
 		_prev_mouse = Input.mouse_mode
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		GlobalSignals.ui_blocking = true
+		GlobalSignals.push_ui_block()
 		(_buttons[_current] as Button).grab_focus()
 	else:
-		Input.mouse_mode = _prev_mouse
-		GlobalSignals.ui_blocking = false
+		GlobalSignals.pop_ui_block()
+		if not GlobalSignals.is_ui_blocking():
+			Input.set_mouse_mode(_prev_mouse)
 
 
 func _pick(id: String) -> void:

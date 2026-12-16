@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
+#include <limits>
 
 #include "liberty/core/arena.hpp"
 #include "liberty/core/object_pool.hpp"
@@ -40,6 +41,15 @@ TEST_CASE("arena: rechaza alineaciones invalidas y tamano cero",
   LinearArena arena(256);
   REQUIRE(arena.allocate(16, 3) == nullptr);
   REQUIRE(arena.allocate(0, 8) == nullptr);
+}
+
+// Regresión: `offset + padding + size` podía desbordar `size_t` y dar por buena
+// una reserva imposible; la comparación se hace sin sumar los tres términos.
+TEST_CASE("arena: un tamano enorme no desborda la capacidad", "[memory]") {
+  LinearArena arena(256);
+  REQUIRE(arena.allocate(std::numeric_limits<std::size_t>::max(), 8) ==
+          nullptr);
+  REQUIRE(arena.used() == 0);
 }
 
 namespace {

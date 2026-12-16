@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -141,4 +142,67 @@ TEST_CASE("trafico: veinte coches en el anillo circulan sin colisiones",
   REQUIRE(min_center_gap > 2.0f);
   REQUIRE(speed_sum / static_cast<float>(speed_samples) > 3.0f);
   REQUIRE(changes >= 40);
+}
+
+namespace {
+
+struct FleetSample {
+  glm::vec3 position{0.0f};
+  float speed = 0.0f;
+  float gap = 0.0f;
+  float target_speed = 0.0f;
+};
+
+/// Cuatro carriles paralelos sin contacto entre sí y sin intersecciones: los
+/// coches solo dependen de su propio carril y del que llevan delante. Con dos
+/// coches por carril todos caen en FULL, así que ningún coche se salta ticks
+/// de IA y el resultado solo puede depender del orden de iteración.
+std::vector<FleetSample> run_parallel_fleet(const std::vector<TrafficCarSpawn>& spawns) {
+  PhysicsWorld world;
+  add_long_ground(world);
+  RoadNetwork network;
+  for (int i = 0; i < 4; ++i) {
+    const auto start = network.add_node(glm::vec2(-30.0f + 20.0f * i, 0.0f));
+    const auto end = network.add_node(glm::vec2(-30.0f + 20.0f * i, 100.0f));
+    static_cast<void>(network.add_lane(start, end));
+  }
+
+  TrafficFleet fleet(world, network, VehicleConfig{}, spawns);
+  for (int step = 0; step < 600; ++step) {
+    fleet.update(kStep);
+  }
+
+  std::vector<FleetSample> samples;
+  samples.reserve(fleet.car_count());
+  for (std::size_t i = 0; i < fleet.car_count(); ++i) {
+    samples.push_back({fleet.car_position(i), fleet.car_speed(i),
+                       fleet.gap_ahead(i), fleet.target_speed(i)});
+  }
+  return samples;
+}
+
+}  // namespace
+
+TEST_CASE("trafico: el orden de creacion no altera la simulacion",
+          "[traffic][determinism]") {
+  // Mismos ocho coches (dos por carril) en orden de creacion directo e inverso.
+  std::vector<TrafficCarSpawn> spawns;
+  for (LaneId lane = 0; lane < 4; ++lane) {
+    spawns.push_back({lane, 95.0f, 0.0f});
+    spawns.push_back({lane, 60.0f, 0.0f});
+  }
+  std::vector<TrafficCarSpawn> reversed(spawns.rbegin(), spawns.rend());
+
+  const std::vector<FleetSample> direct = run_parallel_fleet(spawns);
+  const std::vector<FleetSample> inverse = run_parallel_fleet(reversed);
+  REQUIRE(direct.size() == inverse.size());
+
+  for (std::size_t i = 0; i < direct.size(); ++i) {
+    const FleetSample& a = direct[i];
+    const FleetSample& b = inverse[direct.size() - 1 - i];
+    REQUIRE(glm::distance(a.position, b.position) < 1.0e-4f);
+    REQUIRE(std::abs(a.speed - b.speed) < 1.0e-4f);
+    REQUIRE((a.gap == b.gap || std::abs(a.gap - b.gap) < 1.0e-4f));
+    REQUIRE(std::abs(a.target_speed - b.target_speed) < 1.0e-4f);
+  }
 }

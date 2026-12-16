@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 #include <glm/geometric.hpp>
@@ -230,4 +231,25 @@ TEST_CASE("fisica: superar el limite de cuerpos devuelve un id invalido",
   }
   REQUIRE(created == 4096);
   REQUIRE_FALSE(last.valid());
+}
+
+// Regresión: una masa no positiva o no finita hace que Jolt calcule una inercia
+// inválida y contamine todo el mundo físico. El cuerpo se rechaza con un id
+// inválido, igual que cuando se agota el pool.
+TEST_CASE("fisica: masa invalida devuelve un id invalido", "[physics]") {
+  liberty::physics::PhysicsWorld world;
+  const glm::vec3 position(0.0f, 1.0f, 0.0f);
+
+  REQUIRE_FALSE(
+      world.add_dynamic_box(glm::vec3(0.5f), position, 0.0f).valid());
+  REQUIRE_FALSE(
+      world.add_dynamic_box(glm::vec3(0.5f), position, -3.0f).valid());
+  REQUIRE_FALSE(world
+                    .add_dynamic_box(glm::vec3(0.5f), position,
+                                     std::numeric_limits<float>::quiet_NaN())
+                    .valid());
+  REQUIRE_FALSE(world
+                    .add_dynamic_sphere(0.5f, position, 0.0f, glm::vec3(0.0f),
+                                        false)
+                    .valid());
 }

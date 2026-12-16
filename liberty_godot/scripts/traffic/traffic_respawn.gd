@@ -26,6 +26,10 @@ static func recycle(vehicle, waypoint: Vector3) -> bool:
 	vehicle._panic_timer = 0.0
 	vehicle._throttle = 0.0
 	vehicle._braking = false
+	# Recién recolocado no ha chocado: sin esto la caída de velocidad a cero se
+	# leía como impacto y se perdían capó y puertas al reaparecer.
+	if vehicle._extras != null and vehicle._extras.has_method("reset_impact"):
+		vehicle._extras.reset_impact()
 	return true
 
 

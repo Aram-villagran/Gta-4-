@@ -28,7 +28,10 @@ class FixedStepClock {
   /// Alimenta tiempo de pared transcurrido y devuelve el número de pasos a
   /// ejecutar. Debe llamarse una vez por frame.
   int advance(double elapsed_seconds) {
-    if (!(elapsed_seconds > 0.0)) {
+    // Un paso no positivo no divide el tiempo en tramos: sin esta guarda el
+    // bucle de abajo nunca avanzaría pero `alpha()` y el descarte dividirían
+    // por cero y envenenarían el acumulador con NaN/infinito.
+    if (!(elapsed_seconds > 0.0) || !(config_.fixed_dt > 0.0)) {
       return 0;
     }
     if (elapsed_seconds > config_.max_elapsed_clamp) {

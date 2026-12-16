@@ -88,7 +88,7 @@ func _pitch_check() -> void:
 
 func _aim_rifle() -> void:
 	if _signals != null:
-		_signals.ui_blocking = true
+		_signals.push_ui_block()
 	if _ws != null:
 		_ws._aiming = true
 		_ws._switch_weapon(WeaponDefs.RIFLE)
@@ -120,7 +120,7 @@ func _sniper_zoom() -> void:
 
 func _aim_stopped() -> void:
 	if _signals != null:
-		_signals.ui_blocking = false
+		_signals.pop_ui_block()
 	if _ws != null:
 		_ws._aiming = false
 		_ws._switch_weapon(WeaponDefs.PISTOL)
@@ -288,7 +288,7 @@ func _cleanup() -> void:
 	if _wanted != null:
 		_wanted.set_stars(0)
 	if _signals != null:
-		_signals.ui_blocking = false
+		_signals.ui_blocking = 0
 	if _ws != null:
 		_ws._aiming = false
 		_ws._switch_weapon(WeaponDefs.PISTOL)

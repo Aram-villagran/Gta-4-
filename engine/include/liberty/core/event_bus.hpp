@@ -16,7 +16,9 @@ namespace liberty::core {
 ///   para cada evento, en orden de suscripción.
 /// - Los eventos pequeños (<= 64 bytes, alineación <= 16) se guardan en línea
 ///   sin asignación; los grandes usan heap.
-/// - No es seguro publicar desde un handler ni suscribirse durante dispatch.
+/// - Publicar desde un handler es seguro: el evento se encola y se entrega en
+///   el siguiente `dispatch`. Suscribirse durante el reparto sí es un error
+///   (invalida el vector de handlers que se está recorriendo).
 class EventBus {
  public:
   static constexpr std::size_t inline_size = 64;
@@ -58,7 +60,8 @@ class EventBus {
     queue_.push_back(envelope);
   }
 
-  /// Entrega todos los eventos pendientes y vacía la cola.
+  /// Entrega todos los eventos pendientes y vacía la cola. Lo que un handler
+  /// publique durante el reparto queda encolado para la siguiente llamada.
   void dispatch();
 
   /// Descarta los eventos pendientes liberando lo que corresponda.
@@ -85,8 +88,12 @@ class EventBus {
     return id;
   }
   static std::size_t next_type_id();
+  static void release(std::vector<Envelope>& queue);
 
   std::vector<Envelope> queue_;
+  /// Cola que se está repartiendo; se conserva para reutilizar su capacidad y
+  /// no reservar memoria en cada dispatch.
+  std::vector<Envelope> dispatching_;
   std::unordered_map<std::size_t,
                      std::vector<std::function<void(const void*)>>>
       handlers_;

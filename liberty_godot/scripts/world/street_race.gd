@@ -24,6 +24,8 @@ const GRID_LATERAL: Array[float] = [-2.4, 0.0, 2.4]
 const GRID_SPACING := 4.5
 const PLAYER_RADIUS := 12.0
 const ENTRY_RADIUS := 25.0
+## Radio de paso de cada esquina: la vuelta exige cruzar las cuatro en orden.
+const CHECKPOINT_RADIUS := 20.0
 const BET_DEFAULT := 100
 ## Altura del origen del coche para que las ruedas toquen el asfalto (y = 0).
 const RIDE_HEIGHT := 0.95
@@ -32,7 +34,7 @@ var _anchor := Vector3.ZERO
 var _night_override = null
 var _active := false; var _finished := false
 var _bet := 0; var _payout := 0; var _result := ""
-var _player_laps := 0; var _player_armed := false
+var _player_laps := 0; var _next_checkpoint := 0
 var _player_ref = null
 var _racers: Array = []
 var _rival_distance: Array[float] = []; var _rival_laps: Array[int] = []
@@ -101,25 +103,28 @@ func start_race(player, bet: int = 100) -> String:
 		return "Sin dinero"
 	_bet = amount; _payout = 0; _result = ""
 	_finished = false; _active = true
-	_player_laps = 0; _player_armed = false; _player_ref = vehicle
+	_player_laps = 0; _next_checkpoint = 0; _player_ref = vehicle
 	for i in _racers.size():
 		_rival_laps[i] = 0
 		_rival_distance[i] = -GRID_SPACING * float(i)
 		_place_racer(i)
 	return "Carrera iniciada: 2 vueltas, apuesta $%d" % _bet
 
-## La llamada explícita siempre cuenta si el jugador está a 12 m; el escaneo
-## automático solo la usa tras salir del radio para no duplicar vueltas.
+## Checkpoints por vuelta: las cuatro esquinas posteriores a la salida.
+func checkpoint_count() -> int: return TRACK.size() - 1
+func next_checkpoint() -> int: return _next_checkpoint
+
+## La meta solo paga con los checkpoints cruzados en orden y el coche allí.
 func track_player_lap(player) -> bool:
-	if not _active or _finished:
+	if not _active or _finished \
+			or _next_checkpoint < checkpoint_count():
 		return false
 	var vehicle = _player_vehicle(player)
 	if not is_instance_valid(vehicle):
 		return false
 	if vehicle.global_position.distance_to(start_position()) > PLAYER_RADIUS:
 		return false
-	_player_laps += 1
-	_player_armed = false
+	_player_laps += 1; _next_checkpoint = 0
 	if _player_laps >= LAPS_TO_WIN:
 		finish_race(true)
 	return true
@@ -137,11 +142,10 @@ func finish_race(player_won: bool) -> String:
 		_result = "Has perdido la apuesta"
 	return _result
 
-## Prompt del hub de interacción de la rebanada 7.
-func prompt_for(player = null) -> String:
+## Prompt del hub de interacción: se llama get_prompt como el resto de módulos.
+func get_prompt(player = null) -> String:
 	var actor = _player_vehicle(player)
-	if actor == null:
-		actor = player
+	if actor == null: actor = player
 	if not is_instance_valid(actor) \
 			or actor.global_position.distance_to(start_position()) > ENTRY_RADIUS:
 		return ""
@@ -150,6 +154,9 @@ func prompt_for(player = null) -> String:
 	return "E — Carrera callejera ($%d)" % BET_DEFAULT
 func interact(player = null) -> String:
 	return "Carrera en curso" if _active else start_race(player, BET_DEFAULT)
+
+## La carrera se corre dentro del coche: E interactúa en vez de bajarse.
+func requires_vehicle() -> bool: return true
 
 
 # --- Estado y movimiento -------------------------------------------------
@@ -161,17 +168,19 @@ func _is_night() -> bool:
 func _player_vehicle(player = null):
 	if is_instance_valid(player) and player.is_in_group("player_vehicle"):
 		return player
-	if not is_inside_tree():
-		return null
+	if not is_inside_tree(): return null
 	return get_tree().get_first_node_in_group("player_vehicle")
 func _update_player_tracking() -> void:
 	if not is_instance_valid(_player_ref):
 		_player_ref = _player_vehicle()
 	if _player_ref == null:
 		return
-	if _player_ref.global_position.distance_to(start_position()) > PLAYER_RADIUS:
-		_player_armed = true
-	elif _player_armed:
+	var position3: Vector3 = _player_ref.global_position
+	if _next_checkpoint < checkpoint_count():
+		if position3.distance_to(TRACK[_next_checkpoint + 1]) <= CHECKPOINT_RADIUS:
+			_next_checkpoint += 1
+		return
+	if position3.distance_to(start_position()) <= PLAYER_RADIUS:
 		track_player_lap(_player_ref)
 func _update_rivals(delta: float) -> void:
 	if _loop_length <= 0.0:

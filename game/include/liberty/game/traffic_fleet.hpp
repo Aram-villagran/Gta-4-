@@ -107,11 +107,22 @@ class TrafficFleet {
     traffic::LodTier lod_tier = traffic::LodTier::Data;
   };
 
+  /// Foto de carril/avance/velocidad fijada al abrir el tick. Los mandos de
+  /// todos los coches se calculan contra esta foto, no contra el estado que
+  /// ya hayan actualizado los procesados antes en el mismo bucle.
+  struct CarSnapshot {
+    LaneId lane = 0;
+    float progress = 0.0f;
+    float velocity_x = 0.0f;
+    float velocity_z = 0.0f;
+  };
+
   /// Distancia por la ruta desde `from` hasta `to`; infinita si `to` no está
   /// por delante dentro de las continuaciones alcanzables.
-  [[nodiscard]] float route_gap(const Car& from, const Car& to) const;
+  [[nodiscard]] float route_gap(const CarSnapshot& from,
+                                const CarSnapshot& to) const;
 
-  void compute_command(Car& car, float dt);
+  void compute_command(std::size_t index, float dt);
 
   /// Actualiza en cada tick los niveles LOD (P3.5) y la preempción de
   /// emergencias (P3.4) sin asignar memoria: el solver y la FSM viven como
@@ -122,9 +133,13 @@ class TrafficFleet {
   const RoadNetwork* network_;
   TrafficFleetConfig config_;
   std::vector<Car> cars_;
+  std::vector<CarSnapshot> snapshots_;
   traffic::TrafficLodSolver lod_solver_;
   traffic::IntersectionPreemptionFsm preempt_fsm_;
   std::array<traffic::EmergencyApproachSample, 64> preempt_samples_{};
+  // Cadencia de `TrafficLodSolver::should_step_tier`: cada coche se salta su
+  // paso de IA (no la física) salvo que le toque este tick según su nivel.
+  std::uint32_t tick_index_ = 0U;
 };
 
 }  // namespace liberty::game

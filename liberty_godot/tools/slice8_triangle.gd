@@ -109,7 +109,7 @@ func enter_step() -> void:
 	print("[41l] Regla de acceso: se entra con estrellas, enfundado, y la policía espera fuera")
 	_zone._process(0.0)  # el runner avanza en pasos de física; un tick de zona garantizado
 	_check.call(_zone.is_awake() and _cast.visible and _layout.visible, "al entrar el local despierta")
-	_check.call(_ws == null or _ws.current_slot() == WeaponSlots.UNARMED, "al cruzar la puerta se enfunda (UNARMED)")
+	_check.call(_ws != null and _ws.current_slot() == WeaponSlots.UNARMED, "al cruzar la puerta se enfunda (UNARMED)")
 	_check.call(_wanted != null and _wanted.stars == 2 and not _zone.in_brawl(),
 		"entrar con estrellas no provoca a nadie (%d★)" % (_wanted.stars if _wanted else -1))
 	_anim_pos = _cast.anim(1).current_animation_position

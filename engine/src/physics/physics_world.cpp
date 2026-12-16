@@ -20,11 +20,26 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/RegisterTypes.h>
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
 #include <vector>
+
+namespace {
+
+std::atomic<std::uint64_t> g_jolt_assert_count{0};
+
+}  // namespace
+
+namespace liberty::physics {
+
+std::uint64_t jolt_assert_count() {
+  return g_jolt_assert_count.load(std::memory_order_relaxed);
+}
+
+}  // namespace liberty::physics
 
 namespace {
 
@@ -98,10 +113,12 @@ void initialize_jolt() {
     JPH::AssertFailed = [](const char* expression, const char* message,
                            const char* file,
                            unsigned int line) -> bool {
+      g_jolt_assert_count.fetch_add(1, std::memory_order_relaxed);
       std::fprintf(stderr, "Jolt assert: %s%s%s at %s:%u\n", expression,
                    message != nullptr ? " - " : "",
                    message != nullptr ? message : "", file, line);
-      return true;
+      // false: nunca disparar el breakpoint del depurador (SIGTRAP en Debug).
+      return false;
     };
 #endif
     JPH::RegisterDefaultAllocator();
@@ -229,6 +246,13 @@ struct PhysicsWorld::Impl {
                      const glm::quat& rotation, JPH::EMotionType motion,
                      float mass, bool continuous_collision,
                      JPH::EAllowedDOFs allowed_dofs = JPH::EAllowedDOFs::All) {
+    // Una masa no positiva o no finita hace que Jolt calcule una inercia
+    // inválida (NaN) y propaga el error a todo el mundo físico: se rechaza el
+    // cuerpo devolviendo un id inválido, igual que cuando se agota el pool.
+    if (motion == JPH::EMotionType::Dynamic &&
+        !(std::isfinite(mass) && mass > 0.0f)) {
+      return JPH::BodyID();
+    }
     const JPH::ObjectLayer layer =
         motion == JPH::EMotionType::Static ? Layers::kNonMoving
                                            : Layers::kMoving;

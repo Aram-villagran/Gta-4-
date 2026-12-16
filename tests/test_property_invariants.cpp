@@ -30,21 +30,39 @@ TEST_CASE("property: LOD budgets hold under pseudo-random fleets", "[traffic][pr
         solver.begin_frame(40U, 60U);
         REQUIRE(solver.full_budget() == 40U);
         REQUIRE(solver.simplified_budget() == 60U);
+        std::uint32_t assigned_full = 0U;
+        std::uint32_t assigned_simplified = 0U;
         for (int vehicle = 0; vehicle < 250; ++vehicle) {
             const float dist = static_cast<float>(next_pseudo_random(state) % 321U);
             const auto prev_tier =
                 static_cast<LodTier>(next_pseudo_random(state) % 4U);
             const bool force_full = (next_pseudo_random(state) % 16U) == 0U;
             const LodTier tier = solver.evaluate_tier(dist, prev_tier, force_full);
+            // Los presupuestos nunca se sobrepasan y el reparto se contabiliza
+            // exactamente: una asignación no puede quedar sin cupo consumido.
             REQUIRE(solver.used_full() <= solver.full_budget());
             REQUIRE(solver.used_simplified() <= solver.simplified_budget());
             if (tier == LodTier::Full) {
-                REQUIRE(solver.used_full() <= 40U);
+                ++assigned_full;
             }
             if (tier == LodTier::Simplified) {
-                REQUIRE(solver.used_simplified() <= 60U);
+                ++assigned_simplified;
+            }
+            // La histeresis solo relaja el umbral de entrada; jamás se asigna
+            // un nivel más cercano del que permite la distancia (force_full
+            // es la única excepción, por diseño).
+            if (!force_full && tier == LodTier::Full) {
+                REQUIRE(dist <= 62.0f);
+            } else if (!force_full && tier == LodTier::Simplified) {
+                REQUIRE(dist <= 142.0f);
+            } else if (!force_full && tier == LodTier::Interval) {
+                REQUIRE(dist <= 255.0f);
             }
         }
+        REQUIRE(assigned_full == solver.used_full());
+        REQUIRE(assigned_simplified == solver.used_simplified());
+        REQUIRE(assigned_full <= 40U);
+        REQUIRE(assigned_simplified <= 60U);
     }
 }
 

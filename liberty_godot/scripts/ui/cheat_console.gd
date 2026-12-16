@@ -39,18 +39,25 @@ func is_open() -> bool:
 	return _open
 
 
+func _exit_tree() -> void:
+	if _open:
+		_open = false
+		GlobalSignals.pop_ui_block()
+
+
 func _toggle() -> void:
 	_open = not _open
 	_panel.visible = _open
-	GlobalSignals.ui_blocking = _open
 	if _open:
+		GlobalSignals.push_ui_block()
 		_restore_capture = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		_input.text = ""
 		_input.grab_focus()
 	else:
+		GlobalSignals.pop_ui_block()
 		_input.release_focus()
-		if _restore_capture:
+		if _restore_capture and not GlobalSignals.is_ui_blocking():
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 

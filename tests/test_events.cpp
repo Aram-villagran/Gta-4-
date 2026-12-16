@@ -107,3 +107,55 @@ TEST_CASE("eventos: tipos no triviales se copian y destruyen bien", "[events]") 
   bus.clear();
   REQUIRE(token.use_count() == 1);
 }
+
+// Regresión: publicar desde un handler añadía al vector que se estaba
+// recorriendo y `clear()` borraba el evento recién encolado. Ahora se reparte
+// una cola local y lo publicado se entrega en el siguiente dispatch.
+TEST_CASE("eventos: publicar desde un handler se entrega despues", "[events]") {
+  liberty::core::EventBus bus;
+  std::vector<int> received;
+  bus.subscribe<Ping>([&bus, &received](const Ping& event) {
+    received.push_back(event.value);
+    if (event.value < 3) {
+      bus.publish(Ping{event.value + 1});
+    }
+  });
+
+  bus.publish(Ping{1});
+  bus.dispatch();
+  REQUIRE(received == std::vector<int>{1});
+  REQUIRE(bus.pending() == 1);
+
+  bus.dispatch();
+  REQUIRE(received == std::vector<int>{1, 2});
+  bus.dispatch();
+  REQUIRE(received == std::vector<int>{1, 2, 3});
+  REQUIRE(bus.pending() == 0);
+}
+
+// Los eventos con heap publicados durante el reparto también sobreviven: no se
+// destruyen al vaciar la cola que se estaba entregando.
+TEST_CASE("eventos: un handler puede publicar un evento con heap", "[events]") {
+  struct Owned {
+    std::string text;
+    std::shared_ptr<int> token;
+  };
+  liberty::core::EventBus bus;
+  auto token = std::make_shared<int>(7);
+  std::vector<std::string> received;
+  bus.subscribe<Owned>([&bus, &received, &token](const Owned& event) {
+    received.push_back(event.text);
+    if (received.size() == 1) {
+      bus.publish(Owned{std::string(40, 'z'), token});
+    }
+  });
+
+  bus.publish(Owned{std::string(40, 'y'), token});
+  bus.dispatch();
+  REQUIRE(received == std::vector<std::string>{std::string(40, 'y')});
+  REQUIRE(token.use_count() == 2);
+  bus.dispatch();
+  REQUIRE(received ==
+          std::vector<std::string>{std::string(40, 'y'), std::string(40, 'z')});
+  REQUIRE(token.use_count() == 1);
+}

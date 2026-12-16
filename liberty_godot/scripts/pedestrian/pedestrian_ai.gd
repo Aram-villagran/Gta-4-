@@ -57,10 +57,7 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_player_ref):
 		_player_ref = get_tree().get_first_node_in_group("player")
 
-	if _state == "dead":
-		_check_recycle()
-		return
-	if _state == "downed":
+	if _state == "dead" or _state == "downed":
 		_check_recycle()
 		return
 
@@ -89,16 +86,13 @@ func _check_vehicle_impact() -> void:
 
 
 func _check_recycle() -> void:
-	if _player_ref == null:
-		return
+	if _player_ref == null: return
 	if global_position.distance_to(_player_ref.global_position) > RECYCLE_DISTANCE:
 		_recycle()
 
 
 func _recycle() -> void:
-	if _state == "dead":
-		queue_free()
-		return
+	if _state == "dead": queue_free(); return
 	_pick_wander_center()
 	_pick_new_target()
 	global_position = _find_spawn_on_sidewalk()
@@ -116,26 +110,19 @@ func _find_spawn_on_sidewalk() -> Vector3:
 	return PedestrianNav.spawn_on_sidewalk(_wander_center, get_world_3d())
 
 
-func _pick_wander_center() -> void:
-	_wander_center = PedestrianNav.pick_wander_center()
-
-
-func _pick_new_target() -> void:
-	# El destino queda a la altura de la acera (y ≈ 0.18).
-	_target_pos = PedestrianNav.pick_target(_wander_center)
+func _pick_wander_center() -> void: _wander_center = PedestrianNav.pick_wander_center()
+func _pick_new_target() -> void: _target_pos = PedestrianNav.pick_target(_wander_center)
 
 
 func _check_nearby_threats() -> void:
-	if _player_ref == null:
-		return
+	if _player_ref == null: return
 
 	var to_player: Vector3 = _player_ref.global_position - global_position
 	var dist: float = to_player.length()
 
 	# Detectar disparos: si el jugador disparó recientemente (señal global)
-	if dist < 35.0 and _state == "walk":
-		if GlobalSignals.shots_fired_recently:
-			_start_flee()
+	if dist < 35.0 and _state == "walk" and GlobalSignals.shots_fired_recently:
+		_start_flee()
 
 	if dist >= 12.0: return  # vehículos fuera de control: el rayo solo cuenta a < 12 m
 	var space_state = get_world_3d().direct_space_state
@@ -152,7 +139,6 @@ func _start_flee() -> void:
 	_state = "flee"
 	_state_timer = 0.0
 	_animation_player.play("run")
-	# Huir en dirección opuesta al jugador
 	if _player_ref:
 		var away: Vector3 = (global_position - _player_ref.global_position).normalized()
 		_target_pos = global_position + away * randf_range(25.0, 40.0)
@@ -171,9 +157,7 @@ func _update_movement(delta: float) -> void:
 	to_target.y = 0.0
 	var dist: float = to_target.length()
 
-	if dist < 1.5:
-		_pick_new_target()
-		return
+	if dist < 1.5: _pick_new_target(); return
 
 	var direction := to_target.normalized()
 	var target_vel := direction * speed
@@ -185,8 +169,7 @@ func _update_movement(delta: float) -> void:
 ## Atropello o porrazo: el peatón queda tendido e inconsciente hasta que un
 ## paramédico lo reanima. Un segundo golpe mientras está en el suelo sí lo mata.
 func knock_down(impulse: Vector3 = Vector3.ZERO, by_player: bool = false) -> void:
-	if _state == "dead" or _state == "downed" or not _active:
-		return
+	if _state == "dead" or _state == "downed" or not _active: return
 	set_meta("player_hit", by_player)  # el testigo solo denuncia si fue el jugador
 	_state = "downed"
 	_state_timer = 0.0
@@ -198,8 +181,7 @@ func knock_down(impulse: Vector3 = Vector3.ZERO, by_player: bool = false) -> voi
 
 
 func revive() -> void:
-	if _state != "downed":
-		return
+	if _state != "downed": return
 	_state = "walk"
 	_state_timer = 0.0
 	_health = HEALTH
@@ -212,13 +194,11 @@ func revive() -> void:
 	GlobalSignals.emit_pedestrian_revived(self)
 
 
-func is_downed() -> bool:
-	return _state == "downed"
+func is_downed() -> bool: return _state == "downed"
 
 
 func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bool = false) -> void:
-	if _state == "dead":
-		return
+	if _state == "dead": return
 
 	_health -= amount
 	if _health <= 0.0:
@@ -234,6 +214,10 @@ func die(impulse: Vector3, from_player: bool) -> void:
 	_state = "dead"
 	_state_timer = 0.0
 	_active = false
+
+	# Un rehén vive colgado del jugador: el ragdoll y el dinero deben quedar en
+	# el mundo, no seguir al portador cuando este se mueve o conduce.
+	_detach_from_holder()
 
 	# Soltar dinero físico
 	var money_amount := randi_range(MONEY_DROP_MIN, MONEY_DROP_MAX)
@@ -257,8 +241,27 @@ func _drop_money(amount: int) -> void:
 		return
 	var money = money_scene.instantiate()
 	money.initialize(amount)
-	get_parent().add_child(money)
+	_world_parent().add_child(money)
 	money.global_position = global_position + Vector3(randf_range(-0.5, 0.5), 0.3, randf_range(-0.5, 0.5))
+
+
+## Nodo del mundo donde deben vivir el ragdoll y el dinero del cadáver.
+func _world_parent() -> Node:
+	if is_inside_tree():
+		var scene := get_tree().current_scene
+		if scene != null:
+			return scene
+	var parent := get_parent()
+	return parent if parent != null else self
+
+
+## El escudo humano reparenta al peatón bajo el jugador: al morir hay que
+## devolverlo a la escena antes de crear ragdoll y dinero.
+func _detach_from_holder() -> void:
+	var world := _world_parent()
+	if world == self or get_parent() == world:
+		return
+	reparent(world, true)
 
 
 func _disable_character_mode() -> void:
@@ -275,7 +278,7 @@ func _spawn_ragdoll(impulse: Vector3) -> void:
 	var material: Material = null
 	if _mesh_instance and _mesh_instance.has_method("get_body_material"):
 		material = _mesh_instance.get_body_material()
-	NpcAppearance.dress_ragdoll(self, RagdollSpawner.spawn(get_parent(), global_transform, material, impulse, 10.0, get_meta(&"npc_female", -1), get_meta(&"npc_body", Vector2.ONE)))
+	NpcAppearance.dress_ragdoll(self, RagdollSpawner.spawn(_world_parent(), global_transform, material, impulse, 10.0, get_meta(&"npc_female", -1), get_meta(&"npc_body", Vector2.ONE)))
 
 
 func _enable_character_mode() -> void:

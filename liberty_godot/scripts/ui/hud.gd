@@ -279,7 +279,7 @@ func _update_texts() -> void:
 			health += " · Cubierto"
 		if health != _health.text:
 			_health.text = health
-	if _vehicle == null or not is_instance_valid(_vehicle):
+	if _vehicle == null or not is_instance_valid(_vehicle) or not _vehicle.has_method(&"speed_kmh"):
 		return
 	var speed := "%d km/h" % roundi(_vehicle.speed_kmh())
 	if _radio != null and is_instance_valid(_radio) and _radio.has_method("current_name"):
