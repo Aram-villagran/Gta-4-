@@ -204,8 +204,7 @@ func _stage_club() -> void:
 	var club = club_scene.instantiate()
 	root.add_child(club)
 	club.setup(get_first_node_in_group("player"))
-	_check(club.get_node_or_null("BarCounter") != null and club.has_method("interact"),
-		"el club construye la barra y expone interacción")
+	_check(club.get_node_or_null("BarCounter") != null and club.has_method("interact"), "el club construye la barra y expone interacción")
 	club.free()
 func _stage_garage_setup() -> void:
 	print("[10] Taller Pay 'n' Spray")
@@ -219,10 +218,11 @@ func _stage_garage_setup() -> void:
 	_district.add_child(_garage_car)
 	_garage_car.global_position = _garage.global_position + Vector3(0.0, 1.0, 0.0)
 	_garage_car.freeze = true
+	# Pay 'n' Spray solo repara el coche del jugador (regla de seguridad).
+	_garage_car.add_to_group("player_vehicle")
 	DamageUtil.apply(_garage_car, 70.0, Vector3.ZERO, false)
 	_garage_health = _garage_car.get_node_or_null("VehicleHealth")
-	_check(_garage_health != null and _garage_health.is_damaged(),
-		"el vehículo aparca en el taller con daños")
+	_check(_garage_health != null and _garage_health.is_damaged(), "el vehículo aparca en el taller con daños")
 	_money_before = _money.money
 func _stage_garage_result() -> void:
 	if _garage_health == null or not is_instance_valid(_garage_car):
@@ -232,6 +232,8 @@ func _stage_garage_result() -> void:
 	_check(_money.money == _money_before - 150, "el taller cobra $150")
 	_check(_wanted.stars == 0, "el taller borra hasta 3 estrellas (%d)" % _wanted.stars)
 	_check(_garage.get_prompt().contains("reparado"), "el taller anuncia la reparación")
+	# Limpieza: el coche deja de ser del jugador para no arrastrar estado.
+	_garage_car.remove_from_group("player_vehicle")
 	_garage_car.queue_free()
 func _stage_bullet_time() -> void:
 	print("[11] Tiempo bala")
@@ -239,14 +241,11 @@ func _stage_bullet_time() -> void:
 	_check(bullet != null, "autoload BulletTime disponible")
 	if bullet == null: return
 	bullet.toggle_active()
-	_check(bullet.active and is_equal_approx(Engine.time_scale, 0.35),
-		"el tiempo se ralentiza a 0,35 (%.2f)" % Engine.time_scale)
+	_check(bullet.active and is_equal_approx(Engine.time_scale, 0.35), "el tiempo se ralentiza a 0,35 (%.2f)" % Engine.time_scale)
 	var world_env = _district.get_node_or_null("WorldEnvironment")
-	_check(world_env != null and is_equal_approx(world_env.environment.adjustment_saturation, 0.35),
-		"el filtro desatura la escena")
+	_check(world_env != null and is_equal_approx(world_env.environment.adjustment_saturation, 0.35), "el filtro desatura la escena")
 	bullet.toggle_active()
-	_check(not bullet.active and is_equal_approx(Engine.time_scale, 1.0),
-		"al desactivarlo vuelve a velocidad normal")
+	_check(not bullet.active and is_equal_approx(Engine.time_scale, 1.0), "al desactivarlo vuelve a velocidad normal")
 func _stage_audio_and_console() -> void:
 	print("[12] Audio procedural y consola de trucos")
 	var sfx = root.get_node_or_null("SfxManager")

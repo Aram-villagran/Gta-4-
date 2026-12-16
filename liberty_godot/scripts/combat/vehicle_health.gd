@@ -40,7 +40,6 @@ func _process(delta: float) -> void:
 
 	_toggle_effects()
 
-
 func _create_effects() -> void:
 	# Humo negro
 	_smoke_particles = GPUParticles3D.new()
@@ -77,7 +76,6 @@ func _create_effects() -> void:
 	ParticleFX.apply(_fire_particles, 0.65)
 	add_child(_fire_particles)
 
-
 func _make_material(direction: Vector3, spread_deg: float, speed: float,
 		gravity: Vector3, scale_factor: float) -> ParticleProcessMaterial:
 	var mat := ParticleProcessMaterial.new()
@@ -89,7 +87,6 @@ func _make_material(direction: Vector3, spread_deg: float, speed: float,
 	mat.scale_min = scale_factor * 0.7
 	mat.scale_max = scale_factor * 1.3
 	return mat
-
 
 func _toggle_effects() -> void:
 	if _smoke_particles:
@@ -103,7 +100,6 @@ func _toggle_effects() -> void:
 		_explosion_timer = EXPLODE_DELAY
 		GlobalSignals.emit_vehicle_fire_started(_vehicle_ref)
 
-
 func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bool = false) -> void:
 	if _exploded:
 		return
@@ -114,7 +110,6 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bo
 	# que es cuando el testigo sí tiene algo que denunciar.
 	if from_player:
 		_player_caused = true
-
 
 func _explode() -> void:
 	if _exploded or not is_instance_valid(_vehicle_ref):
@@ -160,7 +155,8 @@ func _apply_blast(pos: Vector3) -> void:
 		var falloff := clampf(1.0 - dist / EXPLOSION_RADIUS, 0.0, 1.0)
 		var impulse_dir: Vector3 = to_target.normalized()
 		var impulse_force: Vector3 = impulse_dir * (30.0 * falloff) + Vector3.UP * (15.0 * falloff)
-		if collider.is_in_group("vehicles") and collider.has_method("take_damage"):
+		# Sin exigir take_damage en la raíz: DamageUtil lo enruta a VehicleHealth.
+		if collider.is_in_group("vehicles"):
 			var chain_damage: float = VehicleChainExplosion.compute_blast_damage(
 				dist, EXPLOSION_RADIUS, EXPLOSION_DAMAGE)
 			# Daño estructural real (VehicleHealth) y sin atribución: el cuerpo
@@ -170,7 +166,6 @@ func _apply_blast(pos: Vector3) -> void:
 				DamageUtil.apply(collider, chain_damage, impulse_force, false)
 		elif collider.has_method("take_damage"):
 			collider.take_damage(EXPLOSION_DAMAGE * falloff, impulse_force, _player_caused)
-
 
 func _make_scrap() -> void:
 	var vehicle = _vehicle_ref
@@ -221,7 +216,6 @@ func _update_scrap(delta: float) -> void:
 		return
 	_vehicle_ref.queue_free()
 
-
 func _spawn_explosion_visual(position3: Vector3) -> void:
 	var particles := GPUParticles3D.new()
 	particles.name = "VehicleExplosion"
@@ -240,7 +234,6 @@ func _spawn_explosion_visual(position3: Vector3) -> void:
 	get_tree().root.add_child(particles)
 	particles.global_position = position3
 	_spawn_explosion_light(position3, particles)
-
 
 func _spawn_explosion_light(position3: Vector3, particles: GPUParticles3D) -> void:
 	var light := OmniLight3D.new()
@@ -285,14 +278,11 @@ func extinguish() -> void:
 		_fire_particles.emitting = false
 	GlobalSignals.emit_vehicle_extinguished(_vehicle_ref)
 
-
 func is_burning() -> bool:
 	return _burning
 
-
 func is_damaged() -> bool:
 	return health < max_health
-
 
 func get_health_percent() -> float:
 	return clampf(health / max_health, 0.0, 1.0)

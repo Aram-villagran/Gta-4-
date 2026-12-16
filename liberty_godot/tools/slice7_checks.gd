@@ -163,7 +163,8 @@ func _store_buy() -> void:
 	_check.call(_store.prices()["sniper"] == 900, "el escaparate anuncia los precios")
 func _safehouse_enter() -> void:
 	print("[35] Piso franco: salud, descanso y estrellas")
-	_player.health = 40.0; _wanted.set_stars(3)
+	_player.health = 40.0
+	_wanted.set_stars(0)  # con búsqueda activa el piso no abre (regla de seguridad)
 	_days_before = _tree.root.get_node("DayNight").time_of_day
 	var msg: String = _safehouse.enter(_player)
 	_check.call(is_equal_approx(_days_before, _tree.root.get_node("DayNight").time_of_day), "entrar no adelanta el ciclo")
@@ -262,6 +263,7 @@ func _mayhem_run() -> void:
 	_check.call(_mayhem.rocket_equipped(), "el lanzacohetes sustituye al arma")
 	_check.call(_mayhem.time_left() > 80.0, "el frenesí dura 90 s")
 	var victim = _make_car("sedan", Vector3(0.0, 1.0, 10.0))
+	victim.set_meta("player_caused", true)  # el frenesí solo paga coches del jugador
 	_signals.emit_vehicle_destroyed(victim)
 	_check.call(_mayhem.score() >= 3, "destruir coches suma puntos de daño")
 	_check.call(_mayhem.money_earned() >= 150, "el daño del frenesí paga en efectivo")
