@@ -112,7 +112,6 @@ func _check_reload() -> void:
 	_check.call(int(arma.get("_current_weapon")) == 0 and not bool(arma.get("_reloading")),
 		"queda la pistola equipada y sin recarga pendiente")
 
-
 ## [95] Caminar, correr, apuntar, agacharse y saltar sin cortar la animación.
 func _check_locomotion() -> void:
 	print("[95] Caminar, correr, apuntar, agacharse y saltar sin cortes")
@@ -140,6 +139,9 @@ func _check_locomotion() -> void:
 	_check.call(correr > 0.9 and String(visual.call("current_action")) == "",
 		"correr sube el blend a %.2f" % correr)
 	_check.call(_sin_corte(visual, arbol), "correr no corta la animación")
+	await _check_actions(visual)
+
+func _check_actions(visual: Node3D) -> void:  # apuntar, agacharse y saltar desde la carrera de [95]
 	_raton(MOUSE_BUTTON_RIGHT, true)
 	await _esperar_hasta(func(): return String(visual.call("current_action")) == "aim", 90)
 	_check.call(String(visual.call("current_action")) == "aim", "clic derecho apunta sin cortar")
@@ -160,8 +162,7 @@ func _check_locomotion() -> void:
 	await _esperar_hasta(func(): return bool(_player.call("is_on_floor")), TICKS_MAX)
 	_check.call(bool(_player.call("is_on_floor")), "el jugador vuelve al suelo de pie")
 
-
-## [96] Peatón y jugador mueren dejando ragdoll; el respawn deja el mundo limpio.
+## [96] Peatón y jugador mueren dejando ragdoll, y el respawn deja el mundo limpio.
 func _check_death() -> void:
 	print("[96] La muerte intacta: peatón y jugador dejan ragdoll")
 	var peaton = _peaton()
@@ -190,7 +191,6 @@ func _check_death() -> void:
 	_check.call(not bool(_signals.get("is_player_dead")) and not bool(_player.call("is_dead")),
 		"el respawn deja al jugador vivo")
 	Engine.time_scale = 1.0
-
 
 ## Baja de cualquier coche: otra rebanada puede dejarlo al volante.
 func _bajar() -> void:
@@ -257,7 +257,8 @@ func _coche():
 		if not (node is VehicleBody3D) or node.get("controlled") == true:
 			continue
 		# Las patrullas (según las estrellas de pruebas previas) tienen IA propia y se mueven.
-		if node.is_in_group("traffic") or node.is_in_group("wrecks") or node.is_in_group("police"):
+		if node.is_in_group("traffic") or node.is_in_group("wrecks") or node.is_in_group("police") \
+				or node.global_position.y < -5.0 or node.linear_velocity.y < -2.0:  # uno cayendo bajo el mundo arrastra al jugador
 			continue
 		return node
 	return null

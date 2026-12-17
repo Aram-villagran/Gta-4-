@@ -38,8 +38,7 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 		[_escalation_stage, 0.15], [_dog_stage, 0.35], [_heli_stage, 0.05],
 		[_heli_fire_stage, 0.3], [_rocket_stage, 0.4], [_emergency_stage, 0.2],
 		[_roles_stage, 0.05], [_roles_fire_stage, 0.15],
-		[_witness_stage, 0.15], [_melee_stage, 0.2], [_cleanup, 0.05],
-	]
+		[_witness_stage, 0.15], [_melee_stage, 0.2], [_cleanup, 0.05]]
 func finished() -> bool:
 	return not _check.is_null() and _step >= _steps.size() and _wait <= 0.0
 func advance(delta: float) -> void:
@@ -185,7 +184,11 @@ func _roles_fire_stage() -> void:
 	var roles = ped.get_node_or_null("Roles")
 	if roles == null: return
 	var health: float = _player.health
-	_check.call(roles.attack_once(), "el pandillero dispara al jugador")
+	var fired: bool = roles.attack_once()
+	if not fired:  # un coche o peatón de paso tapó el rayo: se prueba desde el otro lado
+		ped.global_position = _player.global_position - _player.global_transform.basis.x * 2.0
+		fired = roles.attack_once()
+	_check.call(fired, "el pandillero dispara al jugador")
 	_check.call(_player.health < health,
 		"el disparo resta salud (%.0f→%.0f)" % [health, _player.health])
 	# Un testigo cercano llama al 911, no queda policía que lo impida.
