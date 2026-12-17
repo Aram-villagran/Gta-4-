@@ -69,10 +69,7 @@ var _radio_active := false
 @onready var _sensor_center: RayCast3D = $SensorCenter
 @onready var _sensor_left: RayCast3D = $SensorLeft
 @onready var _sensor_right: RayCast3D = $SensorRight
-@onready var _tires: Array[MeshInstance3D] = [
-	$WheelFrontLeft/Tire, $WheelFrontRight/Tire,
-	$WheelRearLeft/Tire, $WheelRearRight/Tire
-]
+@onready var _tires: Array[MeshInstance3D] = [$WheelFrontLeft/Tire, $WheelFrontRight/Tire, $WheelRearLeft/Tire, $WheelRearRight/Tire]
 
 func _ready() -> void:
 	_sensor_center.target_position = Vector3(0.0, 0.0, -SENSOR_RANGE)
@@ -114,10 +111,12 @@ func _physics_process(delta: float) -> void:
 	_apply_steering(delta)
 	VehicleMotion.spin_tires(_tires, forward_speed, wheel_radius, delta)
 
-## Rayo central solo con física rígida y fuera de la parada en cruce (allí se
-## frena igual); al reencenderlo se fuerza una lectura para no usar datos rancios.
+## Rayo central solo con física rígida; en la parada en cruce se mantiene
+## encendido hasta estar realmente detenido y al reencenderlo se fuerza lectura.
 func _sync_sensor() -> void:
-	var on: bool = not freeze and _state != "stop_at_intersection"
+	var fwd_speed := linear_velocity.dot(-global_transform.basis.z)
+	var stopped_at_crossing: bool = _state == "stop_at_intersection" and absf(fwd_speed) < 0.25
+	var on: bool = not freeze and not stopped_at_crossing
 	if on == _sensor_center.enabled: return
 	_sensor_center.enabled = on
 	if on: _sensor_center.force_raycast_update()
@@ -153,14 +152,11 @@ func _drive_player(forward_speed: float, delta: float) -> void:
 	elif absf(forward_speed) < 1.0:
 		brake_force = PARK_BRAKE
 
-	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right,
-			brake_force, brake_front_share)
+	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right, brake_force, brake_front_share)
 	var bias: float = _extras.steer_bias() if _extras != null else 0.0
 	var fade := VehicleMotion.steer_fade(forward_speed, STEER_FADE_SPEED, STEER_FADE_MIN)
-	_steer = move_toward(_steer, _assist.shape(self, DriveControls.steer(), delta)
-		* MAX_STEER * fade + bias * 0.25, STEER_RATE * delta)
-	VehicleMotion.apply_ackermann(_front_left, _front_right,
-		_steer + bias + _assist.counter_angle, wheelbase, track_width)
+	_steer = move_toward(_steer, _assist.shape(self, DriveControls.steer(), delta) * MAX_STEER * fade + bias * 0.25, STEER_RATE * delta)
+	VehicleMotion.apply_ackermann(_front_left, _front_right, _steer + bias + _assist.counter_angle, wheelbase, track_width)
 
 func _check_recycle() -> void:
 	if _player_reference == null:
@@ -209,7 +205,7 @@ func _execute_state(forward_speed: float, delta: float) -> void:
 		"drive":
 			_drive_normal(forward_speed, delta)
 		"stop_at_intersection":
-			_stop_at_intersection(delta)
+			_stop_at_intersection(forward_speed, delta)
 		"panic":
 			_drive_panic(forward_speed, delta)
 		"reverse_maneuver":
@@ -232,12 +228,12 @@ func _drive_normal(forward_speed: float, delta: float) -> void:
 		_throttle = clampf(speed_error * 0.08, 0.0, 1.0)
 		if _throttle > 0.0:
 			# Jolt empuja +Z con fuerza positiva; se niega para avanzar hacia -Z.
-			engine_force = -VehicleMotion.engine_force(drivetrain, wheel_radius,
-				engine_factor, max_engine_force)
+			engine_force = -VehicleMotion.engine_force(drivetrain, wheel_radius, engine_factor, max_engine_force)
+		elif forward_speed > ai_target_speed + 1.0:
+			brake_force = clampf((forward_speed - ai_target_speed) * 300.0, 0.0, max_brake_force)
 		elif absf(forward_speed) < 1.0:
 			brake_force = PARK_BRAKE
-	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right,
-			brake_force, brake_front_share)
+	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right, brake_force, brake_front_share)
 	_steer_toward_waypoint()
 
 func _drive_panic(forward_speed: float, delta: float) -> void:
@@ -253,10 +249,12 @@ func _drive_panic(forward_speed: float, delta: float) -> void:
 	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right,
 		0.0, brake_front_share)
 
-func _stop_at_intersection(_delta: float) -> void:
+func _stop_at_intersection(forward_speed: float, _delta: float) -> void:
 	_braking = true
 	_throttle = 0.0
-	if _state_timer >= INTERSECTION_STOP_TIME:
+	engine_force = 0.0
+	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right, max_brake_force, brake_front_share)
+	if _state_timer >= INTERSECTION_STOP_TIME and absf(forward_speed) < 0.25:
 		_braking = false
 		_state = "drive"
 		_state_timer = 0.0
@@ -281,8 +279,7 @@ func _apply_steering(delta: float) -> void:
 	var fade := VehicleMotion.steer_fade(speed, STEER_FADE_SPEED, STEER_FADE_MIN)
 	var bias: float = _extras.steer_bias() if _extras != null else 0.0
 	_steer = move_toward(_steer, _steer_input * MAX_STEER * fade, STEER_RATE * delta)
-	VehicleMotion.apply_ackermann(_front_left, _front_right,
-		_steer + bias, wheelbase, track_width)
+	VehicleMotion.apply_ackermann(_front_left, _front_right, _steer + bias, wheelbase, track_width)
 
 func trigger_panic() -> void:
 	_panic_timer = PANIC_DURATION
