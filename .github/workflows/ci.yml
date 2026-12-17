@@ -111,7 +111,7 @@ jobs:
       - name: Instalar dependencias de build
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool
+          sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool libltdl-dev
 
       - name: Preparar vcpkg
         run: |
@@ -148,7 +148,7 @@ jobs:
       - name: Instalar dependencias de build
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool
+          sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool libltdl-dev
 
       - name: Preparar vcpkg
         run: |
