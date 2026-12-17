@@ -111,6 +111,12 @@ func lod_tier_for(vehicle) -> int:
 	return int(_tier_by_id.get(vehicle.get_instance_id(), TrafficLodTierSolver.Tier.DATA))
 
 
+## Registro de aproximaciones compartido con los semáforos, para que lean
+## su fase cuando hay preempción de emergencia activa.
+func approach_registry() -> IntersectionApproachRegistry:
+	return _approach_registry
+
+
 ## Fase actual del registro de aproximaciones a cruces.
 func approach_phase() -> int:
 	return _approach_registry.get_phase()
