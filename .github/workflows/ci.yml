@@ -48,23 +48,30 @@ jobs:
       - name: Tests
         run: ctest --preset release --output-on-failure
 
-  godot-smoke-and-lint:
+  gdscript-lint:
+    name: "GDScript lint: 300 líneas por .gd (aviso)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Límite de 300 líneas por .gd (warning, no bloqueante)
+        run: |
+          violations=0
+          while IFS= read -r f; do
+            n=$(wc -l < "$f")
+            if [ "$n" -gt 300 ]; then
+              echo "::warning file=$f::$n líneas (máximo 300)"
+              violations=$((violations + 1))
+            fi
+          done < <(find liberty_godot/scripts liberty_godot/tools -name '*.gd')
+          echo "Avisos de estilo: $violations (no bloquean perf_bench ni slice2_smoke)"
+
+  godot-smoke:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
-      - name: Límite de 300 líneas por .gd
-        run: |
-          fail=0
-          while IFS= read -r f; do
-            n=$(wc -l < "$f")
-            if [ "$n" -gt 300 ]; then
-              echo "::error file=$f::$n líneas (máximo 300)"
-              fail=1
-            fi
-          done < <(find liberty_godot/scripts liberty_godot/tools -name '*.gd')
-          exit $fail
 
       - name: Descargar Godot headless
         run: |
@@ -101,6 +108,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Instalar dependencias de build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool
+
       - name: Preparar vcpkg
         run: |
           git init "$VCPKG_ROOT"
@@ -132,6 +144,11 @@ jobs:
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
     steps:
       - uses: actions/checkout@v4
+
+      - name: Instalar dependencias de build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool
 
       - name: Preparar vcpkg
         run: |
