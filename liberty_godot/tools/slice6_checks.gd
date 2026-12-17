@@ -1,9 +1,11 @@
 extends Node
-## Rebanada 6: escalada 3-6 con K-9, helicóptero y blindado; emergencias;
+## Rebanada 6: escalada 3-6 con K-9, helicóptero y blindado, emergencias,
 ## arquetipos, testigos del 911, cuerpo a cuerpo y reacciones al robo.
 const FACTORY_PATH := "res://scripts/vehicle/traffic_factory.gd"
 const OPEN_GROUND := Vector3(700.0, 1.0, 700.0)  # fuera de la ciudad construida
-var _tree: SceneTree = null; var _check: Callable = Callable(); var _signals: Node = null
+var _tree: SceneTree = null
+var _check: Callable = Callable()
+var _signals: Node = null
 var _wanted: Node = null
 var _player = null
 var _escalation = null
@@ -13,11 +15,15 @@ var _spawner = null
 var _steps: Array = []
 var _step := 0
 var _wait := 0.0
-var _rocket = null; var _ped = null; var _burn_car = null; var _car_health = null
+var _rocket = null
+var _ped = null
+var _burn_car = null
+var _car_health = null
 var _punch_ped = null
-var _punch_health := 0.0; var _stars := 0
-var _cars: Array = []; var _brawler = null
-
+var _punch_health := 0.0
+var _stars := 0
+var _cars: Array = []
+var _brawler = null
 func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_tree = tree
 	_check = check_cb
@@ -29,28 +35,23 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_witness = district.get_node_or_null("WitnessSystem")
 	_spawner = district.get_node_or_null("PoliceSpawner")
 	_steps = [
-		[_escalation_stage, 0.15], [_dog_stage, 0.35], [_heli_stage, 0.3],
-		[_rocket_stage, 0.4], [_emergency_stage, 0.2], [_roles_stage, 0.15],
+		[_escalation_stage, 0.15], [_dog_stage, 0.35], [_heli_stage, 0.05],
+		[_heli_fire_stage, 0.3], [_rocket_stage, 0.4], [_emergency_stage, 0.2],
+		[_roles_stage, 0.05], [_roles_fire_stage, 0.15],
 		[_witness_stage, 0.15], [_melee_stage, 0.2], [_cleanup, 0.05],
 	]
-
 func finished() -> bool:
 	return not _check.is_null() and _step >= _steps.size() and _wait <= 0.0
-
 func advance(delta: float) -> void:
-	if _check.is_null():
-		return
+	if _check.is_null(): return
 	_wait -= delta
-	if _wait > 0.0:
-		return
+	if _wait > 0.0: return
 	while _step < _steps.size():
 		var step: Array = _steps[_step]
 		_step += 1
 		(step[0] as Callable).call()
 		_wait = step[1]
-		if _wait > 0.0:
-			return
-
+		if _wait > 0.0: return
 func _escalation_stage() -> void:
 	print("[24] Escalada: 3 a 6 estrellas, K-9, helicóptero y blindado")
 	_check.call(_escalation != null and _dispatcher != null and _witness != null,
@@ -76,7 +77,6 @@ func _escalation_stage() -> void:
 	_signals.k9_enabled = true
 	_wanted.set_stars(3)
 	_escalation.update_escalation(0.0)
-
 func _dog_stage() -> void:
 	var dogs: Array = _tree.get_nodes_in_group("police_dogs")
 	_check.call(not dogs.is_empty(), "el interruptor K-9 despliega perros (%d)" % dogs.size())
@@ -91,16 +91,18 @@ func _dog_stage() -> void:
 	_escalation.clear_all()
 	_wanted.set_stars(5)
 	_escalation.update_escalation(0.0)
-
 func _heli_stage() -> void:
 	var heli = _escalation.helicopter()
 	_check.call(heli != null, "con 5 estrellas aparece el helicóptero")
-	if heli == null:
-		return
+	if heli == null: return
 	_check.call(heli.has_searchlight(), "el reflector SpotLight3D barre el suelo")
 	_check.call(is_equal_approx(heli.target_altitude(), 26.0),
 		"el helicóptero vuela a 26 m sobre el jugador")
+	heli.set_physics_process(false)  # fija la posición: su propia IA la movería al reanudarse hacia su altura de vuelo
 	heli.global_position = _player.global_position + Vector3.UP * 8.0
+func _heli_fire_stage() -> void:
+	var heli = _escalation.helicopter()
+	if heli == null: return
 	var health: float = _player.health
 	_check.call(heli.fire_burst(), "la ráfaga aérea alcanza al jugador")
 	_check.call(_player.health < health,
@@ -109,13 +111,11 @@ func _heli_stage() -> void:
 	_escalation.update_escalation(0.0)
 	var armored = _escalation.armored()
 	_check.call(armored != null, "con 6 estrellas entra el blindado")
-	if armored == null:
-		return
+	if armored == null: return
 	_check.call(armored.mass_kg() >= 8000.0,
 		"el blindado pesa 9 t y embiste sin frenar (%.0f kg)" % armored.mass_kg())
 	_rocket = armored.fire_rocket()
 	_check.call(_rocket != null, "el blindado dispara un proyectil explosivo")
-
 func _rocket_stage() -> void:
 	if _rocket == null or not is_instance_valid(_rocket):
 		_check.call(false, "el proyectil del blindado vuela hacia el jugador")
@@ -138,7 +138,6 @@ func _rocket_stage() -> void:
 	_car_health = _burn_car.get_node_or_null("VehicleHealth")
 	_cars.append(_burn_car)
 	_car_health.take_damage(80.0, Vector3.ZERO, false)
-
 func _emergency_stage() -> void:
 	if _ped != null and is_instance_valid(_ped):
 		var amb = _unit_for("ambulances", _ped)
@@ -156,24 +155,20 @@ func _emergency_stage() -> void:
 		_dispatcher.clear_all()  # otro incendio pudo ocupar la flota
 		truck = _dispatcher.dispatch_fire_truck(_burn_car)
 	_check.call(truck != null, "el camión de bomberos acude al incendio")
-	if truck == null:
-		return
+	if truck == null: return
 	# Boquilla a menos de un metro del coche para medir el chorro con certeza.
 	truck.global_position = _burn_car.global_position + Vector3(0.0, 0.0, 3.0)
 	truck.rotation = Vector3.ZERO
 	var pushed: int = truck.spray_once()
 	_check.call(pushed >= 1, "el chorro empuja a los cuerpos del entorno (%d)" % pushed)
 	_check.call(not _car_health.is_burning(), "el agua sofoca el incendio")
-
 func _roles_stage() -> void:
 	var ped = _first_ped()
 	_check.call(ped != null, "hay un peatón para el arquetipo")
-	if ped == null:
-		return
+	if ped == null: return
 	var roles = ped.get_node_or_null("Roles")
 	_check.call(roles != null, "el peatón trae su nodo de arquetipo")
-	if roles == null:
-		return
+	if roles == null: return
 	roles.set_role("gawker")
 	roles.start_gawking(_player.global_position)
 	_check.call(roles.phone_visible(), "el curioso graba con la luz del teléfono")
@@ -181,27 +176,36 @@ func _roles_stage() -> void:
 	roles.become_hostile()
 	_check.call(roles.is_hostile() and roles.is_armed(),
 		"el pandillero saca el arma al sentirse provocado")
+	ped.set_physics_process(false)  # fija la posición: su propia IA de patrulla la movería al reanudarse
 	ped.global_position = _player.global_position \
 		+ _player.global_transform.basis.x * 2.0
+func _roles_fire_stage() -> void:
+	var ped = _first_ped()
+	if ped == null: return
+	var roles = ped.get_node_or_null("Roles")
+	if roles == null: return
 	var health: float = _player.health
 	_check.call(roles.attack_once(), "el pandillero dispara al jugador")
 	_check.call(_player.health < health,
 		"el disparo resta salud (%.0f→%.0f)" % [health, _player.health])
-	# Un testigo cercano llama al 911; no queda policía que lo impida.
+	# Un testigo cercano llama al 911, no queda policía que lo impida.
 	var caller = _first_ped()
 	if caller == null:
 		_check.call(false, "hay un testigo disponible para el 911")
 		return
 	caller.global_position = _player.global_position + Vector3(-3.0, 0.0, 0.0)
-	caller.set_physics_process(false); _witness.cancel(); _witness._cooldown = 0.0; _clear_police()
+	caller.set_physics_process(false)
+	_witness.cancel()
+	_witness._cooldown = 0.0
+	_clear_police()
 	_check.call(_witness.report_crime(_player.global_position, caller) != null,
 		"un testigo llama al 911")
 	_check.call(_witness.icon() != null and _witness.icon().name == "Call911",
 		"el icono 911 flota sobre el testigo")
 	_stars = _wanted.stars
-
 func _witness_stage() -> void:
-	_witness._process(4.1); _check.call(_wanted.stars == _stars + 1,
+	_witness._process(4.1)
+	_check.call(_wanted.stars == _stars + 1,
 		"la llamada completada sube una estrella (%d→%d)" % [_stars, _wanted.stars])
 	_check.call(not _witness.is_calling() and _witness.icon() == null,
 		"el icono desaparece al terminar la llamada")
@@ -210,7 +214,8 @@ func _witness_stage() -> void:
 	_stars = _wanted.stars
 	var caller = _first_ped()
 	if caller != null: _clear_police()
-	if caller != null: _witness.report_crime(_player.global_position, caller); caller.set_physics_process(false)
+	if caller != null: _witness.report_crime(_player.global_position, caller)
+	caller.set_physics_process(false)
 	_check.call(caller != null and _witness.intimidate(caller),
 		"intimidar al testigo corta la llamada")
 	_check.call(not _witness.is_calling() and _witness.icon() == null,
@@ -218,8 +223,7 @@ func _witness_stage() -> void:
 	_check.call(_wanted.stars == _stars, "la llamada cancelada no sube estrellas")
 	var melee = _player.get_node_or_null("MeleeCombat")
 	_check.call(melee != null, "el jugador lleva el combate cuerpo a cuerpo")
-	if melee == null:
-		return
+	if melee == null: return
 	melee.toggle_fists()
 	_check.call(melee.is_fists() and _signals.melee_mode,
 		"X cambia el arma por los puños")
@@ -228,17 +232,15 @@ func _witness_stage() -> void:
 		_punch_ped.global_position = _player.global_position \
 			- _player.global_transform.basis.z * 1.6
 		_punch_health = _punch_ped._health
-
 func _melee_stage() -> void:
 	var melee = _player.get_node_or_null("MeleeCombat")
-	if melee == null:
-		return
+	if melee == null: return
 	var hits: int = melee.punch()
 	_check.call(hits >= 1, "el combo conecta con el peatón de enfrente (%d)" % hits)
 	_check.call(_punch_ped != null and _punch_ped._health < _punch_health,
 		"el puñetazo resta salud al peatón")
 	_check.call(melee.dodge(), "Espacio hace el esquive lateral")
-	# El primer golpe abre combo 0; el segundo, sin enfriamiento, encadena el 1.
+	# El primer golpe abre combo 0, el segundo, sin enfriamiento, encadena el 1.
 	melee._punch_cd = 0.0
 	_check.call(melee.punch() >= 1 and melee.combo_index() == 1,
 		"el segundo golpe encadena el combo")
@@ -252,8 +254,7 @@ func _melee_stage() -> void:
 		_cars.append(car)
 		var theft = car.get_node_or_null("TheftReaction")
 		_check.call(theft != null, "el vehículo civil monta la reacción al robo")
-		if theft == null:
-			continue
+		if theft == null: continue
 		theft.set_reaction(kind)
 		if kind == "panic":
 			_check.call(theft.intercept(_player) and theft.is_panicking(),
@@ -272,15 +273,11 @@ func _unit_for(group_name: String, target) -> Node:
 		if is_instance_valid(node) and node.get("_target") == target:
 			return node
 	return null
-
 func _first_ped() -> Node:
 	for ped in _tree.get_nodes_in_group("pedestrians"):
-		if not is_instance_valid(ped):
-			continue
-		if ped.has_method("is_downed") and ped.is_downed():
-			continue
-		if ped.get_state() == "dead":
-			continue
+		if not is_instance_valid(ped): continue
+		if ped.has_method("is_downed") and ped.is_downed(): continue
+		if ped.get_state() == "dead": continue
 		return ped
 	return null
 func _clear_police() -> void:
