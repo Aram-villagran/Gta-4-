@@ -2,6 +2,7 @@ extends RigidBody3D
 ## Semáforo de intersección: se mantiene congelado como mobiliario fijo hasta
 ## que un disparo o un choque lo derriba; entonces cae como cuerpo rígido.
 
+const SimClockScript := preload("res://scripts/core/sim_clock.gd")
 const HEIGHT := 5.2
 const MASS := 240.0
 const SENSOR_RADIUS := 2.3
@@ -30,6 +31,7 @@ var _controls_x := true
 ## Desfase en segundos: media vuelta en los cruces de paridad impar.
 var _phase_offset := 0.0
 var _refresh_timer := 0.0
+var _sim_clock = SimClockScript.new()
 
 
 func _ready() -> void:
@@ -48,6 +50,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_sim_clock.tick(delta)
 	if _broken or _lens_materials.is_empty():
 		return
 	_refresh_timer -= delta
@@ -147,10 +150,9 @@ func _setup_cycle() -> void:
 
 
 ## Posición dentro del ciclo, en segundos [0, CYCLE). Determinista: sale del
-## reloj monótono y del desfase fijo del semáforo, sin azar ni estado global.
+## SimClock acumulado por delta y del desfase fijo, sin reloj de pared ni azar.
 func _cycle_position() -> float:
-	var seconds := float(Time.get_ticks_msec()) * 0.001
-	return fposmod(seconds + _phase_offset, CYCLE)
+	return fposmod(_sim_clock.now_sec + _phase_offset, CYCLE)
 
 
 ## Fase de la lente encendida en este semáforo para el eje que regula.

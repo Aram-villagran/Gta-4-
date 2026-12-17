@@ -1,10 +1,9 @@
 extends Node3D
-## Tienda 24/7 de la esquina: fachada de neón, pasillo con cuatro estanterías
-## destructibles, nevera de snacks y caja registradora. El interior vive bajo
-## tierra, se construye una sola vez y solo se muestra mientras el jugador está
-## dentro. Los autoloads se buscan en el árbol para compilar en herramientas.
+## Tienda 24/7: fachada de neón, pasillo con estanterías, nevera y caja.
+## El interior vive bajo tierra y solo se muestra con el jugador dentro.
 const PROMPT_RANGE := 3.0
 const ThresholdSlab := preload("res://scripts/world/threshold_slab.gd")
+const SimClockScript := preload("res://scripts/core/sim_clock.gd")
 const COST_SNACK := 15
 const SNACK_HEALTH := 35.0
 const SHELF_COUNT := 4
@@ -25,7 +24,8 @@ var _built := false
 var _inside := false
 var _robbed := false
 var _robbery_index := 0
-var _rob_cooldown_ends_ms := 0
+var _rob_cooldown_ends_sec := 0.0
+var _sim_clock = SimClockScript.new()
 var _return_position := Vector3.ZERO
 var _interior: Node3D = null
 var _shelf_meshes: Array[MeshInstance3D] = []
@@ -41,6 +41,7 @@ func _ready() -> void:
 		signals.connect("player_respawned", _on_player_respawned)
 	if _anchored:
 		_build()
+func _process(delta: float) -> void: _sim_clock.tick(delta)
 func setup(anchor: Vector3) -> void:
 	_anchor = anchor
 	_anchored = true
@@ -79,7 +80,7 @@ func rob(player) -> int:
 	if actor == null or _robbed or rob_cooldown_remaining() > 0.0:
 		return 0
 	_robbed = true
-	_rob_cooldown_ends_ms = Time.get_ticks_msec() + int(ROB_COOLDOWN_SEC * 1000.0)
+	_rob_cooldown_ends_sec = _sim_clock.now_sec + ROB_COOLDOWN_SEC
 	var amount: int = HAULS[_robbery_index % HAULS.size()]
 	_robbery_index += 1
 	_add_money(amount)
@@ -89,7 +90,7 @@ func rob(player) -> int:
 	return amount
 ## Segundos de cooldown de robo restantes (persiste entre visitas y respawns).
 func rob_cooldown_remaining() -> float:
-	return maxf(float(_rob_cooldown_ends_ms - Time.get_ticks_msec()) / 1000.0, 0.0)
+	return maxf(_rob_cooldown_ends_sec - _sim_clock.now_sec, 0.0)
 ## ¿Está el actor en la caja registradora y puede robar ahora mismo?
 func _can_rob_at(actor: Node3D) -> bool:
 	return not _robbed and rob_cooldown_remaining() <= 0.0 and _flat_distance(actor, _register_position()) <= PROMPT_RANGE
@@ -143,8 +144,7 @@ func _player_or_null(player) -> Node3D:
 	if not is_inside_tree(): return null
 	return get_tree().get_first_node_in_group("player") as Node3D
 func _flat_distance(actor: Node3D, target: Vector3) -> float:
-	var p: Vector3 = actor.global_position
-	return Vector2(p.x - target.x, p.z - target.z).length()
+	return Vector2(actor.global_position.x - target.x, actor.global_position.z - target.z).length()
 func _entry_position() -> Vector3: return _interior.global_position + ENTRY_OFFSET
 func _zero_velocity(actor: Node3D) -> void:
 	if "velocity" in actor: actor.set("velocity", Vector3.ZERO)

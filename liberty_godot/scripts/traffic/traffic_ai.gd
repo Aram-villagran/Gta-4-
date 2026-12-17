@@ -20,6 +20,9 @@ const SPAWN_MIN := 30.0
 const SPAWN_MAX := 60.0
 ## Desvío lateral máximo para no soltar el coche justo sobre la línea central.
 const SPAWN_LANE_JITTER := 2.0
+## Semilla fija de la caminata aleatoria de waypoints (configurable: quien
+## necesite otro recorrido puede fijar otra semilla para toda la simulación).
+static var waypoint_seed := 20261217
 
 
 ## Waypoint de ruta: un cruce seco de la ciudad a dos o cuatro manzanas del
@@ -28,7 +31,7 @@ const SPAWN_LANE_JITTER := 2.0
 ## muelle.
 static func pick_waypoint(from: Vector3) -> Vector3:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(from) + Time.get_ticks_msec()
+	rng.seed = hash(from) ^ waypoint_seed
 	var headings: Array[Vector3] = [
 		Vector3(0.0, 0.0, 1.0), Vector3(0.0, 0.0, -1.0),
 		Vector3(1.0, 0.0, 0.0), Vector3(-1.0, 0.0, 0.0)]
