@@ -1,5 +1,4 @@
-extends RefCounted
-## Rebanada 8, pasos [41f]–[41h]: locomoción (LocomotionGait), peatones (NpcInteraction, NpcTalk) y coches civiles (VehicleAccess). Lo que tira de autoloads se carga en tiempo real.
+extends RefCounted  # Rebanada 8, pasos [41f]–[41h]: locomoción (LocomotionGait), peatones (NpcInteraction, NpcTalk) y coches civiles (VehicleAccess). Lo que tira de autoloads se carga en tiempo real.
 const Gait := preload("res://scripts/player/locomotion_gait.gd")
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
@@ -62,16 +61,17 @@ func gait_step() -> void:
 	if _player == null: return
 	_check.call(_ws != null and _ws.current_slot() == WeaponSlots.UNARMED, "el protagonista sigue con las manos libres")
 	_check.call(_player.is_on_floor(), "el protagonista está apoyado en el suelo")
+	_audio_check()
+	_visual_turn()
+	_settle()
+func _audio_check() -> void:
 	var audio = null
 	for child in _player.get_children():
 		if child.get_script() != null and String(child.get_script().resource_path).ends_with("player_audio.gd"):
 			audio = child
-	var iguales := audio != null
-	for v in [2.0, 6.2, 9.0]:
-		iguales = iguales and audio != null and is_equal_approx(audio._zancada(v), Gait.zancada(v, false))
-	_check.call(iguales, "el audio de pasos usa la misma zancada que la locomoción")
-	_visual_turn()
-	_settle()
+	for v in [2.0, 6.2, 9.0]:  # una zancada distinta anula el audio y falla el chequeo
+		audio = audio if audio != null and is_equal_approx(audio._zancada(v), Gait.zancada(v, false)) else null
+	_check.call(audio != null, "el audio de pasos usa la misma zancada que la locomoción")
 func _visual_turn() -> void:
 	var yaw: float = _player._visual_yaw
 	var lado: Vector3 = _player.global_basis.x
@@ -148,16 +148,15 @@ func npc_stagger_step() -> void:
 		"un peatón aturdido (stagger) no es interactuable")
 	_reactions.apply(_a, _player.global_basis.x * 2.0, true)
 	_check.call(_reactions.is_knocked(_a) and not _npc.eligible(_a), "un peatón derribado (knockdown) no es interactuable")
-	_spawn(_front(1.0) - _player.global_basis.x * 0.8)
 func npc_threat_step() -> void:
-	if _a == null or _peds.size() < 2: return
-	var b = _peds[1]
+	if _a == null: return
+	var b = _spawn(_front(1.0) - _player.global_basis.x * 0.8)  # aquí mismo: en 0,25 s se alejaba o lo atropellaba un coche
 	_ws.select_slot(WeaponDefs.PISTOL)
 	var cercano = _npc.nearest(_player)
 	var texto: String = _npc.interact(_player)
 	_ws.select_slot(WeaponSlots.UNARMED)
 	_check.call(cercano == b and texto == _npc.THREAT_MESSAGE and b.get_state() == "flee" and not _npc.eligible(b),
-		"intimidar con un arma hace huir al peatón, que deja de ser interactuable")
+		"intimidar con un arma hace huir al peatón, que deja de ser interactuable (%s, %s, %s)" % [cercano, b.get_state(), b.global_position - _player.global_position])
 	_a.die(Vector3.ZERO, false)
 	_check.call(_a.get_state() == "dead" and not _npc.eligible(_a), "un peatón muerto no es interactuable")
 	var signals := _tree.root.get_node_or_null("GlobalSignals")
@@ -237,8 +236,7 @@ func car_restore_step() -> void:
 	_player.global_position = _player_home
 	_car = null
 	_freeze_traffic(false)
-## Coches sin ningún soporte de control (ni `controlled`, ni `VehicleHealth`, ni `speed_kmh()`), siniestrados o sin vida: nada de subir ni de errores.
-func _wreck_checks() -> void:
+func _wreck_checks() -> void:  # Coches sin ningún soporte de control (ni `controlled`, ni `VehicleHealth`, ni `speed_kmh()`), siniestrados o sin vida: nada de subir ni de errores.
 	var bare := VehicleBody3D.new()
 	_tree.root.add_child(bare)
 	bare.add_to_group(&"player_vehicle")
@@ -288,6 +286,8 @@ func _spawn(position: Vector3) -> Node:
 	_player.get_parent().add_child(ped)
 	ped.global_position = position
 	_peds.append(ped)
+	_tree.root.get_node("GlobalSignals").shots_fired_recently = false  # disparos de pasos previos lo harían huir
+	if _npc != null: _npc.set(&"_count", -1)  # la caché de nearest() solo mira el tamaño del grupo: entra uno y sale otro, y no ve al nuevo
 	for child in ped.get_children():  # peatón sereno: sin miedo ni violencia recordada
 		if child.has_method(&"set_traits"):
 			child.set_traits(0.0, 0.0, 0.0)

@@ -226,7 +226,8 @@ func _coche():
 		if not (node is VehicleBody3D) or node.get("controlled") == true:
 			continue
 		# Las patrullas (según las estrellas de pruebas previas) tienen IA propia y se mueven.
-		if node.is_in_group("traffic") or node.is_in_group("wrecks") or node.is_in_group("police"):
+		if node.is_in_group("traffic") or node.is_in_group("wrecks") or node.is_in_group("police") \
+				or node.global_position.y < -5.0 or node.linear_velocity.y < -2.0:  # uno cayendo bajo el mundo arrastra al jugador
 			continue
 		return node
 	return null

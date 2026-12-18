@@ -59,12 +59,18 @@ func advance(delta: float) -> void:
 		4:
 			if _time >= 0.2:
 				_stage_gravity_result()
-				WorldChecks.run(_tree, _vehicles, _check)
-				_next()
+				if _lifted > 0 or _time >= 0.45:  # la consulta a veces aún no ve el cuerpo recién movido
+					WorldChecks.run(_tree, _vehicles, _check)
+					_next()
 		5:
 			if _time >= 0.1:
 				_check_gravity()
 				_next()
+		_:
+			_advance_club()
+
+func _advance_club() -> void:
+	match _stage:
 		6:
 			_stage_club_setup()
 			_next()

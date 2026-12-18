@@ -27,7 +27,10 @@ var _health := 0.0
 
 
 func setup(tree: SceneTree, player, weapons, check_cb: Callable) -> void:
-	_tree = tree; _player = player; _ws = weapons; _check = check_cb
+	_tree = tree
+	_player = player
+	_ws = weapons
+	_check = check_cb
 	if player != null:
 		_melee = player.get_node_or_null("PlayerMelee")
 
@@ -57,12 +60,14 @@ func air_check() -> void:
 	_ped = (load(PED_SCENE) as PackedScene).instantiate()
 	_player.get_parent().add_child(_ped)
 	_ped.global_position = _front(1.0)
+	_ped.set_physics_process(false)  # sin IA: huía por disparos de pasos previos y salía del alcance
 
 
 func npc_step() -> void:
 	if _melee == null or _ped == null:
 		return
 	_health = float(_ped.get("_health"))
+	_ped.global_position = _front(1.0)  # el jugador pudo asentarse o girar desde air_check
 	_mark()
 	_check.call(_melee.attack(), "el golpe desarmado contra un peatón arranca")
 
@@ -97,7 +102,7 @@ func prop_check() -> void:
 	if _melee == null or _barrel == null:
 		return
 	_check.call(_melee.landed - _landed >= 1 and _melee.phase() == 0,
-		"el puñetazo al barril conecta y el golpe termina sin error (_active entero; +%d, fase %d)" % [_melee.landed - _landed, _melee.phase()])
+		"el puñetazo al barril conecta y el golpe termina sin error (_active entero, +%d, fase %d)" % [_melee.landed - _landed, _melee.phase()])
 	_check.call(is_instance_valid(_barrel) and _barrel.health < 1000.0, "el barril recibe el daño")
 	# PlayerMelee usa autoloads: se consulta por la instancia montada, no por preload.
 	_check.call(_melee._inactive(FlagOff.new()) and not _melee._inactive(FlagCount.new())

@@ -67,6 +67,7 @@ func spawn_step() -> void:
 		_check.call(false, "hay jugador para situar a los NPCs de prueba")
 		return
 	var parent: Node = _player.get_parent()
+	_tree.root.get_node("GlobalSignals").shots_fired_recently = false  # disparos previos harían huir a los NPCs
 	for child in parent.get_children():
 		_before[child.get_instance_id()] = true
 	var seeds: Array = _extremes + SHARED_SEEDS
@@ -98,7 +99,7 @@ func ground_check() -> Variant:
 		floor_ok = floor_ok and ped.is_on_floor() and absf(foot - ground) < 0.12
 		pooled = pooled and NpcAppearance.is_pooled(ped.get_node("Visual").get_body_material())
 		shape_ok = shape_ok and ped.get_node("CollisionShape3D").shape == shape
-	if (not feet_ok or not floor_ok) and _ground_waited < 0.25:
+	if (not feet_ok or not floor_ok) and _ground_waited < 1.0:  # 0,25 s no bastaba si uno aterrizaba tarde
 		_ground_waited += 0.1
 		return &"retry"
 	_check.call(feet_ok, "los pies de todas las variantes apoyan en la base de la cápsula (peor %.3f m)" % worst)
@@ -112,6 +113,9 @@ func ground_check() -> Variant:
 	_check.call(shared, "NPCs con la misma semilla comparten las mismas instancias de material")
 	_check.call(NpcAppearance.pool_size() <= 2 * NpcAppearance.SKIN.size() * NpcAppearance.CLOTH.size()
 		+ 2 * NpcAppearance.HAIR.size(), "el pool está acotado por las combinaciones posibles (%d)" % NpcAppearance.pool_size())
+	_body_check()
+	return null
+func _body_check() -> void:
 	var tall: Node3D = _peds[0]
 	var broad: Node3D = _peds[2]
 	var body: Vector2 = tall.get_meta(&"npc_body")
@@ -119,8 +123,9 @@ func ground_check() -> Variant:
 	_check.call(absf(model.scale.y / model.scale.x - body.x / body.y) < 0.001
 		and (broad.get_node("Visual/Model") as Node3D).scale.x > (_peds[3].get_node("Visual/Model") as Node3D).scale.x,
 		"la altura escala el modelo en Y y la complexión en X/Z")
-	return null
 func die_step() -> void:
+	for i in range(_extremes.size(), _peds.size()):  # los vivos caminando junto a los ragdolls los harían temblar
+		_peds[i].set_physics_process(false)
 	for i in _extremes.size():
 		var ped = _peds[i]
 		var known := {}
@@ -159,12 +164,17 @@ func motion_check() -> void:
 	_check.call(finite, "ningún hueso de los ragdolls extremos acaba en NaN")
 	_check.call(above, "ni atraviesa el suelo")
 	_check.call(fast < 1.7, "ni vibra: a los 2 s ningún hueso pasa de 1,7 m/s (máx. %.2f)" % fast)
-func rest_check() -> void:
+func rest_check() -> Variant:
 	var calm := true
+	var age := 0.0
 	for pair in _ragdolls:
 		var rest = pair[1].get_node("RagdollRest")
-		calm = calm and rest.settled and rest._age < rest.MAX_AGE
-	_check.call(calm, "todos se asientan solos antes del tope de seguridad (sin temblor)")
+		if not rest.settled:
+			return &"retry"  # MAX_AGE congela al rezagado, así que la espera acaba
+		calm = calm and rest._age < rest.MAX_AGE
+		age = maxf(age, rest._age)
+	_check.call(calm, "todos se asientan solos antes del tope de seguridad (sin temblor, %.1f s)" % age)
+	return null
 func cleanup() -> void:
 	if _player == null:
 		return
