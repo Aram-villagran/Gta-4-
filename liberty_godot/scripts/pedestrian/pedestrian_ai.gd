@@ -2,7 +2,7 @@ extends CharacterBody3D
 ## Peatón civil con IA de navegación por aceras y física ragdoll al morir.
 ## Grupo: "pedestrians". Estados: walk, flee, downed, dead.
 
-const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
+const PedestrianDeath := preload("res://scripts/pedestrian/pedestrian_death.gd")
 const PedestrianNav := preload("res://scripts/pedestrian/pedestrian_nav.gd")
 const PedestrianAnim := preload("res://scripts/pedestrian/pedestrian_anim.gd")
 const PedAnimator := preload("res://scripts/pedestrian/ped_animator.gd")
@@ -207,89 +207,19 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bo
 		_start_flee()
 
 
-## Segundos que el nodo muerto sigue en escena (dura lo que su ragdoll).
-const DEAD_FREE_TIME := 10.0
-
 func die(impulse: Vector3, from_player: bool) -> void:
 	_state = "dead"
 	_state_timer = 0.0
 	_active = false
-
-	# Un rehén vive colgado del jugador: el ragdoll y el dinero deben quedar en
-	# el mundo, no seguir al portador cuando este se mueve o conduce.
-	_detach_from_holder()
-
-	# Soltar dinero físico
-	var money_amount := randi_range(MONEY_DROP_MIN, MONEY_DROP_MAX)
-	_drop_money(money_amount)
-
-	# Desactivar modo personaje, activar ragdoll
-	_disable_character_mode()
-	_spawn_ragdoll(impulse)
-	# _disable_character_mode() apaga _physics_process, así que _recycle()
-	# (que libera a los muertos) ya no corre: se libera al acabar el ragdoll.
-	get_tree().create_timer(DEAD_FREE_TIME, false).timeout.connect(queue_free)
-
-	# Notificar al sistema de buscado si el jugador mató a un civil
-	if from_player and is_instance_valid(_player_ref):
-		GlobalSignals.emit_civilian_killed(_player_ref)
-
-
-func _drop_money(amount: int) -> void:
-	var money_scene = load("res://scenes/combat/money_pickup.tscn")
-	if money_scene == null:
-		return
-	var money = money_scene.instantiate()
-	money.initialize(amount)
-	_world_parent().add_child(money)
-	money.global_position = global_position + Vector3(randf_range(-0.5, 0.5), 0.3, randf_range(-0.5, 0.5))
-
-
-## Nodo del mundo donde deben vivir el ragdoll y el dinero del cadáver.
-func _world_parent() -> Node:
-	if is_inside_tree():
-		var scene := get_tree().current_scene
-		if scene != null:
-			return scene
-	var parent := get_parent()
-	return parent if parent != null else self
-
-
-## El escudo humano reparenta al peatón bajo el jugador: al morir hay que
-## devolverlo a la escena antes de crear ragdoll y dinero.
-func _detach_from_holder() -> void:
-	var world := _world_parent()
-	if world == self or get_parent() == world:
-		return
-	reparent(world, true)
-
-
-func _disable_character_mode() -> void:
-	set_physics_process(false); _animation_player.stop()
-	if _collision_shape:
-		_collision_shape.disabled = true
-	if _mesh_instance:
-		_mesh_instance.visible = false
-	collision_layer = 0
-	collision_mask = 0
-
-
-func _spawn_ragdoll(impulse: Vector3) -> void:
-	var material: Material = null
-	if _mesh_instance and _mesh_instance.has_method("get_body_material"):
-		material = _mesh_instance.get_body_material()
-	NpcAppearance.dress_ragdoll(self, RagdollSpawner.spawn(_world_parent(), global_transform, material, impulse, 10.0, get_meta(&"npc_female", -1), get_meta(&"npc_body", Vector2.ONE)))
+	var valid_player: Node = _player_ref if is_instance_valid(_player_ref) else null
+	PedestrianDeath.die(self, impulse, from_player, valid_player,
+		_collision_shape, _mesh_instance, _animation_player,
+		MONEY_DROP_MIN, MONEY_DROP_MAX)
 
 
 func _enable_character_mode() -> void:
-	set_physics_process(true)
-	if _collision_shape:
-		_collision_shape.disabled = false
-	if _mesh_instance:
-		_mesh_instance.visible = true
-	collision_layer = 4
-	collision_mask = 1
-	_animation_player.play("walk")
+	PedestrianDeath.enable_character_mode(self, _collision_shape, _mesh_instance,
+		_animation_player)
 
 
 func trigger_panic() -> void:
