@@ -110,3 +110,67 @@ static func _emit(parent: Node, position3: Vector3, normal: Vector3, color: Colo
 	timer.timeout.connect(particles.queue_free.bind())
 	particles.add_child(timer)
 	timer.start()
+
+
+## Pieza desprendida del vehículo con física temporal.
+static func debris(parent: Node, debris_name: String, world: Transform3D,
+		size: Vector3, material: Material, base_velocity: Vector3) -> void:
+	if parent == null:
+		return
+	var body := RigidBody3D.new()
+	body.name = debris_name
+	body.mass = 14.0
+	body.linear_damp = 0.2
+	body.angular_damp = 0.3
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = material
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	body.add_child(instance)
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	body.add_child(collision)
+	parent.add_child(body)
+	body.global_transform = world
+	body.linear_velocity = base_velocity + world.basis * Vector3(
+		randf_range(-2.0, 2.0), randf_range(2.0, 4.0), randf_range(2.0, 5.0))
+	body.angular_velocity = Vector3(
+		randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
+	var timer := Timer.new()
+	timer.wait_time = 12.0
+	timer.one_shot = true
+	timer.timeout.connect(body.queue_free)
+	body.add_child(timer)
+	timer.start()
+
+
+## Vapor breve al reventar una llanta.
+static func steam(parent: Node, position3: Vector3) -> void:
+	if parent == null:
+		return
+	var particles := GPUParticles3D.new()
+	particles.one_shot = true
+	particles.amount = 14
+	particles.lifetime = 0.9
+	particles.explosiveness = 0.8
+	var material := ParticleProcessMaterial.new()
+	material.direction = Vector3.UP
+	material.spread = 35.0
+	material.initial_velocity_min = 1.0
+	material.initial_velocity_max = 2.5
+	material.gravity = Vector3(0.0, 0.6, 0.0)
+	material.scale_min = 0.3
+	material.scale_max = 0.6
+	particles.process_material = material
+	ParticleFX.apply(particles, 0.35)
+	parent.add_child(particles)
+	particles.global_position = position3
+	var timer := Timer.new()
+	timer.wait_time = 1.6
+	timer.one_shot = true
+	timer.timeout.connect(particles.queue_free)
+	particles.add_child(timer)
+	timer.start()
