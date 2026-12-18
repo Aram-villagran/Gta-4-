@@ -7,6 +7,7 @@ extends Node3D
 ## No guarda referencias a nodos hijos: no hay estado persistente por compra.
 
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
+const GunStoreBuilder := preload("res://scripts/shops/gun_store_builder.gd")
 
 const STATION_ORDER: Array[String] = [
 	"ammo", "armor", "grenades", "molotov", "shotgun", "sniper"]
@@ -177,115 +178,5 @@ func _build_store() -> void:
 	if _built:
 		return
 	_built = true
-	var wood := PbrMaterials.wood()
-	var wood_top := PbrMaterials.wood()
-	var walls := PbrMaterials.plaster()
-	var floors := PbrMaterials.concrete()
-	var metal := PbrMaterials.metal()
-	var marker := _material(Color(1.0, 0.74, 0.25), 0.4, 0.1)
-	marker.emission_enabled = true
-	marker.emission = Color(1.0, 0.62, 0.16)
-	marker.emission_energy_multiplier = 2.0
-
-	# Suelo, tres paredes y techo: la fachada queda abierta hacia -X.
-	_static_box("Floor", Vector3(STORE_DEPTH, 0.2, STORE_WIDTH),
-		Vector3(STORE_DEPTH * 0.5, -0.1, 0.0), floors)
-	_static_box("BackWall", Vector3(0.3, STORE_HEIGHT, STORE_WIDTH),
-		Vector3(STORE_DEPTH - 0.15, STORE_HEIGHT * 0.5, 0.0), walls)
-	for side in [-1.0, 1.0]:
-		_static_box("SideWall%d" % int(side), Vector3(STORE_DEPTH, STORE_HEIGHT, 0.3),
-			Vector3(STORE_DEPTH * 0.5, STORE_HEIGHT * 0.5,
-				side * (STORE_WIDTH * 0.5 - 0.15)), walls)
-	_static_box("Roof", Vector3(STORE_DEPTH + 0.2, 0.3, STORE_WIDTH + 0.2),
-		Vector3(STORE_DEPTH * 0.5, STORE_HEIGHT + 0.15, 0.0), walls)
-
-	# Rótulo exterior sobre la entrada, orientado hacia la acera (-X).
-	_mesh_box("SignBoard", Vector3(0.12, 0.8, 7.2),
-		Vector3(-0.08, STORE_HEIGHT - 0.35, 0.0), metal)
-	var sign := _add_sign("StoreSign", "ARMERÍA",
-		Vector3(-0.16, STORE_HEIGHT - 0.35, 0.0), -PI * 0.5)
-	sign.font_size = 72
-	sign.pixel_size = 0.008
-
-	# Mostrador de madera frente a la acera y puestos a lo largo de él.
-	_static_box("Counter", Vector3(0.8, 1.05, 7.2),
-		Vector3(1.2, 0.525, 0.0), wood)
-	_mesh_box("CounterTop", Vector3(0.95, 0.08, 7.3),
-		Vector3(1.2, 1.09, 0.0), wood_top)
-	_station_z.clear()
-	for i in STATION_ORDER.size():
-		var item: String = STATION_ORDER[i]
-		var z := (float(i) - 2.5) * STATION_SPACING
-		_station_z.append(z)
-		_mesh_box("Marker%d" % i, Vector3(0.34, 0.06, 0.34),
-			Vector3(1.2, 1.16, z), marker)
-		_add_sign("Station%d" % i, "%s\n$%d" % [LABELS[item], int(PRICES[item])],
-			Vector3(STATION_X, 2.0, z), 0.0, true)
-
-	# Luz interior cálida; sin sombras para no encarecer la escena.
-	var light := OmniLight3D.new()
-	light.name = "InteriorLight"
-	light.light_color = Color(1.0, 0.8, 0.52)
-	light.light_energy = 3.0
-	light.omni_range = 10.0
-	light.shadow_enabled = false
-	light.position = Vector3(STORE_DEPTH * 0.5, STORE_HEIGHT - 0.35, 0.0)
-	add_child(light)
-
-func _add_sign(sign_name: String, text: String, position3: Vector3,
-		yaw: float, billboard: bool = false) -> Label3D:
-	var label := Label3D.new()
-	label.name = sign_name
-	label.text = text
-	label.font_size = 38
-	label.pixel_size = 0.005
-	label.modulate = Color(1.0, 0.94, 0.8)
-	label.outline_size = 9
-	label.outline_modulate = Color(0.06, 0.04, 0.02)
-	label.position = position3
-	label.rotation.y = yaw
-	if billboard:
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	add_child(label)
-	return label
-
-func _material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	material.metallic = metallic
-	return material
-
-func _mesh_box(box_name: String, size: Vector3, position3: Vector3,
-		material: Material) -> MeshInstance3D:
-	var instance := MeshInstance3D.new()
-	instance.name = box_name
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	instance.mesh = mesh
-	instance.position = position3
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(instance)
-	return instance
-
-func _static_box(box_name: String, size: Vector3, position3: Vector3,
-		material: Material) -> StaticBody3D:
-	var body := StaticBody3D.new()
-	body.name = box_name
-	body.position = position3
-	add_child(body)
-	var instance := MeshInstance3D.new()
-	instance.name = "Mesh"
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	instance.mesh = mesh
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	body.add_child(instance)
-	var collision := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = size
-	collision.shape = shape
-	body.add_child(collision)
-	return body
+	GunStoreBuilder.build_store(self, STORE_DEPTH, STORE_WIDTH, STORE_HEIGHT,
+		STATION_SPACING, STATION_X, STATION_ORDER, LABELS, PRICES, _station_z)
