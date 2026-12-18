@@ -7,6 +7,7 @@ extends SceneTree
 ## Argumentos de usuario: --frames=N, --warmup=N, --grid=N, --queries=N, --json.
 const SpatialGridScript := preload("res://scripts/core/spatial_grid.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const PerfBenchReport := preload("res://tools/perf_bench_report.gd")
 const DISTRICT := "res://scenes/world/district_01.tscn"
 const AI_SCHEDULER := "res://scripts/core/ai_scheduler.gd"
 const RENDER_OPTIMIZER := "res://scripts/world/render_optimizer.gd"
@@ -33,6 +34,9 @@ var _process_ms := PackedFloat64Array()
 var _physics_ms := PackedFloat64Array()
 var _draws := PackedFloat64Array()
 var _primitives := PackedFloat64Array()
+var _render_cpu_ms := PackedFloat64Array()
+var _render_gpu_ms := PackedFloat64Array()
+var _viewport_rid := RID()
 var _grid_total_us := 0
 var _grid_max_us := 0
 var _grid_results := 0
@@ -44,6 +48,8 @@ func _initialize() -> void:
 	if not _headless:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
+	_viewport_rid = root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(_viewport_rid, true)
 	for arg in OS.get_cmdline_args() + OS.get_cmdline_user_args():
 		if arg == "--json":
 			_json_mode = true
@@ -61,6 +67,7 @@ func _initialize() -> void:
 		RenderingServer.get_video_adapter_name()])
 	print("objetivo: %d fotogramas, calentamiento %.1f s, grid %d ids, %d consultas" % [
 		_frames_target, _warmup, _grid_items, _queries])
+	print("low_processor_usage_mode: %s (solo se informa, no se altera)" % OS.low_processor_usage_mode)
 func _process(delta: float) -> bool:
 	if _district == null:
 		_load_district()
@@ -75,6 +82,8 @@ func _process(delta: float) -> bool:
 	_draws.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	_primitives.append(
 		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	_render_cpu_ms.append(RenderingServer.viewport_get_measured_render_time_cpu(_viewport_rid))
+	_render_gpu_ms.append(RenderingServer.viewport_get_measured_render_time_gpu(_viewport_rid))
 	if _frame_ms.size() >= _frames_target:
 		_bench_grid()
 		_finish()
@@ -143,11 +152,6 @@ func _report() -> void:
 		print("nota: en headless no hay render real, draw calls/primitivas pueden ser 0.")
 	print("nota: los monitores TIME_PROCESS/TIME_PHYSICS_PROCESS se refrescan a ~1 Hz.")
 	print("      el frame total es por fotograma y manda para los objetivos de FPS.")
-	_solver = _solver_stats(_district, {"veh": 0, "veh_on": 0, "wheels": 0,
-		"wheels_on": 0, "bodies": 0, "bodies_on": 0, "static": 0, "peds_full": 0})
-	_audit()
-	_bottlenecks(frame_p95, proc_p95, phys_p95, draws, primitives)
-	_print_render()
 func _audit() -> void:
 	var traffic := get_nodes_in_group("traffic").size()
 	var peds := get_nodes_in_group("pedestrians").size()
@@ -170,6 +174,8 @@ func _audit() -> void:
 	print("solver (al final del muestreo): vehículos: %d (activos %d, congelados %d) | ruedas: %d (activas %d) | cuerpos: %d (activos %d, estáticos %d)" % [
 		s["veh"], s["veh_on"], s["veh"] - s["veh_on"], s["wheels"], s["wheels_on"],
 		s["bodies"], s["bodies_on"], s["static"]])
+	print("cuerpos rígidos: %d (despiertos %d, dormidos %d, congelados %d)" % [
+		s["rigid"], s["rigid_awake"], s["rigid_sleeping"], s["rigid_frozen"]])
 	_print_ai_scheduler()
 ## Contadores de AiScheduler. Se carga por ruta para compilar también sin él.
 func _print_ai_scheduler() -> void:
@@ -184,7 +190,7 @@ func _print_ai_scheduler() -> void:
 		print("AiScheduler: %s" % " | ".join(parts))
 ## Escalado 3D activo, contadores de RenderOptimizer (por ruta: compila sin él,
 ## contrato `static func stats() -> Dictionary`) y mallas vivas al final.
-func _print_render() -> void:
+func _print_render(m: Dictionary) -> void:
 	var vp := root as Viewport
 	print("\n== render ==")
 	print("escalado 3D: %s (modo %d) | scale %.2f | MSAA 3D %d | AA pantalla %d | TAA %s" % [
@@ -206,53 +212,24 @@ func _print_render() -> void:
 			int(st.get("roots", 0))])
 	print("vivos al final: MeshInstance3D %d | MultiMeshInstance3D %d" % [
 		meshes, _count_class(root, "MultiMeshInstance3D")])
-## Lo instanciado frente a lo que integra el solver ahora mismo: vehículos y
-## cuerpos rígidos sin freeze, ruedas de un VehicleBody3D no congelado y
-## CharacterBody3D con _physics_process activo. StaticBody3D va aparte.
-func _solver_stats(node: Node, s: Dictionary) -> Dictionary:
-	if node is VehicleBody3D:
-		s["veh"] += 1
-		s["veh_on"] += 0 if node.freeze else 1
-	elif node is VehicleWheel3D:
-		s["wheels"] += 1
-		var body := node.get_parent() as VehicleBody3D
-		s["wheels_on"] += 1 if body != null and not body.freeze else 0
-	if node is RigidBody3D or node is CharacterBody3D:
-		var on: bool = not node.freeze if node is RigidBody3D else node.is_physics_processing()
-		s["bodies"] += 1
-		s["bodies_on"] += 1 if on else 0
-		s["peds_full"] += 1 if on and node is CharacterBody3D \
-			and node.is_in_group("pedestrians") else 0
-	elif node is StaticBody3D:
-		s["static"] += 1
-	for child in node.get_children():
-		_solver_stats(child, s)
-	return s
-func _bottlenecks(frame_p95: float, proc_p95: float, phys_p95: float,
-		draws: float, primitives: float) -> void:
-	var traffic := get_nodes_in_group("traffic").size()
-	var peds := get_nodes_in_group("pedestrians").size()
-	var s := _solver
-	var meshes := _count_class(_district, "MeshInstance3D") \
-		+ _count_class(_district, "MultiMeshInstance3D")
-	var rows: Array[Dictionary] = [
-		{"name": "Física de tráfico y peatones", "ms": phys_p95,
-			"detail": "%d vehículos (%d activos), %d peatones, %d/%d ruedas activas, %d cuerpos activos" % [
-				s["veh"], s["veh_on"], peds, s["wheels_on"], s["wheels"], s["bodies_on"]]},
-		{"name": "Proceso/IA de tráfico y peatones", "ms": proc_p95,
-			"detail": "%d vehículos y %d peatones con scripts" % [traffic, peds]},
-	]
-	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a["ms"]) > float(b["ms"]))
-	print("")
-	print("== 3 principales cuellos de botella (p95) ==")
-	for i in rows.size():
-		var row: Dictionary = rows[i]
-		print("  %d. %s: %.2f ms — %s" % [i + 1, row["name"], row["ms"], row["detail"]])
-	print("  3. Render de ciudad: frame p95 %.2f ms — %.0f draw calls, %.0f primitivas, %d mallas" % [
-		frame_p95, draws, primitives, meshes])
-	print("nota: Proceso/IA usa el monitor de ~1 Hz y puede incluir picos.")
-	print("      render no se aísla en ms con los monitores actuales.")
+	if m["render_measured"]:
+		print("tiempo de render: CPU media %.2f ms | p95 %.2f ms | GPU media %.2f ms | p95 %.2f ms" % [
+			m["render_cpu_mean"], m["render_cpu_p95"], m["render_gpu_mean"], m["render_gpu_p95"]])
+	else:
+		print("tiempo de render: sin medición con el driver %s (valores 0)" % DisplayServer.get_name())
+## p95/medias del muestreo; render_measured es false si el driver no mide (headless).
+func _metrics() -> Dictionary:
+	var m := {
+		"frame_p95": _pct(_frame_ms, 0.95), "proc_p95": _pct(_process_ms, 0.95),
+		"phys_p95": _pct(_physics_ms, 0.95), "phys_mean": _avg(_physics_ms),
+		"draws": _avg(_draws), "primitives": _avg(_primitives),
+		"render_cpu_mean": _avg(_render_cpu_ms), "render_cpu_p95": _pct(_render_cpu_ms, 0.95),
+		"render_gpu_mean": _avg(_render_gpu_ms), "render_gpu_p95": _pct(_render_gpu_ms, 0.95),
+		"meshes": _count_class(_district, "MeshInstance3D") \
+			+ _count_class(_district, "MultiMeshInstance3D"),
+	}
+	m["render_measured"] = m["render_cpu_p95"] > 0.0 or m["render_gpu_p95"] > 0.0
+	return m
 func _avg(values: PackedFloat64Array) -> float:
 	var total := 0.0
 	for value in values:
@@ -282,17 +259,32 @@ func _count_class(node: Node, type_name: String) -> int:
 ## Sale con código 1 si la física p95 o el frame p95 superan su presupuesto.
 func _finish() -> void:
 	_report()
-	var phys_mean := _avg(_physics_ms)
-	var phys_p95 := _pct(_physics_ms, 0.95)
-	var frame_p95 := _pct(_frame_ms, 0.95)
-	var passed: bool = phys_p95 <= BUDGET_PHYSICS_P95_MS and frame_p95 <= BUDGET_FRAME_P95_MS
+	var m := _metrics()
+	_solver = PerfBenchReport.solver_stats(_district)
+	_audit()
+	PerfBenchReport.bottlenecks(self, _solver, m)
+	_print_render(m)
+	var passed: bool = m["phys_p95"] <= BUDGET_PHYSICS_P95_MS \
+		and m["frame_p95"] <= BUDGET_FRAME_P95_MS
 	if _json_mode:
 		print(JSON.stringify({
-			"physics_mean_ms": snappedf(phys_mean, 0.01),
-			"physics_p95_ms": snappedf(phys_p95, 0.01),
-			"frame_p95_ms": snappedf(frame_p95, 0.01),
+			"physics_mean_ms": snappedf(m["phys_mean"], 0.01),
+			"physics_p95_ms": snappedf(m["phys_p95"], 0.01),
+			"frame_p95_ms": snappedf(m["frame_p95"], 0.01),
 			"budget_physics_p95_ms": BUDGET_PHYSICS_P95_MS,
 			"budget_frame_p95_ms": BUDGET_FRAME_P95_MS,
 			"passed": passed,
+			"low_processor": OS.low_processor_usage_mode,
+			"bodies_total": _solver["rigid"],
+			"bodies_active_awake": _solver["rigid_awake"],
+			"bodies_sleeping": _solver["rigid_sleeping"],
+			"bodies_frozen": _solver["rigid_frozen"],
+			"display_driver": DisplayServer.get_name(),
+			"render_time_headless": _headless,
+			"render_time_measured": m["render_measured"],
+			"render_cpu_mean_ms": snappedf(m["render_cpu_mean"], 0.01),
+			"render_cpu_p95_ms": snappedf(m["render_cpu_p95"], 0.01),
+			"render_gpu_mean_ms": snappedf(m["render_gpu_mean"], 0.01),
+			"render_gpu_p95_ms": snappedf(m["render_gpu_p95"], 0.01),
 		}))
 	quit(0 if passed else 1)
