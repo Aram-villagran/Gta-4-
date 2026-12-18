@@ -7,7 +7,6 @@ extends Node
 signal ejected(direction: Vector3)
 
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
-const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 
 const IMPACT_LOSS := 7.0
 const PART_LOSS := 12.0
@@ -114,7 +113,7 @@ func _physics_process(delta: float) -> void:
 	_prev_velocity = vehicle.linear_velocity
 	_update_air_control(delta)
 
-## W/S inclinan el auto en el aire; A/D lo hacen rodar. Solo al conducir.
+## W/S inclinan el auto en el aire, A/D lo hacen rodar. Solo al conducir.
 func _update_air_control(delta: float) -> void:
 	if _driver == null or not is_instance_valid(_driver):
 		return
@@ -169,40 +168,13 @@ func _detach_part() -> void:
 			return
 		_part_cooldown = PART_COOLDOWN
 		_detached += 1
-		_fling(node, part["size"], part["material"])
+		var world: Transform3D = vehicle.global_transform * node.transform
+		node.visible = false
+		var tree := get_tree()
+		if tree != null:
+			ImpactFX.debris(tree.root, "Debris" + node.name, world,
+				part["size"], part["material"], vehicle.linear_velocity)
 		return
-
-func _fling(node: MeshInstance3D, size: Vector3, material: Material) -> void:
-	var world: Transform3D = vehicle.global_transform * node.transform
-	node.visible = false
-	var body := RigidBody3D.new()
-	body.name = "Debris" + node.name
-	body.mass = 14.0
-	body.linear_damp = 0.2
-	body.angular_damp = 0.3
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	var instance := MeshInstance3D.new()
-	instance.mesh = mesh
-	body.add_child(instance)
-	var shape := BoxShape3D.new()
-	shape.size = size
-	var collision := CollisionShape3D.new()
-	collision.shape = shape
-	body.add_child(collision)
-	get_tree().root.add_child(body)
-	body.global_transform = world
-	body.linear_velocity = vehicle.linear_velocity \
-		+ world.basis * Vector3(randf_range(-2.0, 2.0), randf_range(2.0, 4.0), randf_range(2.0, 5.0))
-	body.angular_velocity = Vector3(
-		randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
-	var timer := Timer.new()
-	timer.wait_time = 12.0
-	timer.one_shot = true
-	timer.timeout.connect(body.queue_free)
-	body.add_child(timer)
-	timer.start()
 
 func set_driver(driver) -> void:
 	_driver = driver
@@ -249,7 +221,7 @@ func blow_tire(index: int) -> void:
 	var tree := get_tree()
 	if tree != null:
 		ImpactFX.sparks(tree.root, wheel.global_position, Vector3.UP)
-	_spawn_steam(wheel.global_position)
+		ImpactFX.steam(tree.root, wheel.global_position)
 
 func blow_random_tire() -> int:
 	var intact: Array[int] = []
@@ -282,28 +254,3 @@ func is_blown(index: int) -> bool:
 
 func detached_parts() -> int:
 	return _detached
-
-func _spawn_steam(position3: Vector3) -> void:
-	var particles := GPUParticles3D.new()
-	particles.one_shot = true
-	particles.amount = 14
-	particles.lifetime = 0.9
-	particles.explosiveness = 0.8
-	var material := ParticleProcessMaterial.new()
-	material.direction = Vector3.UP
-	material.spread = 35.0
-	material.initial_velocity_min = 1.0
-	material.initial_velocity_max = 2.5
-	material.gravity = Vector3(0, 0.6, 0)
-	material.scale_min = 0.3
-	material.scale_max = 0.6
-	particles.process_material = material
-	ParticleFX.apply(particles, 0.35)
-	get_tree().root.add_child(particles)
-	particles.global_position = position3
-	var timer := Timer.new()
-	timer.wait_time = 1.6
-	timer.one_shot = true
-	timer.timeout.connect(particles.queue_free)
-	particles.add_child(timer)
-	timer.start()
