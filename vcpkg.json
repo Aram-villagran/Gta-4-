@@ -9,6 +9,7 @@
     "tracy",
     "joltphysics",
     "glm",
-    "entt"
+    "entt",
+    { "name": "dbus", "default-features": false, "platform": "linux" }
   ]
 }
