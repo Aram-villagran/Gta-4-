@@ -1,0 +1,86 @@
+extends RefCounted
+## Flujo de muerte, cámara lenta, ragdoll y reaparición del jugador.
+## Sin class_name: se importa mediante preload().
+
+const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
+
+
+static func die(player: CharacterBody3D, impulse: Vector3 = Vector3.ZERO) -> void:
+	player._dead = true
+	player.health = 0.0
+	player.clear_shield()
+	player.active = false
+	player.set_collision_enabled(false)
+	player.visible = false
+	GlobalSignals.is_player_dead = true
+	spawn_ragdoll(player, impulse)
+	var bullet: Node = player.get_node_or_null("/root/BulletTime")
+	if bullet != null and bullet.has_method("set_death_slowmo"):
+		bullet.set_death_slowmo(true)
+	else:
+		Engine.time_scale = player.DEATH_TIME_SCALE
+	var tree: SceneTree = player.get_tree()
+	tree.create_timer(player.DEATH_SLOWMO, true, false, true).timeout.connect(
+		player._end_death_slowmo)
+	tree.create_timer(player.RESPAWN_DELAY, true, false, true).timeout.connect(
+		player._respawn)
+
+
+static func spawn_ragdoll(player: CharacterBody3D, impulse: Vector3) -> void:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.24, 0.28, 0.42)
+	var push: Vector3 = impulse * 0.35 + Vector3.UP * 2.0
+	if push.length() > 12.0:
+		push = push.normalized() * 12.0
+	var tree: SceneTree = player.get_tree()
+	player._ragdoll = RagdollSpawner.spawn(tree.root,
+		Transform3D(Basis(), player.global_position + Vector3.UP * 0.9),
+		material, push, player.DEATH_SLOWMO + player.RESPAWN_DELAY + 2.0, 0)
+	var rig: Node = tree.get_first_node_in_group("camera")
+	if rig != null and rig.has_method("set_target") and player._ragdoll != null:
+		rig.set_target(player._ragdoll, false)
+
+
+static func end_slowmo(player: CharacterBody3D) -> void:
+	if not player._dead:
+		return
+	var bullet: Node = player.get_node_or_null("/root/BulletTime")
+	if bullet != null and bullet.has_method("set_death_slowmo"):
+		bullet.set_death_slowmo(false)
+	else:
+		Engine.time_scale = 1.0
+
+
+static func clear_ragdoll(player: CharacterBody3D) -> void:
+	if player._ragdoll != null and is_instance_valid(player._ragdoll):
+		player._ragdoll.queue_free()
+	player._ragdoll = null
+
+
+## Reaparición en el hospital: 100 % de salud en el punto seguro de banqueta.
+static func respawn(player: CharacterBody3D) -> void:
+	if not player.is_inside_tree():
+		return
+	if not player._dead:
+		clear_ragdoll(player)
+		return
+	clear_ragdoll(player)
+	var bullet: Node = player.get_node_or_null("/root/BulletTime")
+	if bullet != null and bullet.has_method("reset_on_respawn"):
+		bullet.reset_on_respawn()
+	else:
+		Engine.time_scale = 1.0
+	player.global_position = player._spawn_position
+	player.velocity = Vector3.ZERO
+	player.visible = true
+	player.set_collision_enabled(true)
+	player.revive()
+	if WantedManager != null:
+		WantedManager.set_stars(0)
+	if GlobalMoney != null and GlobalMoney.money > 0:
+		GlobalMoney.spend(mini(player.MEDICAL_FEE, GlobalMoney.money))
+	GlobalSignals.is_player_dead = false
+	GlobalSignals.emit_player_respawned()
+	var rig: Node = player.get_tree().get_first_node_in_group("camera")
+	if rig != null and rig.has_method("set_target"):
+		rig.set_target(player, false)
