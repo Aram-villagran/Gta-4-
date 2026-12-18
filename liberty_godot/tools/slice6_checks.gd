@@ -24,6 +24,7 @@ var _punch_health := 0.0
 var _stars := 0
 var _cars: Array = []
 var _brawler = null
+var _gang = null  # pandillero hostil de _roles_stage: con la física apagada sobrevive al test si no se libera
 func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_tree = tree
 	_check = check_cb
@@ -38,8 +39,7 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 		[_escalation_stage, 0.15], [_dog_stage, 0.35], [_heli_stage, 0.05],
 		[_heli_fire_stage, 0.3], [_rocket_stage, 0.4], [_emergency_stage, 0.2],
 		[_roles_stage, 0.05], [_roles_fire_stage, 0.15],
-		[_witness_stage, 0.15], [_melee_stage, 0.2], [_cleanup, 0.05],
-	]
+		[_witness_stage, 0.15], [_melee_stage, 0.2], [_cleanup, 0.05]]
 func finished() -> bool:
 	return not _check.is_null() and _step >= _steps.size() and _wait <= 0.0
 func advance(delta: float) -> void:
@@ -174,18 +174,21 @@ func _roles_stage() -> void:
 	_check.call(roles.phone_visible(), "el curioso graba con la luz del teléfono")
 	roles.set_role("gang")
 	roles.become_hostile()
-	_check.call(roles.is_hostile() and roles.is_armed(),
-		"el pandillero saca el arma al sentirse provocado")
+	_check.call(roles.is_hostile() and roles.is_armed(), "el pandillero saca el arma al sentirse provocado")
 	ped.set_physics_process(false)  # fija la posición: su propia IA de patrulla la movería al reanudarse
-	ped.global_position = _player.global_position \
-		+ _player.global_transform.basis.x * 2.0
+	_gang = ped
+	ped.global_position = _player.global_position + _player.global_transform.basis.x * 2.0
 func _roles_fire_stage() -> void:
 	var ped = _first_ped()
 	if ped == null: return
 	var roles = ped.get_node_or_null("Roles")
 	if roles == null: return
 	var health: float = _player.health
-	_check.call(roles.attack_once(), "el pandillero dispara al jugador")
+	var fired: bool = roles.attack_once()
+	if not fired:  # un coche o peatón de paso tapó el rayo: se prueba desde el otro lado
+		ped.global_position = _player.global_position - _player.global_transform.basis.x * 2.0
+		fired = roles.attack_once()
+	_check.call(fired, "el pandillero dispara al jugador")
 	_check.call(_player.health < health,
 		"el disparo resta salud (%.0f→%.0f)" % [health, _player.health])
 	# Un testigo cercano llama al 911, no queda policía que lo impida.
@@ -205,8 +208,7 @@ func _roles_fire_stage() -> void:
 	_stars = _wanted.stars
 func _witness_stage() -> void:
 	_witness._process(4.1)
-	_check.call(_wanted.stars == _stars + 1,
-		"la llamada completada sube una estrella (%d→%d)" % [_stars, _wanted.stars])
+	_check.call(_wanted.stars == _stars + 1, "la llamada completada sube una estrella (%d→%d)" % [_stars, _wanted.stars])
 	_check.call(not _witness.is_calling() and _witness.icon() == null,
 		"el icono desaparece al terminar la llamada")
 	# Intimidar al testigo cancela la llamada sin sumar estrellas.
@@ -215,7 +217,7 @@ func _witness_stage() -> void:
 	var caller = _first_ped()
 	if caller != null: _clear_police()
 	if caller != null: _witness.report_crime(_player.global_position, caller)
-	caller.set_physics_process(false)
+	if caller != null: caller.set_physics_process(false)
 	_check.call(caller != null and _witness.intimidate(caller),
 		"intimidar al testigo corta la llamada")
 	_check.call(not _witness.is_calling() and _witness.icon() == null,
@@ -291,7 +293,8 @@ func _cleanup() -> void:
 	_wanted.set_stars(0)
 	if _spawner != null:
 		_spawner.set_process(true)
-	for node in _cars + [_brawler]:
+	for node in _cars + [_brawler, _gang]:
 		if node != null and is_instance_valid(node):
 			node.free()
+	_gang = null
 	Engine.time_scale = 1.0

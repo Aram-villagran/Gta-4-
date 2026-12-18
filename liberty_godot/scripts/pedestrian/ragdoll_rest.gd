@@ -12,7 +12,7 @@ const SETTLE_TIME := 0.3
 ## No se congela en el aire: deja caer al menos este tiempo.
 const MIN_AGE := 0.6
 ## Tope de seguridad: si algo lo mantiene vibrando, se congela igual.
-const MAX_AGE := 4.0
+const MAX_AGE := 6.0  # con 4 s, ragdolls sanos que asientan en 3-4 s se congelaban por el tope
 const REST_DAMP := 8.0
 
 var bones: Array[PhysicalBone3D] = []
@@ -34,7 +34,7 @@ func _physics_process(delta: float) -> void:
 		freeze()
 
 
-## Duerme todos los huesos a la vez; Jolt los mantiene dormidos mientras nada
+## Duerme todos los huesos a la vez: Jolt los mantiene dormidos mientras nada
 ## despierto los toque.
 func freeze() -> void:
 	for bone in bones:

@@ -19,6 +19,7 @@ var _started := false
 var _done := false
 var _revived_count := 0
 var _damaged_count := 0
+var _damaged_car: Node = null
 func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_tree = tree
 	_district = district
@@ -81,7 +82,8 @@ func _spawn(path: String) -> Node3D:
 func _traffic_car(skip: Node = null) -> VehicleBody3D:
 	for car: Node in _tree.get_nodes_in_group("traffic"):
 		if car != skip and is_instance_valid(car) and car is VehicleBody3D \
-				and not bool(car.get("controlled")):
+				and not bool(car.get("controlled")) and car.has_node("VehicleHealth") \
+				and not bool(car.get_node("VehicleHealth").get(&"_exploded")):  # uno ya explotado no emite daño
 			return car as VehicleBody3D
 	return null
 ## Tomar un coche que PhysicsBubble había congelado lo devuelve a la física.
@@ -96,8 +98,7 @@ func _check_take_unfreezes() -> void:
 	_check.call(not PhysicsBubble.is_body_frozen(car) and car.collision_mask != 0, "VehicleAccess.take descongela un coche dormido por PhysicsBubble")
 	VehicleAccess.release(car)
 ## El freno por obstáculo se suelta cuando el sensor deja de verlo.
-## El rayo se acorta a 1 mm para que el sensor quede libre pase lo que pase
-## delante del coche; después se restaura.
+## El rayo se acorta a 1 mm para que el sensor quede libre pase lo que pase delante, y se restaura.
 func _check_traffic_brake_releases() -> void:
 	var car: VehicleBody3D = _traffic_car()
 	var sensor: RayCast3D = car.get("_sensor_center") as RayCast3D if car != null else null
@@ -153,7 +154,7 @@ func _start_fire_truck() -> Node3D:
 	truck.arrive_now()
 	return truck
 func _count_revived(_ped) -> void: _revived_count += 1
-func _count_damaged(_veh, _dmg: float) -> void: _damaged_count += 1
+func _count_damaged(veh, _dmg: float) -> void: _damaged_count += int(veh == _damaged_car)  # otro coche dentro del radio también se daña
 func _ambulance_for(dispatcher: Node, ped: Node) -> Node:
 	for unit in dispatcher.get("_ambulances"):
 		if is_instance_valid(unit) and unit.get("_target") == ped:
@@ -236,13 +237,13 @@ func _check_police_killed_and_retry() -> void:
 	escalation.set("_script_cache", {})
 	escalation.call("clear_all")
 	_wanted.call("clear_wanted")
-## La onda de una explosión emite vehicle_damaged una sola vez (VehicleHealth).
-func _check_vehicle_damaged_once() -> void:
+func _check_vehicle_damaged_once() -> void:  # La onda de una explosión emite vehicle_damaged una sola vez (VehicleHealth).
 	var car: VehicleBody3D = _traffic_car()
 	if car == null or _signals == null:
 		_check.call(false, "coche de tráfico para vehicle_damaged único")
 		return
 	_damaged_count = 0
+	_damaged_car = car
 	_signals.vehicle_damaged.connect(_count_damaged)
 	var blast: GDScript = load("res://scripts/combat/explosion.gd")
 	blast.apply_blast(_district, car.global_position, 2.0, 10.0, null)

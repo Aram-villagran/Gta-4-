@@ -24,19 +24,26 @@ var _base_swings := 0
 var _base_landed := 0
 var _base_alerts := 0
 var _children := 0
+var _floor_wait := 0.0
 
 
 func setup(tree: SceneTree, player, weapons, check_cb: Callable) -> void:
-	_tree = tree; _player = player; _ws = weapons; _check = check_cb
+	_tree = tree
+	_player = player
+	_ws = weapons
+	_check = check_cb
 	if _player != null:
 		_melee = _player.get_node_or_null("PlayerMelee")
 
 
-func start_step() -> void:
+func start_step() -> Variant:
+	if _melee != null and not _player.is_on_floor() and _floor_wait < 1.5:
+		_floor_wait += 0.1
+		return &"retry"  # el paso previo puede dejar al jugador en el aire un instante
 	print("[41c] Cuerpo a cuerpo con las manos libres: combo, reacciones y testigos")
 	_check.call(_melee != null, "el jugador monta PlayerMelee")
 	if _melee == null or _ws == null:
-		return
+		return null
 	_ws.select_slot(WeaponSlots.UNARMED)
 	_check.call(_player.is_on_floor(), "el jugador está en el suelo para pelear")
 	_victim = _spawn(_front(1.0), true)
@@ -44,11 +51,15 @@ func start_step() -> void:
 	_behind = _spawn(_front(-1.0), false)
 	_far = _spawn(_front(2.0) + _right() * 1.2, false)
 	_witness = _spawn(_front(0.0) + _right() * 8.0, true)
+	_tree.root.get_node("GlobalSignals").shots_fired_recently = false  # disparos previos harían huir al testigo antes de la pelea
 	_base_phases = _melee.phase_count.duplicate()
-	_base_swings = _melee.swings; _base_landed = _melee.landed; _base_alerts = _melee.alerts
+	_base_swings = _melee.swings
+	_base_landed = _melee.landed
+	_base_alerts = _melee.alerts
 	_check.call(_melee.attack() and _melee.phase() == 1 and _melee.combo_step() == 0,
 		"el clic arranca el jab en su fase de preparación (windup)")
 	_check.call(_melee.attack(), "un segundo clic durante el jab deja el cruzado en cola")
+	return null
 
 
 func jab_step() -> void:

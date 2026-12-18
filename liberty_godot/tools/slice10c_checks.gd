@@ -197,17 +197,18 @@ func _check_aim_crouch() -> void:
 func _duracion_accion(visual: Node3D, accion: String, limite: int) -> float:
 	var inicio := -1
 	var arranque := Engine.get_physics_frames()
+	var previo := arranque  # último frame sin la acción: un tirón de varios ticks no acorta la medida
 	while Engine.get_physics_frames() - arranque < limite:
 		var actual := String(visual.call("current_action"))
 		if inicio < 0 and actual == accion:
-			inicio = Engine.get_physics_frames()
+			inicio = previo + 1
 		elif inicio >= 0 and actual != accion:
 			return float(Engine.get_physics_frames() - inicio) / 60.0
+		previo = Engine.get_physics_frames() if inicio < 0 else previo
 		await _tree.process_frame
 	if inicio >= 0:
 		return float(Engine.get_physics_frames() - inicio) / 60.0
 	return -1.0
-
 
 func _ik() -> Node:
 	var driver = _driver()

@@ -80,6 +80,7 @@ func motion_step() -> void:
 ## los huesos y RagdollRest también declara el reposo dormido.
 func wait_rest_step() -> Variant:
 	_waited += 0.1
+	_freeze_traffic(true)  # también los que la ciudad genera durante la espera: un roce despierta los huesos
 	if _waited >= WAIT_REST:
 		return null
 	var bones: Array = []
@@ -98,6 +99,7 @@ func wait_rest_step() -> Variant:
 
 func settle_step() -> void:
 	for pair in [[_npc, "NPC"], [_own, "jugador"]]:
+		if not is_instance_valid(pair[0]): continue  # ya liberado: asignarlo a Node3D lanza error
 		var body: Node3D = pair[0]
 		if body == null or not is_instance_valid(body):
 			continue
@@ -110,6 +112,7 @@ func settle_step() -> void:
 
 func still_step() -> void:
 	for pair in [[_npc, "NPC"], [_own, "jugador"]]:
+		if not is_instance_valid(pair[0]): continue  # ya liberado: asignarlo a Node3D lanza error
 		var body: Node3D = pair[0]
 		if body == null or not is_instance_valid(body) or not _anchor.has(pair[1]):
 			continue
