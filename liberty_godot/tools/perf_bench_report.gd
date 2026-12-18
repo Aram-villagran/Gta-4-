@@ -1,0 +1,77 @@
+extends RefCounted
+## Recuento del solver y cuellos de botella de perf_bench.gd.
+## Sin class_name: perf_bench.gd lo importa mediante preload().
+
+
+## Lo instanciado frente a lo que integra el solver ahora mismo: vehículos y
+## cuerpos rígidos sin freeze, ruedas de un VehicleBody3D no congelado y
+## CharacterBody3D con _physics_process activo. StaticBody3D va aparte.
+## rigid_* reparte cada RigidBody3D (vehículos incluidos) en despierto,
+## dormido o congelado.
+static func solver_stats(node: Node) -> Dictionary:
+	var s := {"veh": 0, "veh_on": 0, "wheels": 0, "wheels_on": 0, "bodies": 0,
+		"bodies_on": 0, "static": 0, "peds_full": 0, "rigid": 0,
+		"rigid_awake": 0, "rigid_sleeping": 0, "rigid_frozen": 0}
+	_walk(node, s)
+	assert(s["rigid"] == s["rigid_awake"] + s["rigid_sleeping"] + s["rigid_frozen"])
+	return s
+
+
+static func _walk(node: Node, s: Dictionary) -> void:
+	if node is VehicleBody3D:
+		s["veh"] += 1
+		s["veh_on"] += 0 if node.freeze else 1
+	elif node is VehicleWheel3D:
+		s["wheels"] += 1
+		var body := node.get_parent() as VehicleBody3D
+		s["wheels_on"] += 1 if body != null and not body.freeze else 0
+	if node is RigidBody3D:
+		_count_rigid(node, s)
+	if node is RigidBody3D or node is CharacterBody3D:
+		var on: bool = not node.freeze if node is RigidBody3D else node.is_physics_processing()
+		s["bodies"] += 1
+		s["bodies_on"] += 1 if on else 0
+		s["peds_full"] += 1 if on and node is CharacterBody3D \
+			and node.is_in_group("pedestrians") else 0
+	elif node is StaticBody3D:
+		s["static"] += 1
+	for child in node.get_children():
+		_walk(child, s)
+
+
+static func _count_rigid(body: RigidBody3D, s: Dictionary) -> void:
+	s["rigid"] += 1
+	if body.freeze:
+		s["rigid_frozen"] += 1
+	elif body.sleeping:
+		s["rigid_sleeping"] += 1
+	else:
+		s["rigid_awake"] += 1
+
+
+## m: métricas de perf_bench (_metrics) más "meshes" del distrito.
+static func bottlenecks(tree: SceneTree, s: Dictionary, m: Dictionary) -> void:
+	var traffic := tree.get_nodes_in_group("traffic").size()
+	var peds := tree.get_nodes_in_group("pedestrians").size()
+	var rows: Array[Dictionary] = [
+		{"name": "Física de tráfico y peatones", "ms": m["phys_p95"],
+			"detail": "%d vehículos (%d activos), %d peatones, %d/%d ruedas activas, %d cuerpos activos" % [
+				s["veh"], s["veh_on"], peds, s["wheels_on"], s["wheels"], s["bodies_on"]]},
+		{"name": "Proceso/IA de tráfico y peatones", "ms": m["proc_p95"],
+			"detail": "%d vehículos y %d peatones con scripts" % [traffic, peds]},
+	]
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["ms"]) > float(b["ms"]))
+	print("")
+	print("== 3 principales cuellos de botella (p95) ==")
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		print("  %d. %s: %.2f ms — %s" % [i + 1, row["name"], row["ms"], row["detail"]])
+	print("  3. Render de ciudad: frame p95 %.2f ms — %.0f draw calls, %.0f primitivas, %d mallas" % [
+		m["frame_p95"], m["draws"], m["primitives"], m["meshes"]])
+	if m["render_measured"]:
+		print("     render CPU p95 %.2f ms | GPU p95 %.2f ms" % [
+			m["render_cpu_p95"], m["render_gpu_p95"]])
+	print("nota: Proceso/IA usa el monitor de ~1 Hz y puede incluir picos.")
+	if not m["render_measured"]:
+		print("      render no se aísla en ms con el driver %s." % DisplayServer.get_name())
