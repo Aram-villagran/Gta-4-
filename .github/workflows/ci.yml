@@ -14,7 +14,57 @@ env:
   VCPKG_COMMIT: 9eec002df1cd109f8f104cd966a763daf9751489  # tag 2026.10.16
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      cpp: ${{ steps.detect.outputs.cpp }}
+      godot: ${{ steps.detect.outputs.godot }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+
+      - name: Detectar áreas modificadas
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "Evento $EVENT_NAME: se ejecutan todos los jobs"
+            echo "cpp=true" >> "$GITHUB_OUTPUT"
+            echo "godot=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cpp=false
+          godot=false
+          if ! files=$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA") || [ -z "$files" ]; then
+            echo "::warning::git diff falló o salió vacío: se ejecutan todos los jobs"
+            cpp=true
+            godot=true
+          fi
+          echo "Rutas modificadas:"
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            echo "  $f"
+            case "$f" in
+              liberty_godot/*) godot=true ;;
+              engine/*|game/*|apps/*|tests/*|CMakeLists.txt|CMakePresets.json|vcpkg.json) cpp=true ;;
+              docs/*|README.md|tools/README.md|tools/*.csv|tools/*.tracy|scripts/build.ps1|.gitignore) ;;
+              *) cpp=true; godot=true ;;
+            esac
+          done <<< "$files"
+          echo "cpp=$cpp"
+          echo "godot=$godot"
+          echo "cpp=$cpp" >> "$GITHUB_OUTPUT"
+          echo "godot=$godot" >> "$GITHUB_OUTPUT"
+
   cpp-build-test:
+    needs: changes
+    if: needs.changes.outputs.cpp == 'true'
     runs-on: windows-2022
     timeout-minutes: 60
     env:
@@ -34,7 +84,12 @@ jobs:
         shell: pwsh
         run: |
           git init "$env:VCPKG_ROOT"
-          git -C "$env:VCPKG_ROOT" fetch --depth 1 https://github.com/microsoft/vcpkg.git "$env:VCPKG_COMMIT"
+          foreach ($i in 1..3) {
+            git -C "$env:VCPKG_ROOT" fetch --depth 1 https://github.com/microsoft/vcpkg.git "$env:VCPKG_COMMIT"
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($i -eq 3) { exit 1 }
+            Start-Sleep -Seconds (@(5, 15)[$i - 1])
+          }
           git -C "$env:VCPKG_ROOT" checkout FETCH_HEAD
           & "$env:VCPKG_ROOT/bootstrap-vcpkg.bat" -disableMetrics
           New-Item -ItemType Directory -Force "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
@@ -50,6 +105,8 @@ jobs:
 
   gdscript-lint:
     name: "GDScript lint: 300 líneas por .gd (aviso)"
+    needs: changes
+    if: needs.changes.outputs.godot == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -68,6 +125,8 @@ jobs:
           echo "Avisos de estilo: $violations (no bloquean perf_bench ni slice2_smoke)"
 
   godot-smoke:
+    needs: changes
+    if: needs.changes.outputs.godot == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -101,10 +160,13 @@ jobs:
 
   cpp-sanitize-address:
     name: "C++ sanitizers: Address + Undefined (ubuntu)"
+    needs: changes
+    if: needs.changes.outputs.cpp == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
     steps:
       - uses: actions/checkout@v4
 
@@ -113,12 +175,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool libltdl-dev
 
+      - name: Caché binaria de vcpkg
+        uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-asan-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}-${{ env.VCPKG_COMMIT }}
+          restore-keys: vcpkg-asan-${{ runner.os }}-
+
       - name: Preparar vcpkg
         run: |
           git init "$VCPKG_ROOT"
-          git -C "$VCPKG_ROOT" fetch --depth 1 https://github.com/microsoft/vcpkg.git "$VCPKG_COMMIT"
+          for i in 1 2 3; do
+            git -C "$VCPKG_ROOT" fetch --depth 1 https://github.com/microsoft/vcpkg.git "$VCPKG_COMMIT" && break
+            if [ "$i" -eq 3 ]; then exit 1; fi
+            if [ "$i" -eq 1 ]; then sleep 5; else sleep 15; fi
+          done
           git -C "$VCPKG_ROOT" checkout FETCH_HEAD
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
 
       - name: Configurar (ASan/UBSan)
         run: >
@@ -138,10 +212,13 @@ jobs:
 
   cpp-sanitize-thread:
     name: "C++ sanitizer: Thread (ubuntu)"
+    needs: changes
+    if: needs.changes.outputs.cpp == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
     steps:
       - uses: actions/checkout@v4
 
@@ -150,12 +227,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool libltdl-dev
 
+      - name: Caché binaria de vcpkg
+        uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-tsan-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}-${{ env.VCPKG_COMMIT }}
+          restore-keys: vcpkg-tsan-${{ runner.os }}-
+
       - name: Preparar vcpkg
         run: |
           git init "$VCPKG_ROOT"
-          git -C "$VCPKG_ROOT" fetch --depth 1 https://github.com/microsoft/vcpkg.git "$VCPKG_COMMIT"
+          for i in 1 2 3; do
+            git -C "$VCPKG_ROOT" fetch --depth 1 https://github.com/microsoft/vcpkg.git "$VCPKG_COMMIT" && break
+            if [ "$i" -eq 3 ]; then exit 1; fi
+            if [ "$i" -eq 1 ]; then sleep 5; else sleep 15; fi
+          done
           git -C "$VCPKG_ROOT" checkout FETCH_HEAD
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
 
       - name: Configurar (TSan)
         run: >
