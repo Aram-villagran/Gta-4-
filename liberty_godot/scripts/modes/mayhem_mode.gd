@@ -3,6 +3,7 @@ extends Node3D
 ## munición infinita. Solo los coches reventados por el jugador suman puntos.
 
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
+const MayhemIcon := preload("res://scripts/modes/mayhem_icon.gd")
 
 const DURATION := 90.0
 const RESPONSE_DELAY := 10.0
@@ -31,7 +32,9 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
-	_build_icon()
+	_icon = MayhemIcon.build()
+	_icon.position = ICON_OFFSET
+	add_child(_icon)
 
 
 func _exit_tree() -> void:
@@ -40,7 +43,7 @@ func _exit_tree() -> void:
 	_player_ref = null
 
 
-## Coloca el modo en el distrito; el ancla queda justo bajo el icono.
+## Coloca el modo en el distrito, el ancla queda justo bajo el icono.
 func setup(anchor: Vector3 = Vector3.ZERO) -> void:
 	_anchor = anchor
 	position = anchor
@@ -223,79 +226,3 @@ func _animate_icon(delta: float) -> void:
 func _set_icon_visible(value: bool) -> void:
 	if _icon != null:
 		_icon.visible = value
-
-
-func _build_icon() -> void:
-	_icon = Node3D.new()
-	_icon.name = "MayhemIcon"
-	_icon.position = ICON_OFFSET
-	add_child(_icon)
-
-	var shell := _material(Color(0.12, 0.14, 0.12), 0.45, 0.8)
-	var neon := _neon_material(Color(0.25, 1.0, 0.45), 3.0)
-	var hot := _neon_material(Color(1.0, 0.18, 0.12), 2.4)
-
-	var body := BoxMesh.new()
-	body.size = Vector3(1.0, 0.28, 0.28)
-	body.material = shell
-	_add_mesh("LauncherBody", body, Vector3.ZERO)
-	_add_mesh("LauncherTube", _tube_mesh(0.13, 1.5, neon),
-		Vector3(0.0, 0.02, 0.18), true)
-	_add_mesh("Muzzle", _tube_mesh(0.18, 0.16, hot),
-		Vector3(0.0, 0.02, 0.95), true)
-
-	var label := Label3D.new()
-	label.name = "Label"
-	label.text = "FRENESÍ"
-	label.font_size = 72
-	label.pixel_size = 0.006
-	label.modulate = Color(1.0, 0.4, 0.25)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position = Vector3(0.0, 0.95, 0.0)
-	_icon.add_child(label)
-
-	var light := OmniLight3D.new()
-	light.name = "Glow"
-	light.light_color = Color(1.0, 0.16, 0.1)
-	light.light_energy = 2.6
-	light.omni_range = 9.0
-	light.position = Vector3(0.0, 0.25, 0.4)
-	_icon.add_child(light)
-
-
-func _add_mesh(node_name: String, mesh: Mesh, position3: Vector3,
-		along_z: bool = false) -> void:
-	var instance := MeshInstance3D.new()
-	instance.name = node_name
-	instance.mesh = mesh
-	instance.position = position3
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if along_z:
-		instance.rotation.x = PI * 0.5
-	_icon.add_child(instance)
-
-
-func _tube_mesh(radius: float, height: float, material: Material) -> CylinderMesh:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 12
-	mesh.material = material
-	return mesh
-
-
-func _material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	material.metallic = metallic
-	return material
-
-
-func _neon_material(color: Color, energy: float) -> StandardMaterial3D:
-	var material := _material(color, 0.35, 0.2)
-	material.emission_enabled = true
-	material.emission = color
-	material.emission_energy_multiplier = energy
-	return material
