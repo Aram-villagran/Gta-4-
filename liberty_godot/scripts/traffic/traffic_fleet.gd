@@ -148,6 +148,7 @@ func _update_preemption(reference: Vector3, delta: float) -> void:
 			nearest_sq = dist_sq
 			nearest_pos = body.global_position
 	if positions.is_empty():
+		_approach_registry.clear_preemption()
 		_approach_registry.step(delta)
 		return
 	var crossing := RoadGraph.nearest_crossing(nearest_pos)
