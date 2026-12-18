@@ -1,4 +1,4 @@
-extends Node3D
+extends RefCounted
 ## Constructor procedural del icono del modo FRENESÍ.
 ## Sin class_name: se importa mediante preload().
 

@@ -1,7 +1,8 @@
-extends Node3D
+extends RefCounted
 ## Piezas visuales y props de la carrera callejera nocturna.
 ## Sin class_name: se importa mediante preload().
 
+## Esquinas de acera: el poste queda fuera de ambas calzadas.
 const CORNERS: Array[Vector3] = [
 	Vector3(55.0, 0.0, 29.0),
 	Vector3(55.0, 0.0, -29.0),

@@ -11,13 +11,6 @@ const TRACK: Array[Vector3] = [
 	Vector3(0.0, 0.0, 25.0), Vector3(50.0, 0.0, 25.0), Vector3(50.0, 0.0, -25.0),
 	Vector3(-50.0, 0.0, -25.0), Vector3(-50.0, 0.0, 25.0),
 ]
-## Esquinas de acera: el poste queda fuera de ambas calzadas.
-const CORNERS: Array[Vector3] = [
-	Vector3(55.0, 0.0, 29.0), Vector3(55.0, 0.0, -29.0),
-	Vector3(-55.0, 0.0, -29.0), Vector3(-55.0, 0.0, 29.0),
-]
-const NEON_PINK := Color(1.0, 0.16, 0.62)
-const NEON_BLUE := Color(0.16, 0.52, 1.0)
 const LAPS_TO_WIN := 2
 const RIVAL_SPEED := 18.0
 const RIVAL_SPEED_STEP := 0.7
@@ -239,7 +232,7 @@ func _place_racer(index: int) -> void:
 	_racers[index].global_transform = Transform3D(Basis(Vector3.UP, yaw),
 		to_global(local))
 func _build_racers() -> void:
-	var livery: Array[Color] = [NEON_PINK, NEON_BLUE, Color(0.72, 0.25, 1.0)]
+	var livery: Array[Color] = [RaceProps.NEON_PINK, RaceProps.NEON_BLUE, Color(0.72, 0.25, 1.0)]
 	for i in 3:
 		var racer: VehicleBody3D = TrafficFactory.create("sports")
 		racer.name = "Racer%d" % (i + 1)
