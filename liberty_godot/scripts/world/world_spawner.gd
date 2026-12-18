@@ -70,7 +70,11 @@ func _mount_vehicle_cli() -> void:
 func _mount_traffic_fleet() -> void:
 	var fleet := TrafficFleetScript.new()
 	fleet.name = "TrafficFleet"
+	fleet.add_to_group("traffic_fleet")
 	add_child(fleet)
+	for light in get_tree().get_nodes_in_group("traffic_lights"):
+		if light.has_method("bind_preemption_registry"):
+			light.call("bind_preemption_registry", fleet.call("approach_registry"))
 
 
 func _spawn_traffic() -> void:

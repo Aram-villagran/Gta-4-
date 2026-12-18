@@ -258,7 +258,7 @@ func _check_store_rob_e() -> void:
 	_wanted.call("clear_wanted")
 	_player.global_position = store.call("door_position") + Vector3(0.0, 1.0, 0.0)
 	store.call("interact", _player)
-	store.set("_rob_cooldown_ends_ms", 0)
+	store.set("_rob_cooldown_ends_sec", 0.0)
 	var room_pos: Vector3 = (store.call("interior") as Node3D).global_position
 	_player.global_position = room_pos + Vector3(2.1, 0.5, -3.9)
 	var before := int(money.get("money"))

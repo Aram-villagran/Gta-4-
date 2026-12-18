@@ -49,6 +49,19 @@ TrafficFleet::TrafficFleet(physics::PhysicsWorld& world,
                            const std::vector<TrafficCarSpawn>& spawns,
                            const TrafficFleetConfig& config)
     : world_(&world), network_(&network), config_(config) {
+  // Configuración no finita: valores por defecto de TrafficFleetConfig.
+  if (!std::isfinite(config_.idm_horizon)) {
+    config_.idm_horizon = 1.0f;
+  }
+  if (!std::isfinite(config_.car_length)) {
+    config_.car_length = 4.0f;
+  }
+  if (!std::isfinite(config_.stop_line_offset)) {
+    config_.stop_line_offset = 2.6f;
+  }
+  if (!std::isfinite(config_.emergency_range)) {
+    config_.emergency_range = 60.0f;
+  }
   cars_.reserve(spawns.size());
   snapshots_.resize(spawns.size());
   for (const TrafficCarSpawn& spawn : spawns) {
@@ -72,7 +85,7 @@ TrafficFleet::TrafficFleet(physics::PhysicsWorld& world,
                                        config_.stop_line_offset)),
         spawn.emergency};
     car.idm.set_desired_speed(lane.speed_limit);
-    if (spawn.initial_speed > 0.0f) {
+    if (spawn.initial_speed > 0.0f && std::isfinite(spawn.initial_speed)) {
       const float heading = network.heading_at(spawn.lane);
       world.set_linear_velocity(
           car.vehicle->body(),
@@ -84,10 +97,12 @@ TrafficFleet::TrafficFleet(physics::PhysicsWorld& world,
 }
 
 void TrafficFleet::update(float dt) {
+  // dt no finito (NaN/±inf) no debe envenenar física ni IA: paso de 0.
+  const float step_dt = std::isfinite(dt) ? dt : 0.0f;
   if (config_.signal != nullptr) {
-    config_.signal->update(dt);
+    config_.signal->update(step_dt);
   }
-  update_lod_and_preemption(dt);
+  update_lod_and_preemption(step_dt);
   // Foto del tick: ningún mando ve el avance de otro coche ya procesado, así
   // el orden de iteración (y el de creación) no altera la simulación.
   for (std::size_t i = 0; i < cars_.size(); ++i) {
@@ -104,13 +119,13 @@ void TrafficFleet::update(float dt) {
     // IA por nivel de detalle (antes se llamaba a compute_command siempre).
     if (traffic::TrafficLodSolver::should_step_tier(
             cars_[i].lod_tier, tick_index_, static_cast<std::uint32_t>(i))) {
-      compute_command(i, dt);
+      compute_command(i, step_dt);
     }
   }
   for (Car& car : cars_) {
-    car.vehicle->update(car.input, dt);
+    car.vehicle->update(car.input, step_dt);
   }
-  world_->step(dt);
+  world_->step(step_dt);
   ++tick_index_;
 }
 

@@ -192,8 +192,12 @@ func _check_traffic_light() -> void:
 	_check.call(phase in ["green", "yellow", "red"], "light_phase() = %s" % phase)
 	var x_red: bool = bool(light.is_red_for(Vector3.RIGHT))
 	var z_red: bool = bool(light.is_red_for(Vector3.FORWARD))
-	_check.call(x_red != z_red, "un eje tiene rojo y el otro no (x=%s, z=%s)"
-		% [x_red, z_red])
+	# El despeje de una preempción pone ambos ejes en rojo a propósito.
+	var registry: IntersectionApproachRegistry = light.get("_preemption_registry")
+	var clearing: bool = registry != null and registry.is_preemption_active() \
+		and registry.get_phase() == IntersectionApproachRegistry.SignalPhase.ALL_RED_CLEARANCE
+	_check.call(x_red != z_red or (clearing and x_red and z_red),
+		"un eje tiene rojo y el otro no (x=%s, z=%s, despeje=%s)" % [x_red, z_red, clearing])
 	var left: float = float(light.phase_time_left())
 	_check.call(left >= 0.0 and left <= 24.0, "quedan %.1f s de fase" % left)
 

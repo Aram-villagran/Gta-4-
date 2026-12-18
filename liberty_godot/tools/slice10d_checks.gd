@@ -135,6 +135,7 @@ func _check_locomotion() -> void:
 	_check.call(_sin_corte(visual, arbol), "caminar no corta la animación")
 	_pulsar(KEY_SHIFT, true)
 	await _esperar(45)
+	await _esperar_hasta(func(): return float(visual.call("blend_position")) > 0.9, 15)
 	var correr := float(visual.call("blend_position"))
 	_check.call(correr > 0.9 and String(visual.call("current_action")) == "",
 		"correr sube el blend a %.2f" % correr)

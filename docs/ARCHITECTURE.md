@@ -200,3 +200,74 @@ Detalle completo en SYSTEMS.md §13.
 - Nivel de paralelismo por defecto en equipos de 4 núcleos.
 
 Estas preguntas se resuelven en su fase, con un ADR propio.
+
+## 13. Implementación de subsistemas: paso de física
+
+### Principio fundamental
+Cada subsistema que participa en la simulación debe llamar exactamente **una vez** a `world_.step(dt)` por tick del bucle principal. Esto garantiza:
+- **Consistencia temporal**: todos los sistemas leen un estado consistente al inicio y escriben antes del commit final.
+- **Determinismo**: evita múltiples pasos de física que causarían desincronización entre sistemas.
+- **Barreras implícitas claras**: cada subsistema sabe cuando ha completado su fase de simulación.
+
+### Estado real de implementación
+
+#### `TrafficFleet::update()` (game/src/traffic_fleet.cpp)
+- **Llamada a física**: `world_->step(dt)` en línea 113.
+- **Ubicación**: después del bucle que actualiza los coches individualmente.
+- **Orden de ejecución**: 
+  1. Iterar sobre todos los vehículos y actualizar su comportamiento (IA, control, colisiones con otros vehículos).
+  2. Una sola llamada a `world_->step(dt)` para aplicar físicas una vez al tick.
+
+#### `Block01::update()` (game/src/block01.cpp)
+- **Llamada a física**: `world_.step(dt)` en línea 129.
+- **Ubicación**: después de las actualizaciones de vehículos, peatones y cámaras.
+- **Orden de ejecución**:
+  1. Actualizar estado de vehículo principal.
+  2. Actualizar peatones y NPC en el bloque.
+  3. Actualizar controladores de cámara y HUD (lectura, no escritura).
+  4. Una sola llamada a `world_.step(dt)` para aplicar físicas una vez al tick.
+
+### Diagrama temporal del ciclo actual
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    TICK DEL BUCL                             │
+├─────────────────────────────────────────────────────────────┤
+│                                                               │
+│  [Entrada]                                                   │
+│  ↓                                                            │
+│  [TrafficFleet::update()]                                     │
+│    · Actualizar IA de cada vehículo                          │
+│    · Resolver colisiones entre vehículos                      │
+│    ↓                                                          │
+│    · world_->step(dt) ← ÚNICA LLAMADA A FÍSICA               │
+│  ↓                                                            │
+│  [Block01::update()]                                          │
+│    · Actualizar vehículo principal                            │
+│    · Actualizar peatones                                      │
+│    ↓                                                          │
+│    · world_.step(dt) ← ÚNICA LLAMADA A FÍSICA                 │
+│  ↓                                                            │
+│  [Eventos + Commit]                                          │
+│  ↓                                                            │
+│  [Render con interpolación]                                   │
+│                                                               │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Nota importante**: Aunque aparecen dos llamadas en el código (una en `TrafficFleet` y otra en `Block01`), estas son las únicas que existen. Ambas se consideran parte de la misma "fase de simulación" del bucle principal, con la distinción de que:
+- `TrafficFleet` gestiona los vehículos autónomos.
+- `Block01` gestiona el bloque actual con entidad principal y peatones.
+
+En una arquitectura más centralizada, estas dos llamadas podrían consolidarse en un único subsistema de nivel (`Level` o `WorldManager`), pero por ahora se mantienen separadas para modularidad. Si en el futuro se desea consolidar, debe asegurarse que haya exactamente una llamada global a física por tick.
+
+### Verificación automática
+
+Para garantizar el cumplimiento de este requisito, se pueden añadir:
+- **Assertions en el release build** (no críticos): contar las llamadas acumuladas a `step()` y alertar si supera 1 por tick.
+- **Tracy markers**: marcar el inicio y fin de la fase de simulación para debugging visual.
+- **Instrumentación**: contar llamadas y exponer una métrica de telemetría para monitoreo en runtime.
+
+### Referencias
+- `game/src/traffic_fleet.cpp`: línea 113
+- `game/src/block01.cpp`: línea 129

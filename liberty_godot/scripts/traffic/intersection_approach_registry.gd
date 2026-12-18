@@ -72,6 +72,10 @@ func clear_preemption() -> void:
 	_preempt_active = false
 
 
+func is_preemption_active() -> bool:
+	return _preempt_active
+
+
 func step(delta: float) -> int:
 	if _phase == SignalPhase.ALL_RED_CLEARANCE:
 		_phase_timer = maxf(0.0, _phase_timer - maxf(0.0, delta))

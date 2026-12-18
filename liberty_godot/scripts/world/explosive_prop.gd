@@ -35,7 +35,7 @@ var _armed := false
 var _claimed := false
 var _from_player := false
 var _warn_delay := WARN_TIME
-var _warn_deadline := 0
+var _warn_remaining := 0.0
 
 
 ## Explosiones activas ahora mismo (tope MAX_ACTIVE para proteger los FPS).
@@ -96,15 +96,15 @@ func arm(delay: float = WARN_TIME) -> void:
 func _claim() -> void:
 	_claimed = true
 	_active += 1
-	# Fecha absoluta del reloj monotónico: un tirón de fotograma alarga el
-	# aviso un poco, nunca lo acorta ni comprime el desfase de la cadena.
-	_warn_deadline = Time.get_ticks_usec() + int(_warn_delay * 1000000.0)
+	# Cuenta atrás por delta desde la reclamación: un tirón de fotograma
+	# alarga el aviso, nunca lo acorta ni comprime el desfase de la cadena.
+	_warn_remaining = _warn_delay
 	if DisplayServer.get_name() != "headless":
 		_spawn_warning()
 	SfxManager.play_hiss(global_position)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not _armed or _destroyed:
 		return
 	if not _claimed:
@@ -112,7 +112,8 @@ func _process(_delta: float) -> void:
 			_queue.pop_front()
 			_claim()
 		return
-	if Time.get_ticks_usec() >= _warn_deadline:
+	_warn_remaining -= delta
+	if _warn_remaining <= 0.0:
 		_explode()
 
 

@@ -2,6 +2,7 @@ extends RigidBody3D
 ## Semáforo de intersección: se mantiene congelado como mobiliario fijo hasta
 ## que un disparo o un choque lo derriba; entonces cae como cuerpo rígido.
 
+const SimClockScript := preload("res://scripts/core/sim_clock.gd")
 const HEIGHT := 5.2
 const MASS := 240.0
 const SENSOR_RADIUS := 2.3
@@ -30,6 +31,9 @@ var _controls_x := true
 ## Desfase en segundos: media vuelta en los cruces de paridad impar.
 var _phase_offset := 0.0
 var _refresh_timer := 0.0
+var _sim_clock = SimClockScript.new()
+## Registro de aproximaciones compartido: solo manda con preempción activa.
+var _preemption_registry: IntersectionApproachRegistry = null
 
 
 func _ready() -> void:
@@ -42,12 +46,14 @@ func _ready() -> void:
 	angular_damp = 0.4
 	add_to_group("traffic_lights")
 	_setup_cycle()
+	_bind_fleet_registry()
 	_build_geometry()
 	_build_sensor()
 	_apply_lens_phase()
 
 
 func _process(delta: float) -> void:
+	_sim_clock.tick(delta)
 	if _broken or _lens_materials.is_empty():
 		return
 	_refresh_timer -= delta
@@ -147,14 +153,43 @@ func _setup_cycle() -> void:
 
 
 ## Posición dentro del ciclo, en segundos [0, CYCLE). Determinista: sale del
-## reloj monótono y del desfase fijo del semáforo, sin azar ni estado global.
+## SimClock acumulado por delta y del desfase fijo, sin reloj de pared ni azar.
 func _cycle_position() -> float:
-	var seconds := float(Time.get_ticks_msec()) * 0.001
-	return fposmod(seconds + _phase_offset, CYCLE)
+	return fposmod(_sim_clock.now_sec + _phase_offset, CYCLE)
+
+
+## Enlaza el registro de aproximaciones de la flota. Sin enlace (o sin
+## preempción activa en él) el semáforo sigue su ciclo propio.
+func bind_preemption_registry(registry: IntersectionApproachRegistry) -> void:
+	_preemption_registry = registry
+
+
+func _bind_fleet_registry() -> void:
+	var fleet = get_tree().get_first_node_in_group("traffic_fleet")
+	if fleet != null and fleet.has_method("approach_registry"):
+		bind_preemption_registry(fleet.call("approach_registry"))
+
+
+## Fase que impone la preempción de emergencia para el eje de este
+## semáforo, o "" si no hay preempción activa que mande.
+func _preempted_phase() -> String:
+	if _preemption_registry == null or not _preemption_registry.is_preemption_active():
+		return ""
+	var phase := _preemption_registry.get_phase()
+	if phase == IntersectionApproachRegistry.SignalPhase.ALL_RED_CLEARANCE:
+		return "red"
+	var own_axis: int = IntersectionApproachRegistry.Axis.EAST_WEST if _controls_x else IntersectionApproachRegistry.Axis.NORTH_SOUTH
+	if phase == IntersectionApproachRegistry.SignalPhase.NS_YELLOW or phase == IntersectionApproachRegistry.SignalPhase.EW_YELLOW:
+		var yellow_axis: int = IntersectionApproachRegistry.Axis.NORTH_SOUTH if phase == IntersectionApproachRegistry.SignalPhase.NS_YELLOW else IntersectionApproachRegistry.Axis.EAST_WEST
+		return "yellow" if own_axis == yellow_axis else "red"
+	return "green" if _preemption_registry.is_axis_green(own_axis) else "red"
 
 
 ## Fase de la lente encendida en este semáforo para el eje que regula.
 func light_phase() -> String:
+	var preempted := _preempted_phase()
+	if not preempted.is_empty():
+		return preempted
 	var t := _cycle_position()
 	if t < GREEN_TIME:
 		return "green"
@@ -182,6 +217,9 @@ func is_red_for(direction: Vector3) -> bool:
 	if flat.length_squared() < 0.0001:
 		return false
 	var along_x := absf(flat.x) > absf(flat.z)
+	if _preemption_registry != null and _preemption_registry.is_preemption_active():
+		var axis: int = IntersectionApproachRegistry.Axis.EAST_WEST if along_x else IntersectionApproachRegistry.Axis.NORTH_SOUTH
+		return not _preemption_registry.is_axis_green(axis)
 	var own_red := light_phase() == "red"
 	if along_x == _controls_x:
 		return own_red

@@ -5,10 +5,14 @@ Proyecto de reconstrucción técnica de la **arquitectura funcional** de un mund
 ## Estado
 
 - **Núcleo C++:** P0, P1 y P2 cerradas con gate aprobado (2026-12-05). P3 en curso: P3.1–P3.3 completadas, P3.4 (intersecciones y semáforos) con código y tests, pendiente de gate. **99/99 tests** en CTest (Release). [CONFIRMADO]
-- **Slice jugable (`liberty_godot/`):** distrito procedimental con tráfico, peatones con IA, policía, combate, clima y guardado. **1218/1218** comprobaciones en `slice2_smoke.gd` y **22/22** en `vehicle_bench.gd`. [CONFIRMADO]
+- **Slice jugable (`liberty_godot/`):** distrito procedimental con tráfico, peatones con IA, policía, combate, clima, récords y ajustes gráficos (sin guardado de partida completa, ver «Guardado» abajo). **1218/1218** comprobaciones en `slice2_smoke.gd` y **22/22** en `vehicle_bench.gd`. [CONFIRMADO]
 - **Slice 12 (endurecimiento, escala y fiabilidad):** `GripModifierStack`, `LaneLeaderIndex` con Comb Sort $O(N \log N)$, `ProjectileOwnerGuard`, `VehicleChainExplosion`, `MolotovTickGuard`, `WitnessCallState`, `NodeHealthGuard`, `IntersectionApproachRegistry`, `TrafficLodTierSolver`, `TrafficFleet`, `AsyncConditionWaiter`, `DeterministicTestClock`, `RagdollSettleGuard`, `VehicleInputFuzzer`, `VehicleInvariantProbe` y `SoakLeakProbe`. Métricas verificadas en [docs/SLICE12_BENCHMARKS.md](docs/SLICE12_BENCHMARKS.md). [CONFIRMADO]
 - **Slice 13B / Paridad C++20 P3.4–P3.5:** `TrafficLodActuator` y `EmergencyPreemptionCoordinator` activos en `traffic_fleet.gd`, con paridad en el núcleo C++ (`liberty::traffic::TrafficLodSolver` e `IntersectionPreemptionFsm` en `liberty_core`). **Gate M2 cerrado**: 0 cruces en rojo en 10 min / 36.000 ticks con 40 vehículos en C++20. Detalle en [docs/SLICE12_BENCHMARKS.md](docs/SLICE12_BENCHMARKS.md) y [docs/PERFORMANCE.md](docs/PERFORMANCE.md) §8.1. [CONFIRMADO]
 - La relación entre ambos la fija [ADR-0014](docs/DECISIONS.md#adr-0014--relación-entre-el-núcleo-c-y-liberty_godot). Detalle por fase en [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Guardado (estado actual)
+
+Lo que hoy persiste entre sesiones es acotado: los **récords** en `user://liberty_records.json` y los **ajustes gráficos** en `user://graphics.cfg`. **No se guarda la partida completa**: posición, salud, dinero, estrellas, misiones y estado del mundo no se serializan, así que al reiniciar se vuelve al estado inicial con solo los récords y los ajustes anteriores. Como base para un guardado completo existe un esqueleto `SaveService` (`liberty_godot/scripts/core/save_service.gd`) con formato versionado `{"version": 1, "sections": {}}`, escritura atómica y registro de secciones (`save_id`, `capture`, `restore`); todavía ningún sistema registra una sección en él, así que aún no persiste estado de partida.
 
 ## Estructura
 
@@ -34,7 +38,7 @@ LIBERTY/
 | Streaming urbano y distrito | Godot | Distrito procedimental |
 | Vehículo jugable | Godot | `vehicle_bench.gd` 22/22 |
 | Tráfico civil e IA de peatones | Godot | `AiScheduler` por niveles |
-| Policía, combate, clima, guardado | Godot | Cubiertos por `slice2_smoke.gd` |
+| Policía, combate, clima, récords y ajustes gráficos | Godot | Cubiertos por `slice2_smoke.gd` |
 
 Regla de convergencia (ADR-0014): nada se porta a GDExtension sin un benchmark que demuestre el cuello de botella en GDScript.
 

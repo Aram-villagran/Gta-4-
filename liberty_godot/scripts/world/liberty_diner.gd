@@ -8,6 +8,7 @@ const MENU_PRICE := 25
 const BUFF_SECONDS := 60.0
 const BUFF_FRACTION := 0.2
 const ThresholdSlab := preload("res://scripts/world/threshold_slab.gd")
+const SimClockScript := preload("res://scripts/core/sim_clock.gd")
 const SIGN_COLOR := Color(1.0, 0.42, 0.62)
 const LAMP_COLOR := Color(1.0, 0.74, 0.48)
 const CREAM_COLOR := Color(0.91, 0.87, 0.76)
@@ -23,7 +24,8 @@ var _inside := false
 var _built := false
 var _interior: Node3D = null
 var _last_message := ""
-var _buff_ends_ms := 0
+var _buff_ends_sec := 0.0
+var _sim_clock = SimClockScript.new()
 var _wood: StandardMaterial3D
 var _metal: StandardMaterial3D
 var _cream: StandardMaterial3D
@@ -44,6 +46,9 @@ func setup(anchor: Vector3) -> void:
 	_build()
 	_interior.position = Vector3(_anchor.x, INTERIOR_DEPTH, _anchor.z)
 
+func _process(delta: float) -> void:
+	_sim_clock.tick(delta)
+
 func _build() -> void:
 	if _built:
 		return
@@ -56,7 +61,6 @@ func _build() -> void:
 	_build_facade()
 	_build_interior()
 	_interior.visible = false
-	set_process(false)
 
 func _build_facade() -> void:
 	_solid(self, "Facade", Vector3(8.0, 4.0, 0.6), Vector3(0.0, 2.0, 0.0), _cream)
@@ -150,7 +154,7 @@ func eat(player) -> String:
 	if actor.has_method("add_damage_reduction"):
 		actor.add_damage_reduction(BUFF_FRACTION, BUFF_SECONDS)
 	_player = actor
-	_buff_ends_ms = Time.get_ticks_msec() + int(BUFF_SECONDS * 1000.0)
+	_buff_ends_sec = _sim_clock.now_sec + BUFF_SECONDS
 	_last_message = "Menú completo: salud al 100 % y -20 % de daño durante 60 s"
 	return _last_message
 
@@ -171,7 +175,7 @@ func buff_remaining() -> float:
 		return 0.0
 	if _player.has_method("damage_reduction") and _player.damage_reduction() <= 0.0:
 		return 0.0
-	return maxf(float(_buff_ends_ms - Time.get_ticks_msec()) / 1000.0, 0.0)
+	return maxf(_buff_ends_sec - _sim_clock.now_sec, 0.0)
 
 func _enter(actor) -> String:
 	_player = actor
