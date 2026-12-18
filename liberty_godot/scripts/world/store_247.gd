@@ -2,7 +2,7 @@ extends Node3D
 ## Tienda 24/7: fachada de neón, pasillo con estanterías, nevera y caja.
 ## El interior vive bajo tierra y solo se muestra con el jugador dentro.
 const PROMPT_RANGE := 3.0
-const ThresholdSlab := preload("res://scripts/world/threshold_slab.gd")
+const Store247Builder := preload("res://scripts/world/store_247_builder.gd")
 const SimClockScript := preload("res://scripts/core/sim_clock.gd")
 const COST_SNACK := 15
 const SNACK_HEALTH := 35.0
@@ -164,136 +164,8 @@ func _set_neon(color: Color) -> void:
 func _build() -> void:
 	if _built: return
 	_built = true
-	_neon = _material(NEON, 4.0)
-	_panel = _material(Color(0.05, 0.06, 0.07), 0.0)
-	_build_facade()
-	_build_interior()
-func _build_facade() -> void:
-	_add_static(self, "Facade", Vector3(8.0, 4.0, 0.6),
-		Vector3(0.0, 2.0, 0.0), PbrMaterials.plaster())
-	_add_mesh(self, "StoreWindow", Vector3(3.1, 1.5, 0.12),
-		Vector3(-2.2, 2.15, -0.34), _panel)
-	_add_mesh(self, "DoorGlass", Vector3(1.5, 2.5, 0.12),
-		Vector3(0.0, 1.25, -0.34), _panel)
-	_add_mesh(self, "DoorHandle", Vector3(0.07, 0.5, 0.07),
-		Vector3(0.55, 1.2, -0.42), PbrMaterials.metal())
-	_add_mesh(self, "Awning", Vector3(8.4, 0.14, 1.2),
-		Vector3(0.0, 3.72, -0.85), _panel)
-	_add_mesh(self, "NeonStrip", Vector3(7.4, 0.09, 0.09),
-		Vector3(0.0, 3.02, -0.42), _neon)
-	_add_label(self, "24/7", Vector3(0.0, 3.4, -0.5), NEON, 0.02)
-	ThresholdSlab.build(self, Vector3(0.0, -0.17, -1.6), Vector3(5.0, 0.3, 3.4))
-	var light := OmniLight3D.new()
-	light.name = "SignLight"
-	light.light_color = NEON
-	light.light_energy = 2.6
-	light.omni_range = 8.0
-	light.shadow_enabled = false
-	light.position = Vector3(0.0, 3.3, -1.2)
-	add_child(light)
-func _build_interior() -> void:
-	_interior = Node3D.new()
-	_interior.name = "Interior"
-	_interior.visible = false
-	_interior.set_process(false)
-	add_child(_interior)
-	_interior.global_position = Vector3(_anchor.x, INTERIOR_Y, _anchor.z)
-	var concrete := PbrMaterials.concrete()
-	var plaster := PbrMaterials.plaster()
-	_add_static(_interior, "Floor", Vector3(14.0, 0.3, 10.0),
-		Vector3(0.0, -0.15, 0.0), concrete)
-	_add_static(_interior, "Ceiling", Vector3(14.0, 0.2, 10.0),
-		Vector3(0.0, 3.1, 0.0), _panel)
-	_add_static(_interior, "BackWall", Vector3(14.0, 3.2, 0.3),
-		Vector3(0.0, 1.6, -4.85), plaster)
-	for side in [-1.0, 1.0]:
-		_add_static(_interior, "SideWall%d" % int(side), Vector3(0.3, 3.2, 10.0),
-			Vector3(float(side) * 6.85, 1.6, 0.0), plaster)
-		_add_static(_interior, "FrontWall%d" % int(side),
-			Vector3(6.2, 3.2, 0.3), Vector3(float(side) * 3.9, 1.6, 4.85), plaster)
-		_add_static(_interior, "Fridge%d" % int(side), Vector3(1.6, 2.6, 0.9),
-			Vector3(float(side) * 5.8, 1.3, -3.9), PbrMaterials.metal())
-	_add_static(_interior, "Lintel", Vector3(1.6, 0.8, 0.3),
-		Vector3(0.0, 2.8, 4.85), plaster)
-	_add_static(_interior, "Counter", Vector3(6.0, 1.0, 0.9),
-		Vector3(0.0, 0.5, -3.9), PbrMaterials.wood())
-	_add_mesh(_interior, "Register", Vector3(0.9, 0.55, 0.6),
-		Vector3(2.1, 1.28, -3.9), _panel)
-	_add_mesh(_interior, "RegisterGlow", Vector3(0.7, 0.06, 0.4),
-		Vector3(2.1, 1.6, -3.9), _neon)
-	for i in SHELF_COUNT:
-		_build_shelf(i)
-	_add_label(_interior, "ABIERTO 24 H", Vector3(0.0, 2.1, -3.9), NEON, 0.006, 56)
-	_add_label(_interior, "SALIDA", Vector3(0.0, 2.55, 4.55), NEON, 0.006, 56)
-	for i in 3:
-		var lamp := OmniLight3D.new()
-		lamp.name = "Lamp%d" % i
-		lamp.light_color = LAMP
-		lamp.light_energy = 2.2
-		lamp.omni_range = 8.0
-		lamp.shadow_enabled = false
-		lamp.position = Vector3(-3.5 + 3.5 * float(i), 2.75, 0.4)
-		_interior.add_child(lamp)
-func _build_shelf(index: int) -> void:
-	var x := -4.5 + SHELF_SPACING * float(index)
-	var shelf := _add_static(_interior, "Shelf%d" % index,
-		Vector3(2.2, 1.8, 0.7), Vector3(x, 0.9, -0.9), PbrMaterials.metal())
-	_shelf_meshes.append(shelf.get_child(0) as MeshInstance3D)
-	_shelf_shapes.append(shelf.get_child(1) as CollisionShape3D)
-	_add_label(_interior, "OFERTA", Vector3(x, 2.1, -0.9), NEON, 0.006, 56)
-func _material(color: Color, energy: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.4
-	if energy > 0.0:
-		material.emission_enabled = true
-		material.emission = color
-		material.emission_energy_multiplier = energy
-	return material
-func _add_label(parent: Node3D, text: String, pos: Vector3, color: Color,
-		pixel: float, font_size := 96) -> void:
-	var label := Label3D.new()
-	label.text = text
-	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	label.font_size = font_size
-	label.pixel_size = pixel
-	label.modulate = color
-	label.outline_size = 10
-	label.outline_modulate = Color(0.02, 0.03, 0.02)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position = pos
-	parent.add_child(label)
-## Patrón de club nocturno: StaticBody3D + BoxShape3D + malla hija con BoxMesh.
-func _add_static(parent: Node3D, box_name: String, size: Vector3, pos: Vector3,
-		material: Material) -> StaticBody3D:
-	var body := StaticBody3D.new()
-	body.name = box_name
-	body.position = pos
-	parent.add_child(body)
-	var instance := MeshInstance3D.new()
-	instance.name = "Mesh"
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	instance.mesh = mesh
-	body.add_child(instance)
-	var collision := CollisionShape3D.new()
-	collision.name = "Shape"
-	var shape := BoxShape3D.new()
-	shape.size = size
-	collision.shape = shape
-	body.add_child(collision)
-	return body
-func _add_mesh(parent: Node3D, box_name: String, size: Vector3, pos: Vector3,
-		material: Material) -> MeshInstance3D:
-	var instance := MeshInstance3D.new()
-	instance.name = box_name
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	instance.position = pos
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	instance.mesh = mesh
-	parent.add_child(instance)
-	return instance
+	var built := Store247Builder.build(self, _anchor, INTERIOR_Y,
+		SHELF_COUNT, SHELF_SPACING, NEON, LAMP, _shelf_meshes, _shelf_shapes)
+	_neon = built["neon"] as StandardMaterial3D
+	_panel = built["panel"] as StandardMaterial3D
+	_interior = built["interior"] as Node3D
