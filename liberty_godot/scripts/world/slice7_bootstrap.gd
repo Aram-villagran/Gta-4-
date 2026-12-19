@@ -88,6 +88,7 @@ func _ready() -> void:
 	HarborBoardwalk.build(self)
 	StreetProps.build(self)
 	RooftopDetails.build(self)
+	RenderOpt.optimize_world(get_node(^"RooftopDetails"), {"small_size": 0.0})
 	NeonSigns.build(self)
 	var hub := Node3D.new()
 	hub.name = "InteractHub"
