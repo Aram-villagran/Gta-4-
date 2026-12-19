@@ -3,6 +3,7 @@ const Gait := preload("res://scripts/player/locomotion_gait.gd")
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
 const WeaponSlots := preload("res://scripts/combat/weapon_slots.gd")
+const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
 const PED_SCENE := "res://scenes/pedestrian/pedestrian.tscn"
 var _tree: SceneTree = null
 var _district: Node = null
@@ -19,7 +20,7 @@ var _car_home := Transform3D()
 var _player_home := Vector3.ZERO
 var _car_spot := Vector3.ZERO
 var _wall: StaticBody3D = null
-var _frozen: Array[Node] = []
+var _traffic := TrafficFreeze.new()
 var _parked_waited := 0.0
 func setup(tree: SceneTree, district: Node, player, check_cb: Callable) -> void:
 	_tree = tree
@@ -176,7 +177,7 @@ func car_board_step() -> void:
 	if _car == null or _district == null: return
 	_car_home = _car.global_transform
 	_player_home = _player.global_position
-	_freeze_traffic(true)  # que ningún otro coche embista al de la prueba
+	_traffic.freeze(_tree, _car)  # que ningún otro coche embista al de la prueba
 	_car.global_transform = Transform3D(Basis(Vector3.UP, _player.global_rotation.y),  # derecho, con el rumbo del jugador
 		_player.global_position + _flat(_player.global_basis.x) * 3.5 + Vector3.UP * 0.4)
 	_car.linear_velocity = Vector3.ZERO
@@ -235,7 +236,7 @@ func car_restore_step() -> void:
 	_car.angular_velocity = Vector3.ZERO
 	_player.global_position = _player_home
 	_car = null
-	_freeze_traffic(false)
+	_traffic.thaw()
 func _wreck_checks() -> void:  # Coches sin ningún soporte de control (ni `controlled`, ni `VehicleHealth`, ni `speed_kmh()`), siniestrados o sin vida: nada de subir ni de errores.
 	var bare := VehicleBody3D.new()
 	_tree.root.add_child(bare)
@@ -261,16 +262,6 @@ func _wreck_checks() -> void:  # Coches sin ningún soporte de control (ni `cont
 	_tree.root.add_child(truck)
 	_check.call(not VehicleAccess.can_board(truck), "no se sube al blindado policial (GD-1)")
 	truck.queue_free()
-func _freeze_traffic(freeze: bool) -> void:
-	if not freeze:
-		for node in _frozen:
-			if is_instance_valid(node): node.process_mode = Node.PROCESS_MODE_INHERIT
-		_frozen.clear()
-		return
-	for node in _tree.get_nodes_in_group(&"vehicles"):
-		if node == _car or node.process_mode == Node.PROCESS_MODE_DISABLED: continue
-		node.process_mode = Node.PROCESS_MODE_DISABLED
-		_frozen.append(node)
 func _free_car():
 	var best = null
 	var best_d := INF
