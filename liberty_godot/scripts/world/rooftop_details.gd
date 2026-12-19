@@ -79,7 +79,8 @@ static func _roof(root: Node3D, spec: Dictionary, index: int) -> void:
 	roof.name = "Roof_%02d" % (index + 1)
 	roof.position = Vector3(center.x, center.y + size.y * 0.5 + 0.01, center.z)
 	roof.set_meta(&"roof_size", size)
-	roof.add_to_group(&"rooftop")
+	# Prefijo "_": RenderOptimizer no agrupa nodos con grupos públicos.
+	roof.add_to_group(&"_rooftop")
 	root.add_child(roof)
 	var hx := size.x * 0.5 - 1.4
 	var hz := size.z * 0.5 - 1.2
@@ -90,7 +91,7 @@ static func _roof(root: Node3D, spec: Dictionary, index: int) -> void:
 
 
 static func _hvac(parent: Node3D, at: Vector3) -> void:
-	var unit := _group(parent, "HVAC", &"rooftop_hvac", at)
+	var unit := _group(parent, "HVAC", &"_rooftop_hvac", at)
 	_box(unit, "hvac_casing", Vector3(1.6, 0.9, 1.2),
 		Vector3(0.0, 0.57, 0.0), "casing")
 	for sz in [-0.42, 0.42]:
@@ -100,7 +101,7 @@ static func _hvac(parent: Node3D, at: Vector3) -> void:
 
 
 static func _tank(parent: Node3D, at: Vector3) -> void:
-	var unit := _group(parent, "WaterTank", &"rooftop_water_tank", at)
+	var unit := _group(parent, "WaterTank", &"_rooftop_water_tank", at)
 	for sx in [-0.55, 0.55]:
 		for sz in [-0.55, 0.55]:
 			_box(unit, "tank_leg", Vector3(0.1, 1.0, 0.1),
@@ -112,7 +113,7 @@ static func _tank(parent: Node3D, at: Vector3) -> void:
 
 
 static func _antenna(parent: Node3D, at: Vector3) -> void:
-	var unit := _group(parent, "Antenna", &"rooftop_antenna", at)
+	var unit := _group(parent, "Antenna", &"_rooftop_antenna", at)
 	_box(unit, "antenna_base", Vector3(0.5, 0.08, 0.5),
 		Vector3(0.0, 0.04, 0.0), "dark")
 	_cyl(unit, "antenna_mast", 0.045, 4.2, Vector3(0.0, 2.1, 0.0), "metal", 6)

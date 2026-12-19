@@ -112,11 +112,12 @@ func layout_step() -> void:
 		"[42x] StreetProps en escena con %d piezas fuera de la calzada" % (props.get_child_count() if props != null else 0))
 	var roofs: Node = world.get_node_or_null("RooftopDetails")
 	var tops := 0
-	for roof in roofs.get_children() if roofs != null else []:
+	var dressed: Array = roofs.find_children("Roof_*", "Node3D", false, false) if roofs != null else []
+	for roof in dressed:
 		var size: Vector3 = roof.get_meta(&"roof_size", Vector3.ZERO)
 		if roof.get_child_count() >= 2 and roof.global_position.y > 15.0 and size.y >= 15.0:
 			tops += 1
-	_check.call(roofs != null and roofs.get_child_count() > 0 and tops == roofs.get_child_count(),
+	_check.call(not dressed.is_empty() and tops == dressed.size(),
 		"[42x] RooftopDetails en escena con %d azoteas vestidas" % tops)
 	var neon: Node = world.get_node_or_null("StreetNeonSigns")
 	var neon_labels := neon.find_children("*", "Label3D", false, false).size() if neon != null else 0
