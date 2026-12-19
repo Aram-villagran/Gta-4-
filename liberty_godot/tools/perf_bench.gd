@@ -4,10 +4,12 @@ extends SceneTree
 ## informa del escalado 3D, RenderOptimizer y mallas vivas. Uso:
 ##   godot --headless --path . -s res://tools/perf_bench.gd -- --frames=240
 ##   godot --path . -s res://tools/perf_bench.gd -- --frames=240 --warmup=30
-## Argumentos de usuario: --frames=N, --warmup=N, --grid=N, --queries=N, --json.
+## Argumentos de usuario: --frames=N, --warmup=N, --grid=N, --queries=N, --json,
+## --preset=baja|media|alta (sin él manda la escena, como en CI).
 const SpatialGridScript := preload("res://scripts/core/spatial_grid.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const PerfBenchReport := preload("res://tools/perf_bench_report.gd")
+const Presets := preload("res://scripts/core/graphics_presets.gd")
 const DISTRICT := "res://scenes/world/district_01.tscn"
 const AI_SCHEDULER := "res://scripts/core/ai_scheduler.gd"
 const RENDER_OPTIMIZER := "res://scripts/world/render_optimizer.gd"
@@ -32,6 +34,9 @@ var _queries := DEFAULT_QUERIES
 var _frame_ms := PackedFloat64Array()
 var _process_ms := PackedFloat64Array()
 var _physics_ms := PackedFloat64Array()
+var _tick_ms := PackedFloat64Array()
+var _tick_start := 0
+var _preset := ""
 var _draws := PackedFloat64Array()
 var _primitives := PackedFloat64Array()
 var _render_cpu_ms := PackedFloat64Array()
@@ -61,6 +66,8 @@ func _initialize() -> void:
 			_grid_items = maxi(int(arg.trim_prefix("--grid=")), 1)
 		elif arg.begins_with("--queries="):
 			_queries = maxi(int(arg.trim_prefix("--queries=")), 1)
+		elif arg.begins_with("--preset="):
+			_preset = arg.trim_prefix("--preset=")
 	print("== LIBERTY · perf_bench Fase 5B ==")
 	print("modo: %s | CPU: %s | GPU: %s" % [
 		"headless" if _headless else "visual", OS.get_processor_name(),
@@ -68,7 +75,20 @@ func _initialize() -> void:
 	print("objetivo: %d fotogramas, calentamiento %.1f s, grid %d ids, %d consultas" % [
 		_frames_target, _warmup, _grid_items, _queries])
 	print("low_processor_usage_mode: %s (solo se informa, no se altera)" % OS.low_processor_usage_mode)
+	print("preset: %s" % (_preset if _preset != "" else "el de la escena"))
+## Un tick va desde aquí hasta el siguiente tick o el _process del frame: incluye
+## scripts, navegación y solver; no el sync previo del servidor de física.
+func _physics_process(_delta: float) -> bool:
+	_close_tick()
+	if not _frame_ms.is_empty():
+		_tick_start = Time.get_ticks_usec()
+	return false
+func _close_tick() -> void:
+	if _tick_start > 0:
+		_tick_ms.append(float(Time.get_ticks_usec() - _tick_start) / 1000.0)
+		_tick_start = 0
 func _process(delta: float) -> bool:
+	_close_tick()
 	if _district == null:
 		_load_district()
 		return _district == null
@@ -90,12 +110,18 @@ func _process(delta: float) -> bool:
 		return true
 	return false
 func _load_district() -> void:
+	if _preset != "" and not Presets.PRESETS.has(_preset):
+		print("ERROR: preset desconocido '%s', usa %s" % [_preset, ", ".join(Presets.IDS)])
+		quit(1)
+		return
 	var packed: PackedScene = load(DISTRICT)
 	if packed == null:
 		print("ERROR: no se pudo cargar %s" % DISTRICT)
 		return
 	_district = packed.instantiate()
 	root.add_child(_district)
+	if _preset != "":
+		Presets.apply(self, root, _preset)
 ## Mil consultas con posiciones y radios deterministas sobre 4.000 ids.
 func _bench_grid() -> void:
 	_grid = SpatialGridScript.new()
@@ -135,6 +161,8 @@ func _report() -> void:
 	print("CPU process : media %.2f ms | p95 %.2f ms (monitor ~1 Hz)" % [
 		_avg(_process_ms), proc_p95])
 	print("CPU physics : media %.2f ms | p95 %.2f ms" % [_avg(_physics_ms), phys_p95])
+	print("tick física : p50 %.2f ms | p95 %.2f ms | máx %.2f ms (%d ticks reales)" % [
+		_pct(_tick_ms, 0.50), _pct(_tick_ms, 0.95), _pct(_tick_ms, 1.0), _tick_ms.size()])
 	print("draw calls  : %.0f/frame | primitivas: %.0f/frame" % [draws, primitives])
 	print("SpatialGrid : %d consultas en %.2f ms | media %.2f µs | máx %d µs | %.1f resultados/consulta" % [
 		_queries, float(_grid_total_us) / 1000.0,
@@ -176,18 +204,7 @@ func _audit() -> void:
 		s["bodies"], s["bodies_on"], s["static"]])
 	print("cuerpos rígidos: %d (despiertos %d, dormidos %d, congelados %d)" % [
 		s["rigid"], s["rigid_awake"], s["rigid_sleeping"], s["rigid_frozen"]])
-	_print_ai_scheduler()
-## Contadores de AiScheduler. Se carga por ruta para compilar también sin él.
-func _print_ai_scheduler() -> void:
-	var script: Script = load(AI_SCHEDULER) if FileAccess.file_exists(AI_SCHEDULER) else null
-	if script == null:
-		return
-	var parts := PackedStringArray()
-	var stats: Dictionary = script.call(&"stats")
-	for key in ["ticks_near", "ticks_far_run", "ticks_far_skipped"]:
-		parts.append("%s %d" % [key, int(stats.get(key, 0))])
-	if not parts.is_empty():
-		print("AiScheduler: %s" % " | ".join(parts))
+	PerfBenchReport.print_ai_scheduler(AI_SCHEDULER)
 ## Escalado 3D activo, contadores de RenderOptimizer (por ruta: compila sin él,
 ## contrato `static func stats() -> Dictionary`) y mallas vivas al final.
 func _print_render(m: Dictionary) -> void:
@@ -222,6 +239,8 @@ func _metrics() -> Dictionary:
 	var m := {
 		"frame_p95": _pct(_frame_ms, 0.95), "proc_p95": _pct(_process_ms, 0.95),
 		"phys_p95": _pct(_physics_ms, 0.95), "phys_mean": _avg(_physics_ms),
+		"tick_p50": _pct(_tick_ms, 0.50), "tick_p95": _pct(_tick_ms, 0.95),
+		"tick_max": _pct(_tick_ms, 1.0),
 		"draws": _avg(_draws), "primitives": _avg(_primitives),
 		"render_cpu_mean": _avg(_render_cpu_ms), "render_cpu_p95": _pct(_render_cpu_ms, 0.95),
 		"render_gpu_mean": _avg(_render_gpu_ms), "render_gpu_p95": _pct(_render_gpu_ms, 0.95),
@@ -267,24 +286,10 @@ func _finish() -> void:
 	var passed: bool = m["phys_p95"] <= BUDGET_PHYSICS_P95_MS \
 		and m["frame_p95"] <= BUDGET_FRAME_P95_MS
 	if _json_mode:
-		print(JSON.stringify({
-			"physics_mean_ms": snappedf(m["phys_mean"], 0.01),
-			"physics_p95_ms": snappedf(m["phys_p95"], 0.01),
-			"frame_p95_ms": snappedf(m["frame_p95"], 0.01),
+		print(PerfBenchReport.to_json(_solver, m, {
+			"preset": _preset if _preset != "" else null,
 			"budget_physics_p95_ms": BUDGET_PHYSICS_P95_MS,
 			"budget_frame_p95_ms": BUDGET_FRAME_P95_MS,
 			"passed": passed,
-			"low_processor": OS.low_processor_usage_mode,
-			"bodies_total": _solver["rigid"],
-			"bodies_active_awake": _solver["rigid_awake"],
-			"bodies_sleeping": _solver["rigid_sleeping"],
-			"bodies_frozen": _solver["rigid_frozen"],
-			"display_driver": DisplayServer.get_name(),
-			"render_time_headless": _headless,
-			"render_time_measured": m["render_measured"],
-			"render_cpu_mean_ms": snappedf(m["render_cpu_mean"], 0.01),
-			"render_cpu_p95_ms": snappedf(m["render_cpu_p95"], 0.01),
-			"render_gpu_mean_ms": snappedf(m["render_gpu_mean"], 0.01),
-			"render_gpu_p95_ms": snappedf(m["render_gpu_p95"], 0.01),
 		}))
 	quit(0 if passed else 1)

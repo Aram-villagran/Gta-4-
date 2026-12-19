@@ -75,3 +75,42 @@ static func bottlenecks(tree: SceneTree, s: Dictionary, m: Dictionary) -> void:
 	print("nota: Proceso/IA usa el monitor de ~1 Hz y puede incluir picos.")
 	if not m["render_measured"]:
 		print("      render no se aísla en ms con el driver %s." % DisplayServer.get_name())
+
+
+## Línea JSON que consume ci.yml. extra: preset, presupuestos y veredicto.
+static func to_json(s: Dictionary, m: Dictionary, extra: Dictionary) -> String:
+	var data := {
+		"physics_mean_ms": snappedf(m["phys_mean"], 0.01),
+		"physics_p95_ms": snappedf(m["phys_p95"], 0.01),
+		"physics_tick_p50_ms": snappedf(m["tick_p50"], 0.01),
+		"physics_tick_p95_ms": snappedf(m["tick_p95"], 0.01),
+		"physics_tick_max_ms": snappedf(m["tick_max"], 0.01),
+		"frame_p95_ms": snappedf(m["frame_p95"], 0.01),
+		"low_processor": OS.low_processor_usage_mode,
+		"bodies_total": s["rigid"],
+		"bodies_active_awake": s["rigid_awake"],
+		"bodies_sleeping": s["rigid_sleeping"],
+		"bodies_frozen": s["rigid_frozen"],
+		"display_driver": DisplayServer.get_name(),
+		"render_time_headless": DisplayServer.get_name() == "headless",
+		"render_time_measured": m["render_measured"],
+		"render_cpu_mean_ms": snappedf(m["render_cpu_mean"], 0.01),
+		"render_cpu_p95_ms": snappedf(m["render_cpu_p95"], 0.01),
+		"render_gpu_mean_ms": snappedf(m["render_gpu_mean"], 0.01),
+		"render_gpu_p95_ms": snappedf(m["render_gpu_p95"], 0.01),
+	}
+	data.merge(extra)
+	return JSON.stringify(data)
+
+
+## Contadores de AiScheduler. Se carga por ruta para compilar también sin él.
+static func print_ai_scheduler(path: String) -> void:
+	var script: Script = load(path) if FileAccess.file_exists(path) else null
+	if script == null:
+		return
+	var parts := PackedStringArray()
+	var stats: Dictionary = script.call(&"stats")
+	for key in ["ticks_near", "ticks_far_run", "ticks_far_skipped"]:
+		parts.append("%s %d" % [key, int(stats.get(key, 0))])
+	if not parts.is_empty():
+		print("AiScheduler: %s" % " | ".join(parts))
