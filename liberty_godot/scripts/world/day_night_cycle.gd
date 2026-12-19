@@ -214,7 +214,6 @@ func _apply_sun_and_moon(sun: float) -> void:
 		_moon.light_energy = 0.9 * night_amount
 		# Excluyente con el sol: nunca dos pases de sombra direccional en el crepúsculo.
 		_moon.shadow_enabled = sun <= 0.05 and night_amount > 0.05
-		_moon.light_angular_distance = 1.2
 
 
 func _apply_night_sources() -> void:
