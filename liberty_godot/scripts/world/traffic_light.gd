@@ -31,6 +31,8 @@ var _controls_x := true
 ## Desfase en segundos: media vuelta en los cruces de paridad impar.
 var _phase_offset := 0.0
 var _refresh_timer := 0.0
+## Lente encendida ahora mismo (-1: ninguna). Evita resubir materiales sin cambios.
+var _shown_lens := -1
 var _sim_clock = SimClockScript.new()
 ## Registro de aproximaciones compartido: solo manda con preempción activa.
 var _preemption_registry: IntersectionApproachRegistry = null
@@ -238,6 +240,9 @@ func _apply_lens_phase() -> void:
 		lit = LENS_GREEN
 	elif phase == "yellow":
 		lit = LENS_AMBER
+	if lit == _shown_lens:
+		return
+	_shown_lens = lit
 	for i in _lens_materials.size():
 		_lens_materials[i].emission_energy_multiplier = \
 			LENS_ON_ENERGY if i == lit else LENS_OFF_ENERGY
