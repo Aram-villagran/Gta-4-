@@ -34,6 +34,7 @@ const LIST := [
 	preload("res://tools/slice12_anti_flake_checks.gd"),
 	preload("res://tools/slice13_traffic_activation_checks.gd"),
 	preload("res://tools/slice_foot_curbs_checks.gd"),
+	preload("res://tools/vehicle_crash_checks.gd"),
 ]
 
 

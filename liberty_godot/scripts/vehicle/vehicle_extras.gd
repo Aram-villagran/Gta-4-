@@ -8,6 +8,7 @@ signal ejected(direction: Vector3)
 
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
 const CurbAssist := preload("res://scripts/vehicle/curb_assist.gd")
+const CrashDamage := preload("res://scripts/vehicle/crash_damage.gd")
 
 const IMPACT_LOSS := 7.0
 const PART_LOSS := 12.0
@@ -28,6 +29,7 @@ var _driver = null
 var _overspeed_time := 0.0
 var _prev_speed := 0.0
 var _prev_velocity := Vector3.ZERO
+var _crash = CrashDamage.new()
 var _air_time := 0.0
 var _part_cooldown := 0.0
 var _ejected := false
@@ -107,6 +109,7 @@ func _physics_process(delta: float) -> void:
 	var loss := _prev_speed - speed
 	if loss > IMPACT_LOSS and _prev_speed > 6.0:
 		_on_crash(loss)
+	sample_crash(vehicle.linear_velocity, delta)
 	if speed > EJECT_SPEED:
 		_overspeed_time += delta
 	else:
@@ -115,6 +118,21 @@ func _physics_process(delta: float) -> void:
 	_prev_velocity = vehicle.linear_velocity
 	_curb.step(vehicle, _wheels, delta)
 	_update_air_control(delta)
+
+## Daño estructural real por colisión: delta-v del tick por encima del roce
+## leve pasa a VehicleHealth.take_damage(). La atribución queda en false para
+## que un choque accidental no sume delitos falsos a la policía.
+func sample_crash(velocity: Vector3, delta: float) -> void:
+	if vehicle.freeze:
+		_crash.reset()
+		return
+	var damage: float = _crash.step(velocity, delta)
+	if damage <= 0.0:
+		return
+	var health := vehicle.get_node_or_null(^"VehicleHealth")
+	if health == null or not health.has_method("take_damage"):
+		return
+	health.call("take_damage", damage, Vector3.ZERO, false)
 
 ## W/S inclinan el auto en el aire, A/D lo hacen rodar. Solo al conducir.
 func _update_air_control(delta: float) -> void:
@@ -193,6 +211,7 @@ func reset_impact() -> void:
 	_prev_speed = 0.0
 	_prev_velocity = Vector3.ZERO
 	_overspeed_time = 0.0
+	_crash.reset()
 
 func clear_driver() -> void:
 	_driver = null
