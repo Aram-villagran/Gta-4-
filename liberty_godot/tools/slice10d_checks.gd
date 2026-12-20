@@ -57,11 +57,13 @@ func _check_vehicle() -> void:
 		_check.call(false, "el jugador monta la secuencia de subida")
 		return
 	for ciclo in CICLOS:
+		_traffic.freeze(_tree, coche)  # la salida fija el punto al empezar: un golpe metería el coche encima
 		_cerca_del_coche(coche)
 		_district.call("_enter_vehicle", coche)
 		await _esperar_hasta(func(): return bool(boarding.call("driving")), TICKS_MAX)
 		_check.call(bool(boarding.call("driving")) and not bool(boarding.call("busy")),
 			"ciclo %d: la entrada llega al asiento" % (ciclo + 1))
+		_traffic.freeze(_tree, coche)
 		_district.call("_exit_vehicle")
 		await _esperar_hasta(func(): return not bool(_player.call("is_boarding")), TICKS_MAX)
 		_check.call(not bool(_player.call("is_boarding")) and not bool(boarding.call("driving")),
@@ -73,6 +75,7 @@ func _check_vehicle() -> void:
 				% [ciclo + 1, local.x, local.z, distancia])
 	await _esperar_hasta(func(): return bool(_player.call("is_on_floor")), TICKS_MAX)
 	_check.call(bool(_player.call("is_on_floor")), "al final el jugador vuelve a pisar el suelo")
+	_traffic.thaw()
 
 
 ## [94] Las siete armas con cargador recargan su munición completa.
@@ -278,7 +281,6 @@ func _pulsar(tecla: int, presionada: bool) -> void:
 	evento.pressed = presionada
 	Input.parse_input_event(evento)
 
-
 ## Botón del ratón real: el apuntado lo decide weapon_ads, no el test.
 func _raton(boton: int, presionado: bool) -> void:
 	var evento := InputEventMouseButton.new()
@@ -286,13 +288,11 @@ func _raton(boton: int, presionado: bool) -> void:
 	evento.pressed = presionado
 	Input.parse_input_event(evento)
 
-
 ## Las esperas cuentan fotogramas de física: el rig y el IK avanzan con ellos.
 func _esperar(ticks: int) -> void:
 	var inicio := Engine.get_physics_frames()
 	while Engine.get_physics_frames() - inicio < ticks:
 		await _tree.process_frame
-
 
 func _esperar_hasta(condicion: Callable, limite: int) -> void:
 	var inicio := Engine.get_physics_frames()
