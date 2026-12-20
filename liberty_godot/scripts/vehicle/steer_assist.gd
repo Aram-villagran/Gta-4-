@@ -28,6 +28,13 @@ const TACON_COUNTER_MAX := 0.56
 const TACON_YAW_GAIN := 0.05
 const TACON_YAW_CLAMP := 0.10
 const TACON_RATE := 9.0
+## Freno de mano: guiñada máxima (rad/s) sin deriva. Cae a HANDBRAKE_YAW_SLIDE
+## cuando la deriva llega a HANDBRAKE_SLIP_FULL: desliza, pero no trompea.
+const HANDBRAKE_YAW_MAX := 1.0
+const HANDBRAKE_YAW_SLIDE := 0.15
+const HANDBRAKE_SLIP_SOFT := 0.15
+const HANDBRAKE_SLIP_FULL := 0.50
+const HANDBRAKE_YAW_RATE := 12.0
 
 ## Ángulo de contravolante aplicado (rad), además del volante del jugador.
 var counter_angle := 0.0
@@ -92,7 +99,7 @@ static func counter_target(beta: float, yaw_rate: float, kmh: float,
 func shape(body: Node3D, steer_input: float, delta: float) -> float:
 	if delta <= 0.0 or body == null:
 		return steer_input
-	var p := params_for(body)
+	params_for(body)
 	var basis := body.global_transform.basis
 	var vel: Vector3 = body.get("linear_velocity") if body.get("linear_velocity") != null else Vector3.ZERO
 	var ang: Vector3 = body.get("angular_velocity") if body.get("angular_velocity") != null else Vector3.ZERO
@@ -103,12 +110,35 @@ func shape(body: Node3D, steer_input: float, delta: float) -> float:
 	slip_angle = atan2(v_lat, maxf(absf(v_fwd), 1.0)) if v_fwd > 0.5 else 0.0
 	var yaw_rate := ang.dot(basis.y)
 	var handbrake: bool = body.get("_handbrake") == true
+	if handbrake and body is RigidBody3D:
+		limit_handbrake_yaw(body, yaw_rate, delta)
+	_update_counter(steer_input, v_fwd, yaw_rate, handbrake, delta)
+	return _filter_input(steer_input, kmh, delta)
+
+
+## Acota la guiñada del freno de mano. Enderezar (guiñada contraria a la
+## deriva) conserva el tope alto para que el contravolante siga mandando.
+func limit_handbrake_yaw(body: RigidBody3D, yaw_rate: float, delta: float) -> void:
+	var limit := HANDBRAKE_YAW_MAX
+	if yaw_rate * slip_angle > 0.0:
+		limit = lerpf(HANDBRAKE_YAW_MAX, HANDBRAKE_YAW_SLIDE,
+			smoothstep(HANDBRAKE_SLIP_SOFT, HANDBRAKE_SLIP_FULL, absf(slip_angle)))
+	var excess := yaw_rate - clampf(yaw_rate, -limit, limit)
+	if excess != 0.0:
+		body.angular_velocity -= body.global_transform.basis.y * excess \
+			* (1.0 - exp(-HANDBRAKE_YAW_RATE * delta))
+
+
+## Actualiza counter_angle con la deriva medida y el pulso de «el tacón».
+func _update_counter(steer_input: float, v_fwd: float, yaw_rate: float,
+		handbrake: bool, delta: float) -> void:
+	var p := _params
 	var turn := smoothstep(TACON_STEER, TACON_STEER + 0.18, absf(steer_input))
 	_tacon = lerpf(_tacon, turn if v_fwd > 1.0 else 0.0,
 		1.0 - exp(-TACON_RATE * delta))
 	if _tacon < 0.001:
 		_tacon = 0.0
-	var target := counter_target(slip_angle, yaw_rate, kmh, steer_input,
+	var target := counter_target(slip_angle, yaw_rate, absf(v_fwd) * 3.6, steer_input,
 		handbrake, p, _tacon)
 	if _tacon > 0.0:
 		# +22 % de tasa de guiñada solo sin deriva: en cuanto aparece beta manda
@@ -122,7 +152,11 @@ func shape(body: Node3D, steer_input: float, delta: float) -> float:
 	counter_angle = lerpf(counter_angle, target, k)
 	if not is_finite(counter_angle):
 		counter_angle = 0.0
-	# Sensibilidad: expo para mando y filtro más lento a alta velocidad.
+
+
+## Sensibilidad: expo para mando y filtro más lento a alta velocidad.
+func _filter_input(steer_input: float, kmh: float, delta: float) -> float:
+	var p := _params
 	var curved := expo_curve(steer_input, expo_for(kmh, p))
 	var t := smoothstep(EXPO_LOW_KMH, EXPO_HIGH_KMH, kmh)
 	var tau_rate := lerpf(float(p["input_rate_low"]), float(p["input_rate_high"]), t)

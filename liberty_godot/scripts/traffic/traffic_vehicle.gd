@@ -26,7 +26,7 @@ const REVERSE_SPEED_LIMIT := 4.0
 const PARK_BRAKE := 800.0
 ## Freno del jugador por kg; max_brake_force (IA) levanta el eje trasero a alta velocidad.
 const PLAYER_BRAKE := 0.16
-const PLAYER_HANDBRAKE := 0.10
+const PLAYER_HANDBRAKE := 0.11
 
 ## Perfil ajustable por escena o por la fábrica de vehículos.
 @export var vehicle_class := "sedan"
