@@ -36,6 +36,7 @@ var _process_ms := PackedFloat64Array()
 var _physics_ms := PackedFloat64Array()
 var _tick_ms := PackedFloat64Array()
 var _tick_start := 0
+var _tick_counts := PackedInt64Array()
 var _preset := ""
 var _draws := PackedFloat64Array()
 var _primitives := PackedFloat64Array()
@@ -93,6 +94,7 @@ func _process(delta: float) -> bool:
 		_load_district()
 		return _district == null
 	_warm_time += delta
+	_tick_counts.append(Engine.get_physics_frames())
 	if _warm_time < _warmup:
 		return false
 	if _frame_ms.is_empty() and ResourceLoader.exists(AI_SCHEDULER): load(AI_SCHEDULER).call(&"reset_counters")
@@ -247,6 +249,7 @@ func _metrics() -> Dictionary:
 		"meshes": _count_class(_district, "MeshInstance3D") \
 			+ _count_class(_district, "MultiMeshInstance3D"),
 	}
+	m.merge(PerfBenchReport.slow_frames(_frame_ms, _tick_counts))
 	m["render_measured"] = m["render_cpu_p95"] > 0.0 or m["render_gpu_p95"] > 0.0
 	return m
 func _avg(values: PackedFloat64Array) -> float:
