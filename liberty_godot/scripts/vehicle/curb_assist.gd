@@ -16,7 +16,9 @@ const MAX_LIFT_SPEED := 1.25
 const MAX_ASSIST_TIME := 0.9
 const ASSIST_FADE := 4.0
 
-var _exclude: Array[RID] = [RID()]
+# Consulta reutilizada: crear una por rayo asignaría memoria en cada tick.
+var _query := PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1)
+var _excluded := RID()
 var _active_time := 0.0
 
 
@@ -36,7 +38,9 @@ func step(vehicle: VehicleBody3D, wheels: Array[VehicleWheel3D], delta: float) -
 	if vehicle.engine_force >= -1.0 or speed < MIN_SPEED or speed > MAX_SPEED:
 		_fade(delta)
 		return
-	_exclude[0] = vehicle.get_rid()
+	if _excluded != vehicle.get_rid():
+		_excluded = vehicle.get_rid()
+		_query.exclude = [_excluded]
 	var ground := _cast(vehicle, vehicle.global_position + Vector3.UP * 0.8,
 		vehicle.global_position - Vector3.UP * 0.8)
 	if ground.is_empty() or not (ground["collider"] is StaticBody3D):
@@ -121,5 +125,6 @@ func _front_point(vehicle: VehicleBody3D, wheels: Array[VehicleWheel3D]) -> Vect
 
 
 func _cast(vehicle: VehicleBody3D, from: Vector3, to: Vector3) -> Dictionary:
-	var query := PhysicsRayQueryParameters3D.create(from, to, 1, _exclude)
-	return vehicle.get_world_3d().direct_space_state.intersect_ray(query)
+	_query.from = from
+	_query.to = to
+	return vehicle.get_world_3d().direct_space_state.intersect_ray(_query)
