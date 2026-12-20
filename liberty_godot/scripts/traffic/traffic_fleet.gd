@@ -27,6 +27,10 @@ var _preempt_coord: EmergencyPreemptionCoordinator = EmergencyPreemptionCoordina
 var _vehicles: Array = []
 var _slot_by_id: Dictionary = {}
 var _tier_by_id: Dictionary = {}
+## Niveles del tick anterior: se intercambia con _tier_by_id para no reservar otro.
+var _prev_tiers: Dictionary = {}
+var _emergency_positions: Array[Vector3] = []
+var _emergency_forwards: Array[Vector3] = []
 var _tick_counter: int = 0
 
 
@@ -45,34 +49,36 @@ func tick(delta: float = 0.0) -> void:
 	_lod_actuator.begin_tick()
 	_approach_registry.begin_tick()
 	_tick_counter += 1
-	var prev_tiers: Dictionary = _tier_by_id
-	_tier_by_id = {}
+	var recycled: Dictionary = _prev_tiers
+	_prev_tiers = _tier_by_id
+	_tier_by_id = recycled
+	_tier_by_id.clear()
 	_slot_by_id.clear()
 	var reference := _reference_position()
 	for i in _vehicles.size():
 		var vehicle = _vehicles[i]
 		if not (vehicle is Node3D) or not is_instance_valid(vehicle):
 			continue
-		_tick_vehicle(i, vehicle as Node3D, reference, prev_tiers)
+		_tick_vehicle(i, vehicle as Node3D, reference)
 	_lane_index.build()
 	_update_preemption(reference, delta)
 
 
 ## Registra un vehículo en el índice de líderes, su nivel LOD según la
 ## distancia a la referencia y su aproximación si está junto a un cruce.
-func _tick_vehicle(slot: int, node: Node3D, reference: Vector3,
-		prev_tiers: Dictionary) -> void:
-	_slot_by_id[node.get_instance_id()] = slot
-	var frame := _lane_frame(node)
-	_lane_index.set_entry(slot, int(frame[0]), float(frame[1]))
-	var prev_tier: int = int(prev_tiers.get(node.get_instance_id(), TrafficLodTierSolver.Tier.DATA))
-	var dist: float = node.global_position.distance_to(reference)
+func _tick_vehicle(slot: int, node: Node3D, reference: Vector3) -> void:
+	var id: int = node.get_instance_id()
+	var pos: Vector3 = node.global_position
+	_slot_by_id[id] = slot
+	var axis: int = _index_lane(slot, node, pos)
+	var prev_tier: int = int(_prev_tiers.get(id, TrafficLodTierSolver.Tier.DATA))
+	var dist: float = pos.distance_to(reference)
 	var tier: int = _lod_solver.evaluate_tier(dist, prev_tier)
-	_tier_by_id[node.get_instance_id()] = tier
+	_tier_by_id[id] = tier
 	if not bool(node.get("controlled")):
 		_lod_actuator.apply_to_vehicle(node, tier, _tick_counter, slot)
-	if TrafficAI.near_intersection(node.global_position):
-		_approach_registry.register_approach(node.get_instance_id(), int(frame[2]))
+	if TrafficAI.near_intersection(pos):
+		_approach_registry.register_approach(id, axis)
 
 
 ## Slot del líder del vehículo en la última foto, o -1 si no hay líder.
@@ -131,37 +137,39 @@ func approach_count(axis: int) -> int:
 ## el coordinador evalúa el cruce más cercano a la emergencia más próxima.
 ## Sin emergencias, el registro avanza su fase con normalidad.
 func _update_preemption(reference: Vector3, delta: float) -> void:
-	var positions: Array[Vector3] = []
-	var forwards: Array[Vector3] = []
+	_emergency_positions.clear()
+	_emergency_forwards.clear()
 	var nearest_pos := Vector3.ZERO
 	var nearest_sq := INF
 	for node in AiScheduler.nodes(&"police"):
 		if not (node is Node3D) or not is_instance_valid(node):
 			continue
 		var body := node as Node3D
-		var dist_sq: float = body.global_position.distance_squared_to(reference)
+		var pos: Vector3 = body.global_position
+		var dist_sq: float = pos.distance_squared_to(reference)
 		if dist_sq > EMERGENCY_NEAR_SQ:
 			continue
-		positions.append(body.global_position)
-		forwards.append(_heading_of(body))
+		_emergency_positions.append(pos)
+		_emergency_forwards.append(_heading_of(body))
 		if dist_sq < nearest_sq:
 			nearest_sq = dist_sq
-			nearest_pos = body.global_position
-	if positions.is_empty():
+			nearest_pos = pos
+	if _emergency_positions.is_empty():
 		_approach_registry.clear_preemption()
 		_approach_registry.step(delta)
 		return
 	var crossing := RoadGraph.nearest_crossing(nearest_pos)
-	_preempt_coord.update_intersection(_approach_registry, crossing, positions, forwards, delta)
+	_preempt_coord.update_intersection(_approach_registry, crossing,
+		_emergency_positions, _emergency_forwards, delta)
 
 
-## Carril y avance longitudinal de un vehículo sobre la cuadrícula.
+## Indexa el carril y el avance longitudinal de un vehículo sobre la cuadrícula
+## y devuelve su eje de aproximación.
 ## El eje dominante del rumbo parte la ciudad en calles verticales u
 ## horizontales. El carril fija la calle más cercana y el sentido, y el
 ## avance crece en el sentido de marcha para ordenar la fila.
-func _lane_frame(node: Node3D) -> Array:
+func _index_lane(slot: int, node: Node3D, pos: Vector3) -> int:
 	var heading := _heading_of(node)
-	var pos := node.global_position
 	var along_x: bool = absf(heading.x) >= absf(heading.z)
 	var sign: float = 1.0
 	var along: float = 0.0
@@ -178,9 +186,9 @@ func _lane_frame(node: Node3D) -> Array:
 		lateral = pos.x
 		street = roundi((lateral - CityConfig.STREET_X0) / CityConfig.PITCH)
 	var lane_id: int = (street + 64) * 4 + (2 if along_x else 0) + (1 if sign > 0.0 else 0)
-	var axis: int = IntersectionApproachRegistry.Axis.EAST_WEST if along_x \
+	_lane_index.set_entry(slot, lane_id, along)
+	return IntersectionApproachRegistry.Axis.EAST_WEST if along_x \
 		else IntersectionApproachRegistry.Axis.NORTH_SOUTH
-	return [lane_id, along, axis]
 
 
 ## Posición de referencia para los niveles LOD: el jugador si existe.

@@ -97,20 +97,20 @@ func _brake_force() -> float:
 
 
 func _update_lights(speed: float, steer: float, delta: float) -> void:
-	if _tail != null:
-		var braking := _brake_force() > BRAKE_THRESHOLD
-		_tail.emission_energy_multiplier = TAILLIGHT_BRAKE if braking else TAILLIGHT_IDLE
+	var braking := _brake_force() > BRAKE_THRESHOLD
+	_set_energy(_tail, TAILLIGHT_BRAKE if braking else TAILLIGHT_IDLE)
 	var reversing: bool = speed < REVERSE_SPEED
 	if not reversing and "reversing" in _body:
 		reversing = _body.get("reversing") == true
-	if _reverse != null:
-		_reverse.emission_energy_multiplier = REVERSE_ENERGY if reversing else 0.0
+	_set_energy(_reverse, REVERSE_ENERGY if reversing else 0.0)
 	_blink = fmod(_blink + delta, 1.0 / BLINK_HZ)
 	var lit := absf(steer) > STEER_THRESHOLD and _blink < 0.5 / BLINK_HZ
-	_set_indicator(_indicator_left, lit and steer > 0.0)
-	_set_indicator(_indicator_right, lit and steer < 0.0)
+	_set_energy(_indicator_left, INDICATOR_ENERGY if lit and steer > 0.0 else 0.0)
+	_set_energy(_indicator_right, INDICATOR_ENERGY if lit and steer < 0.0 else 0.0)
 
 
-func _set_indicator(material: StandardMaterial3D, lit: bool) -> void:
-	if material != null:
-		material.emission_energy_multiplier = INDICATOR_ENERGY if lit else 0.0
+## Godot resube el material en cada escritura aunque el valor no cambie. Se compara
+## con el propio material, sin caché aparte que pueda quedar vieja al reciclar.
+func _set_energy(material: StandardMaterial3D, energy: float) -> void:
+	if material != null and not is_equal_approx(material.emission_energy_multiplier, energy):
+		material.emission_energy_multiplier = energy

@@ -16,23 +16,25 @@ const IDS: Array[String] = ["baja", "media", "alta"]
 ## (FSR 1.0 no lo trae); lod = umbral de malla; shadow_mode = cortes del sol/luna;
 ## shadow_filter = filtro suave direccional (0 duro, 1 muy bajo). Sombras a 55 m y
 ## filtro 1 ahorran ~0.9 y ~0.8 ms de GPU (A/B intercalado en la 7730U).
+## sun_angle = tamaño angular del sol/luna: mayor que 0 activa PCSS (más muestras de
+## sombra por píxel) y anula shadow_filter; 0 la desactiva y quita el disco solar.
 ## A/B a 1920x1055: quitar SMAA -1.49 ms, scale 0.75->0.67 (píxeles x0.798)
 ## -1.24 ms y niebla volumétrica 48³ -0.62 ms; juntos -3.32 ms -> p50 13.31 ms.
 const PRESETS := {
 	"baja": {
 		"scale": 0.67, "smaa": false, "lod": 1.75, "volumetric": false,
 		"fog": true, "glow": true, "ssao": false, "shadow_mode": 0,
-		"shadow_distance": 40.0, "shadow_filter": 0, "far": 240.0,
+		"shadow_distance": 40.0, "shadow_filter": 0, "sun_angle": 0.0, "far": 240.0,
 	},
 	"media": {
 		"scale": 0.67, "smaa": false, "lod": 1.25, "volumetric": false,
 		"fog": true, "glow": true, "ssao": false, "shadow_mode": 1,
-		"shadow_distance": 50.0, "shadow_filter": 1, "far": 320.0,
+		"shadow_distance": 50.0, "shadow_filter": 1, "sun_angle": 0.0, "far": 320.0,
 	},
 	"alta": {
 		"scale": 0.75, "smaa": true, "lod": 1.0, "volumetric": true,
 		"fog": true, "glow": true, "ssao": false, "shadow_mode": 1,
-		"shadow_distance": 55.0, "shadow_filter": 1, "far": 400.0,
+		"shadow_distance": 55.0, "shadow_filter": 1, "sun_angle": 1.2, "far": 400.0,
 	},
 }
 
@@ -90,3 +92,4 @@ static func apply(tree: SceneTree, viewport: Viewport, id: String) -> void:
 		if light != null:
 			light.directional_shadow_mode = preset.shadow_mode
 			light.directional_shadow_max_distance = preset.shadow_distance
+			light.light_angular_distance = preset.sun_angle
