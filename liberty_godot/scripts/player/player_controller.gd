@@ -21,6 +21,7 @@ const PlayerStance := preload("res://scripts/player/player_stance.gd")
 const PlayerAnim := preload("res://scripts/player/player_animation_driver.gd")
 const PlayerAudio := preload("res://scripts/player/player_audio.gd")
 const StepClimber := preload("res://scripts/player/step_climber.gd")
+const FootPhysics := preload("res://scripts/player/foot_physics.gd")
 const Gait := preload("res://scripts/player/locomotion_gait.gd")
 
 const MAX_HEALTH := 100.0
@@ -50,6 +51,7 @@ var _boarding: Node3D = null
 var _stance: Node3D = null
 var _anim: Node = null
 var _climber: StepClimber = StepClimber.new()
+var _foot: FootPhysics = FootPhysics.new()
 var _damage_reduction := 0.0
 var _damage_reduction_time := 0.0
 
@@ -99,6 +101,7 @@ func _physics_process(delta: float) -> void:
 	var direction := _read_move_direction()
 	_apply_movement(delta, direction, swimming_now)
 	move_and_slide()
+	_foot.post_move(self, delta)
 	_climber.step(self, delta, direction, swimming, _dead)
 	_update_visual(delta)
 
@@ -123,22 +126,9 @@ func _apply_movement(delta: float, direction: Vector3, swimming_now: bool) -> vo
 		and not _crouched and not (_stance != null and _stance.crouching())
 	var speed: float = _stance.speed() if _stance != null and _stance.crouching() else (
 		COVER_SPEED if _crouched else (SPRINT_SPEED if _sprint else WALK_SPEED))
-	if swimming_now:
-		speed = SWIM_SPEED
-	var target: Vector3 = direction * speed
-	var blend := 1.0 - exp(-ACCELERATION * delta)
-	velocity.x = lerpf(velocity.x, target.x, blend)
-	velocity.z = lerpf(velocity.z, target.z, blend)
-	if swimming_now and Vector2(velocity.x, velocity.z).length() > SWIM_SPEED:
-		var flat := Vector2(velocity.x, velocity.z).normalized() * SWIM_SPEED
-		velocity.x = flat.x
-		velocity.z = flat.y
-	if swimming_now:
-		velocity.y = lerpf(velocity.y, SWIM_SINK_SPEED, 0.08)
-		if Input.is_physical_key_pressed(KEY_SPACE):
-			velocity.y = minf(velocity.y + SWIM_IMPULSE, SWIM_IMPULSE)
-	elif is_on_floor() and Input.is_physical_key_pressed(KEY_SPACE) \
-			and not GlobalSignals.melee_mode:
+	_foot.step_horizontal(self, delta, direction, speed, swimming_now, _sprint)
+	if is_on_floor() and Input.is_physical_key_pressed(KEY_SPACE) \
+			and not GlobalSignals.melee_mode and not swimming_now:
 		velocity.y = JUMP_VELOCITY
 
 

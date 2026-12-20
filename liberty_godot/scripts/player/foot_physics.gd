@@ -1,0 +1,150 @@
+extends RefCounted
+## Física de apoyo del peatón: conserva el sprint al saltar y aterrizar, y
+## evita que el contacto con props rígidos ligeros catapulte o frene en seco.
+
+const ACCELERATION := 12.0
+const SWIM_SPEED := 3.5
+const SWIM_SINK_SPEED := -0.8
+const SWIM_IMPULSE := 3.0
+const LAUNCH_CAP := 5.0
+const PROP_MAX_MASS := 250.0
+const PROP_GUARD_TIME := 0.15
+const PUSH_RATE := 9.0
+const PUSH_MAX_SPEED := 4.5
+
+var _sprinting_air := false
+var _air_speed := 0.0
+var _air_dir := Vector3.ZERO
+var _was_on_floor := true
+var _prop_guard := 0.0
+var _intent := Vector3.ZERO
+
+
+func reset() -> void:
+	_sprinting_air = false
+	_air_speed = 0.0
+	_air_dir = Vector3.ZERO
+	_was_on_floor = true
+	_prop_guard = 0.0
+	_intent = Vector3.ZERO
+
+
+## Movimiento horizontal, salto asistido y conservación de inercia en el aire.
+func step_horizontal(body: CharacterBody3D, delta: float, direction: Vector3,
+		speed: float, swimming_now: bool, sprinting: bool) -> void:
+	var on_floor := body.is_on_floor()
+	if _prop_guard > 0.0:
+		_prop_guard = maxf(_prop_guard - delta, 0.0)
+		if body.velocity.y > LAUNCH_CAP:
+			body.velocity.y = LAUNCH_CAP
+	if swimming_now:
+		_swim(body, delta, direction)
+		_was_on_floor = on_floor
+		return
+	if on_floor:
+		_step_ground(body, delta, direction, speed, sprinting)
+	else:
+		_step_air(body, delta, direction, speed, sprinting)
+	_was_on_floor = on_floor
+	_intent = Vector3(body.velocity.x, 0.0, body.velocity.z)
+
+
+func _step_ground(body: CharacterBody3D, delta: float, direction: Vector3,
+		speed: float, sprinting: bool) -> void:
+	if not _was_on_floor:
+		if sprinting and _sprinting_air:
+			_preserve_landing(body, speed)
+		elif not sprinting:
+			_sprinting_air = false
+	elif not sprinting:
+		_sprinting_air = false
+	_lerp_horizontal(body, direction * speed, delta)
+
+
+func _step_air(body: CharacterBody3D, delta: float, direction: Vector3,
+		speed: float, sprinting: bool) -> void:
+	if _was_on_floor and body.velocity.y > 0.5 \
+			and (sprinting or _flat_speed(body) > speed + 0.5):
+		_air_speed = maxf(_flat_speed(body), speed)
+		_air_dir = _flat_dir(body, direction)
+		_sprinting_air = true
+	if _sprinting_air:
+		return
+	_lerp_horizontal(body, direction * speed, delta)
+
+
+func _lerp_horizontal(body: CharacterBody3D, target: Vector3, delta: float) -> void:
+	var blend := 1.0 - exp(-ACCELERATION * delta)
+	body.velocity.x = lerpf(body.velocity.x, target.x, blend)
+	body.velocity.z = lerpf(body.velocity.z, target.z, blend)
+
+
+func _preserve_landing(body: CharacterBody3D, speed: float) -> void:
+	var flat := Vector3(body.velocity.x, 0.0, body.velocity.z)
+	var keep := maxf(_air_speed, speed)
+	if flat.length() < keep:
+		var dir := flat.normalized() if flat.length_squared() > 0.01 else _air_dir
+		if dir.length_squared() > 0.01:
+			flat = dir * keep
+	body.velocity.x = flat.x
+	body.velocity.z = flat.z
+
+
+func _swim(body: CharacterBody3D, delta: float, direction: Vector3) -> void:
+	var target := direction * SWIM_SPEED
+	var blend := 1.0 - exp(-ACCELERATION * delta)
+	body.velocity.x = lerpf(body.velocity.x, target.x, blend)
+	body.velocity.z = lerpf(body.velocity.z, target.z, blend)
+	var flat := Vector2(body.velocity.x, body.velocity.z)
+	if flat.length() > SWIM_SPEED:
+		flat = flat.normalized() * SWIM_SPEED
+		body.velocity.x = flat.x
+		body.velocity.z = flat.y
+	body.velocity.y = lerpf(body.velocity.y, SWIM_SINK_SPEED, 0.08)
+	if Input.is_physical_key_pressed(KEY_SPACE):
+		body.velocity.y = minf(body.velocity.y + SWIM_IMPULSE, SWIM_IMPULSE)
+
+
+func _flat_speed(body: CharacterBody3D) -> float:
+	return Vector2(body.velocity.x, body.velocity.z).length()
+
+
+func _flat_dir(body: CharacterBody3D, direction: Vector3) -> Vector3:
+	var flat := Vector3(body.velocity.x, 0.0, body.velocity.z)
+	if flat.length_squared() > 0.01:
+		return flat.normalized()
+	if direction.length_squared() > 0.01:
+		return direction.normalized()
+	return Vector3.ZERO
+
+
+## Tras move_and_slide: limita lanzamientos por props ligeros y empuja suave.
+func post_move(body: CharacterBody3D, delta: float) -> void:
+	for i in body.get_slide_collision_count():
+		var collision := body.get_slide_collision(i)
+		var collider = collision.get_collider()
+		if not (collider is RigidBody3D):
+			continue
+		var prop := collider as RigidBody3D
+		if prop.mass > PROP_MAX_MASS:
+			continue
+		_on_prop_contact(body, prop, collision, delta)
+
+
+func _on_prop_contact(body: CharacterBody3D, prop: RigidBody3D,
+		collision: KinematicCollision3D, delta: float) -> void:
+	_prop_guard = PROP_GUARD_TIME
+	if body.velocity.y > LAUNCH_CAP:
+		body.velocity.y = LAUNCH_CAP
+	var normal := collision.get_normal()
+	if _intent.length_squared() < 0.04 or _intent.dot(normal) > -0.1:
+		return
+	var target := _intent
+	if target.length() > PUSH_MAX_SPEED:
+		target = target.normalized() * PUSH_MAX_SPEED
+	var prop_flat := Vector3(prop.linear_velocity.x, 0.0, prop.linear_velocity.z)
+	var blend := clampf(PUSH_RATE * delta, 0.0, 1.0)
+	var push := (target - prop_flat) * blend
+	if push.dot(target) <= 0.0:
+		return
+	prop.apply_central_impulse(push * prop.mass)
