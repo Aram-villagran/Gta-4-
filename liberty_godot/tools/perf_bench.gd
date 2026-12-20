@@ -5,7 +5,8 @@ extends SceneTree
 ##   godot --headless --path . -s res://tools/perf_bench.gd -- --frames=240
 ##   godot --path . -s res://tools/perf_bench.gd -- --frames=240 --warmup=30
 ## Argumentos de usuario: --frames=N, --warmup=N, --grid=N, --queries=N, --json,
-## --preset=baja|media|alta (sin él manda la escena, como en CI).
+## --preset=baja|media|alta (sin él manda la escena, como en CI),
+## --player=cerca|lejos (fijo en el arranque o a 300 m, cerca por defecto).
 const SpatialGridScript := preload("res://scripts/core/spatial_grid.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const PerfBenchReport := preload("res://tools/perf_bench_report.gd")
@@ -38,6 +39,7 @@ var _tick_ms := PackedFloat64Array()
 var _tick_start := 0
 var _tick_counts := PackedInt64Array()
 var _preset := ""
+var _player := "cerca"
 var _draws := PackedFloat64Array()
 var _primitives := PackedFloat64Array()
 var _render_cpu_ms := PackedFloat64Array()
@@ -69,6 +71,8 @@ func _initialize() -> void:
 			_queries = maxi(int(arg.trim_prefix("--queries=")), 1)
 		elif arg.begins_with("--preset="):
 			_preset = arg.trim_prefix("--preset=")
+		elif arg.begins_with("--player="):
+			_player = arg.trim_prefix("--player=")
 	print("== LIBERTY · perf_bench Fase 5B ==")
 	print("modo: %s | CPU: %s | GPU: %s" % [
 		"headless" if _headless else "visual", OS.get_processor_name(),
@@ -76,11 +80,12 @@ func _initialize() -> void:
 	print("objetivo: %d fotogramas, calentamiento %.1f s, grid %d ids, %d consultas" % [
 		_frames_target, _warmup, _grid_items, _queries])
 	print("low_processor_usage_mode: %s (solo se informa, no se altera)" % OS.low_processor_usage_mode)
-	print("preset: %s" % (_preset if _preset != "" else "el de la escena"))
+	print("preset: %s | jugador: %s" % [_preset if _preset != "" else "el de la escena", _player])
 ## Un tick va desde aquí hasta el siguiente tick o el _process del frame: incluye
 ## scripts, navegación y solver; no el sync previo del servidor de física.
 func _physics_process(_delta: float) -> bool:
 	_close_tick()
+	if _district != null: PerfBenchReport.pin_player(_district, _player)
 	if not _frame_ms.is_empty():
 		_tick_start = Time.get_ticks_usec()
 	return false
@@ -97,7 +102,7 @@ func _process(delta: float) -> bool:
 	_tick_counts.append(Engine.get_physics_frames())
 	if _warm_time < _warmup:
 		return false
-	if _frame_ms.is_empty() and ResourceLoader.exists(AI_SCHEDULER): load(AI_SCHEDULER).call(&"reset_counters")
+	if _frame_ms.is_empty(): PerfBenchReport.reset_counters(AI_SCHEDULER)
 	_frame_ms.append(delta * 1000.0)
 	_process_ms.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
 	_physics_ms.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
@@ -114,6 +119,10 @@ func _process(delta: float) -> bool:
 func _load_district() -> void:
 	if _preset != "" and not Presets.PRESETS.has(_preset):
 		print("ERROR: preset desconocido '%s', usa %s" % [_preset, ", ".join(Presets.IDS)])
+		quit(1)
+		return
+	if not PerfBenchReport.PLAYER_XZ.has(_player):
+		print("ERROR: jugador desconocido '%s', usa cerca o lejos" % _player)
 		quit(1)
 		return
 	var packed: PackedScene = load(DISTRICT)
@@ -196,11 +205,11 @@ func _audit() -> void:
 	print("")
 	print("== auditoría de la escena principal ==")
 	print("vehículos: %d | clases: %s" % [traffic, str(mix)])
-	print("peatones: %d (física completa %d) | barrios: %s" % [
+	print("peatones: %d (move_and_slide por tick %.1f) | barrios: %s" % [
 		peds, s["peds_full"], ", ".join(hoods)])
 	print("mallas: %d | ruedas: %d | cuerpos físicos: %d" % [
-		_count_class(_district, "MeshInstance3D") \
-			+ _count_class(_district, "MultiMeshInstance3D"), s["wheels"], s["bodies"]])
+		PerfBenchReport.count_class(_district, "MeshInstance3D") \
+			+ PerfBenchReport.count_class(_district, "MultiMeshInstance3D"), s["wheels"], s["bodies"]])
 	print("solver (al final del muestreo): vehículos: %d (activos %d, congelados %d) | ruedas: %d (activas %d) | cuerpos: %d (activos %d, estáticos %d)" % [
 		s["veh"], s["veh_on"], s["veh"] - s["veh_on"], s["wheels"], s["wheels_on"],
 		s["bodies"], s["bodies_on"], s["static"]])
@@ -215,7 +224,7 @@ func _print_render(m: Dictionary) -> void:
 	print("escalado 3D: %s (modo %d) | scale %.2f | MSAA 3D %d | AA pantalla %d | TAA %s" % [
 		SCALING.get(vp.scaling_3d_mode, "?"), vp.scaling_3d_mode, vp.scaling_3d_scale,
 		vp.msaa_3d, vp.screen_space_aa, vp.use_taa])
-	var meshes := _count_class(root, "MeshInstance3D")
+	var meshes := PerfBenchReport.count_class(root, "MeshInstance3D")
 	var script: Script = load(RENDER_OPTIMIZER) if ResourceLoader.exists(RENDER_OPTIMIZER) else null
 	var has_stats := script != null and script.get_script_method_list().any(
 		func(m: Dictionary) -> bool: return m["name"] == "stats")
@@ -230,7 +239,7 @@ func _print_render(m: Dictionary) -> void:
 			int(st.get("shadows_disabled", 0)), int(st.get("ranged", 0)),
 			int(st.get("roots", 0))])
 	print("vivos al final: MeshInstance3D %d | MultiMeshInstance3D %d" % [
-		meshes, _count_class(root, "MultiMeshInstance3D")])
+		meshes, PerfBenchReport.count_class(root, "MultiMeshInstance3D")])
 	if m["render_measured"]:
 		print("tiempo de render: CPU media %.2f ms | p95 %.2f ms | GPU media %.2f ms | p95 %.2f ms" % [
 			m["render_cpu_mean"], m["render_cpu_p95"], m["render_gpu_mean"], m["render_gpu_p95"]])
@@ -246,8 +255,8 @@ func _metrics() -> Dictionary:
 		"draws": _avg(_draws), "primitives": _avg(_primitives),
 		"render_cpu_mean": _avg(_render_cpu_ms), "render_cpu_p95": _pct(_render_cpu_ms, 0.95),
 		"render_gpu_mean": _avg(_render_gpu_ms), "render_gpu_p95": _pct(_render_gpu_ms, 0.95),
-		"meshes": _count_class(_district, "MeshInstance3D") \
-			+ _count_class(_district, "MultiMeshInstance3D"),
+		"meshes": PerfBenchReport.count_class(_district, "MeshInstance3D") \
+			+ PerfBenchReport.count_class(_district, "MultiMeshInstance3D"),
 	}
 	m.merge(PerfBenchReport.slow_frames(_frame_ms, _tick_counts))
 	m["render_measured"] = m["render_cpu_p95"] > 0.0 or m["render_gpu_p95"] > 0.0
@@ -268,21 +277,12 @@ func _pct(values: PackedFloat64Array, p: float) -> float:
 
 func _fps(ms: float) -> float:
 	return 1000.0 / ms if ms > 0.0 else 0.0
-
-
-func _count_class(node: Node, type_name: String) -> int:
-	var total := 1 if node.is_class(type_name) else 0
-	for child in node.get_children():
-		total += _count_class(child, type_name)
-	return total
-
-
 ## Cierre del banco: informe legible, JSON opcional y puerta de presupuesto.
 ## Sale con código 1 si la física p95 o el frame p95 superan su presupuesto.
 func _finish() -> void:
 	_report()
 	var m := _metrics()
-	_solver = PerfBenchReport.solver_stats(_district)
+	_solver = PerfBenchReport.solver_stats(_district, _tick_ms.size())
 	_audit()
 	PerfBenchReport.bottlenecks(self, _solver, m)
 	_print_render(m)
@@ -291,6 +291,7 @@ func _finish() -> void:
 	if _json_mode:
 		print(PerfBenchReport.to_json(_solver, m, {
 			"preset": _preset if _preset != "" else null,
+			"player": _player,
 			"budget_physics_p95_ms": BUDGET_PHYSICS_P95_MS,
 			"budget_frame_p95_ms": BUDGET_FRAME_P95_MS,
 			"passed": passed,

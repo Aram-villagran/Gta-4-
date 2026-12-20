@@ -5,6 +5,8 @@ extends RefCounted
 const CityConfig := preload("res://scripts/world/city_config.gd")
 
 const WANDER_RADIUS := 12.0
+## Distancia máxima entre el centro de manzana y el punto de aparición.
+const SPAWN_RADIUS := 25.0
 
 
 ## Centro de una manzana aleatoria del núcleo; la acera es el anillo de 36 m.
@@ -28,7 +30,7 @@ static func spawn_on_sidewalk(center: Vector3, world: World3D) -> Vector3:
 	var space_state = world.direct_space_state
 	for i in 12:
 		var angle := randf_range(-PI, PI)
-		var dist := randf_range(8.0, 25.0)
+		var dist := randf_range(8.0, SPAWN_RADIUS)
 		var pos := center + Vector3(cos(angle), 0.0, sin(angle)) * dist
 		var query := PhysicsRayQueryParameters3D.create(
 			pos + Vector3(0, 5, 0), pos + Vector3(0, -10, 0))
