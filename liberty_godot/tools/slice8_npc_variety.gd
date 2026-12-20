@@ -4,12 +4,14 @@ extends RefCounted
 ## suelo y muerte limpia en ragdoll para las variantes extremas.
 const PED_SCENE := "res://scenes/pedestrian/pedestrian.tscn"
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
 const SCAN := 3000
 const SHARED_SEEDS := [11, 23, 57, 99]
 ## Los peatones de prueba esperan en la acera: 1,5 m dentro del borde de la
 ## manzana y 2,2 m entre ellos, fuera de la calzada por la que circula el tráfico.
 const SIDEWALK_INSET := 1.0
 const SIDEWALK_SPACING := 2.2
+var _traffic := TrafficFreeze.new()
 var _tree: SceneTree = null
 var _player = null
 var _check: Callable = Callable()
@@ -63,6 +65,7 @@ func roll_step() -> void:
 	var ratio := float(females) / SCAN
 	_check.call(ratio > 0.35 and ratio < 0.45, "siluetas masculina y femenina repartidas (%.0f %% femeninas)" % (ratio * 100.0))
 func spawn_step() -> void:
+	_traffic.freeze(_tree)  # un coche derribaba NPCs o pisaba ragdolls durante la medición
 	if _player == null:
 		_check.call(false, "hay jugador para situar a los NPCs de prueba")
 		return
@@ -81,8 +84,8 @@ func spawn_step() -> void:
 	_check.call(NpcAppearance.created == _created,
 		"repetir semillas reutiliza los materiales del pool (+%d creados)" % (NpcAppearance.created - _created))
 func ground_check() -> Variant:
-	if _peds.is_empty():
-		return null
+	_traffic.freeze(_tree)
+	if _peds.is_empty(): return null
 	var feet_ok := true
 	var floor_ok := true
 	var pooled := true
@@ -124,6 +127,7 @@ func _body_check() -> void:
 		and (broad.get_node("Visual/Model") as Node3D).scale.x > (_peds[3].get_node("Visual/Model") as Node3D).scale.x,
 		"la altura escala el modelo en Y y la complexión en X/Z")
 func die_step() -> void:
+	_traffic.freeze(_tree)
 	for i in range(_extremes.size(), _peds.size()):  # los vivos caminando junto a los ragdolls los harían temblar
 		_peds[i].set_physics_process(false)
 	for i in _extremes.size():
@@ -150,16 +154,16 @@ func die_step() -> void:
 	_check.call(dressed, "el ragdoll conserva silueta y materiales del pool del peatón")
 	_check.call(scaled, "y su misma altura (escala uniforme, física estable)")
 func motion_check() -> void:
+	_traffic.freeze(_tree)
 	var finite := true
 	var above := true
 	var fast := 0.0
 	for pair in _ragdolls:
 		var ragdoll: Node3D = pair[1]
-		var ground := _floor_y(ragdoll.global_position)
 		for bone in ragdoll.get_node("RagdollRest").bones:
 			var p: Vector3 = bone.global_position
 			finite = finite and p.is_finite()
-			above = above and p.y > ground - 0.1
+			above = above and p.y > _floor_y(p) - 0.1  # su propio suelo: la calzada queda 18 cm bajo la acera
 			fast = maxf(fast, bone.linear_velocity.length())
 	_check.call(finite, "ningún hueso de los ragdolls extremos acaba en NaN")
 	_check.call(above, "ni atraviesa el suelo")
@@ -176,6 +180,7 @@ func rest_check() -> Variant:
 	_check.call(calm, "todos se asientan solos antes del tope de seguridad (sin temblor, %.1f s)" % age)
 	return null
 func cleanup() -> void:
+	_traffic.thaw()
 	if _player == null:
 		return
 	for child in _player.get_parent().get_children():

@@ -118,6 +118,7 @@ func npc_spawn_step() -> void:
 	print("[41g] Interacción contextual con peatones y bloqueo en stagger/knockdown/muerto")
 	_check.call(_npc != null, "el mundo monta NpcInteraction")
 	if _npc == null or _player == null: return
+	_traffic.freeze(_tree)  # que ningún coche atropelle al peatón de la prueba
 	_ws.select_slot(WeaponSlots.UNARMED)
 	_a = _spawn(_front(1.2))
 func npc_talk_step() -> void:
@@ -170,6 +171,7 @@ func npc_threat_step() -> void:
 	_peds.clear()
 	_a = null
 func car_board_step() -> void:
+	_traffic.thaw()
 	print("[41h] Subir y bajar de un coche civil: controlled, aparcado y puerta libre")
 	_wreck_checks()
 	_car = _free_car()
@@ -267,6 +269,7 @@ func _free_car():
 	var best_d := INF
 	for node in _tree.get_nodes_in_group(&"traffic"):
 		if not (node is VehicleBody3D) or node.get(&"drivetrain") == null or not VehicleAccess.can_board(node): continue
+		if node.has_node(^"VehicleHealth") and node.get_node(^"VehicleHealth").is_burning(): continue  # explotaría a mitad de la prueba
 		var d: float = node.global_position.distance_squared_to(_player.global_position)
 		if d < best_d and not node.has_meta(VehicleAccess.PARKED) and node.get(&"controlled") == false:
 			best_d = d
