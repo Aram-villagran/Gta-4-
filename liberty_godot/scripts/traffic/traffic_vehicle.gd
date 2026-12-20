@@ -24,6 +24,9 @@ const STEER_FADE_MIN := 0.35
 const REVERSE_FORCE := 2000.0
 const REVERSE_SPEED_LIMIT := 4.0
 const PARK_BRAKE := 800.0
+## Freno del jugador por kg; max_brake_force (IA) levanta el eje trasero a alta velocidad.
+const PLAYER_BRAKE := 0.16
+const PLAYER_HANDBRAKE := 0.11
 
 ## Perfil ajustable por escena o por la fábrica de vehículos.
 @export var vehicle_class := "sedan"
@@ -83,6 +86,7 @@ func _ready() -> void:
 	_pick_random_waypoint()
 	GlobalSignals.shots_fired.connect(_on_shots_fired)
 	VehicleFX.attach(self)
+	_assist.configure(vehicle_class)
 	_extras = VehicleExtras.attach(self)
 	_radio = VehicleRadio.new()
 	_radio.name = "VehicleRadio"
@@ -137,9 +141,9 @@ func _drive_player(forward_speed: float, delta: float) -> void:
 	var brake_force := 0.0
 
 	if _handbrake:
-		brake_force = max_brake_force
+		brake_force = mass * PLAYER_HANDBRAKE * _assist.drift.rear_brake(DriveControls.steer())
 	elif braking and forward_speed > 0.6:
-		brake_force = max_brake_force
+		brake_force = mass * PLAYER_BRAKE
 	elif braking:
 		reversing = forward_speed > -REVERSE_SPEED_LIMIT
 		if reversing:
@@ -152,7 +156,7 @@ func _drive_player(forward_speed: float, delta: float) -> void:
 	elif absf(forward_speed) < 1.0:
 		brake_force = PARK_BRAKE
 
-	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right, brake_force, brake_front_share)
+	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right, brake_force, 0.0 if _handbrake else brake_front_share)
 	var bias: float = _extras.steer_bias() if _extras != null else 0.0
 	var fade := VehicleMotion.steer_fade(forward_speed, STEER_FADE_SPEED, STEER_FADE_MIN)
 	_steer = move_toward(_steer, _assist.shape(self, DriveControls.steer(), delta) * MAX_STEER * fade + bias * 0.25, STEER_RATE * delta)
@@ -246,8 +250,7 @@ func _drive_panic(forward_speed: float, delta: float) -> void:
 		engine_factor, max_engine_force)
 	var jitter := sin(_state_timer * 15.0) * 0.4
 	_steer_input = clampf(_steer_input + jitter * delta * 3.0, -1.0, 1.0)
-	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right,
-		0.0, brake_front_share)
+	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right, 0.0, brake_front_share)
 
 func _stop_at_intersection(forward_speed: float, _delta: float) -> void:
 	_braking = true
