@@ -11,6 +11,7 @@ const VehicleBodyBuilder := preload("res://scripts/vehicle/vehicle_body_builder.
 const VehicleProfiles := preload("res://scripts/vehicle/vehicle_profiles.gd")
 const VehicleCatalog := preload("res://scripts/vehicle/vehicle_catalog.gd")
 
+# compression/relaxation son fracciones del amortiguamiento crítico (2·√stiffness).
 const PROFILES := {
 	"sedan": {
 		"name": "TrafficSedan", "mass": 1350.0, "size": Vector3(1.8, 0.5, 4.0),
@@ -18,7 +19,7 @@ const PROFILES := {
 		"body_size": Vector3(1.8, 1.05, 4.0), "body_y": 0.1, "com_y": 0.15,
 		"wheel_radius": 0.33, "wheel_y": -0.3, "track": 0.775, "axle": 1.3,
 		"rest": 0.3, "travel": 0.25, "stiffness": 28.0, "max_force": 18000.0,
-		"compression": 0.22, "relaxation": 0.3, "grip": 1.1,
+		"compression": 0.3, "relaxation": 0.5, "grip": 1.1,
 		"engine": 0.55, "engine_max": 7000.0, "brake": 5000.0, "speed": 14.0,
 		"color": Color(0.18, 0.22, 0.28), "tow": false,
 	},
@@ -45,7 +46,7 @@ const PROFILES := {
 	"truck": {
 		"name": "TrafficTruck", "mass": 4200.0, "size": Vector3(2.3, 1.0, 6.4),
 		"cabin": Vector3(2.2, 1.5, 2.2), "cabin_y": 1.0, "cabin_z": -1.8,
-		"body_size": Vector3(2.3, 2.1, 6.4), "body_y": 0.7, "com_y": 0.55,
+		"body_size": Vector3(2.3, 2.1, 6.4), "body_y": 0.7, "com_y": 0.2,
 		"wheel_radius": 0.5, "wheel_y": -0.45, "track": 0.95, "axle": 2.2,
 		"rest": 0.4, "travel": 0.32, "stiffness": 42.0, "max_force": 62000.0,
 		"compression": 0.34, "relaxation": 0.44, "grip": 1.12,
@@ -55,7 +56,7 @@ const PROFILES := {
 	"tow": {
 		"name": "TowTruck", "mass": 4500.0, "size": Vector3(2.3, 1.0, 6.0),
 		"cabin": Vector3(2.2, 1.5, 2.2), "cabin_y": 1.0, "cabin_z": -1.6,
-		"body_size": Vector3(2.3, 2.1, 6.0), "body_y": 0.7, "com_y": 0.6,
+		"body_size": Vector3(2.3, 2.1, 6.0), "body_y": 0.7, "com_y": 0.2,
 		"wheel_radius": 0.5, "wheel_y": -0.45, "track": 0.95, "axle": 2.1,
 		"rest": 0.4, "travel": 0.32, "stiffness": 44.0, "max_force": 64000.0,
 		"compression": 0.34, "relaxation": 0.44, "grip": 1.14,
@@ -78,6 +79,24 @@ static func create(kind: String, finish: float = 1.0) -> VehicleBody3D:
 	var body := VehicleBody3D.new()
 	body.set_script(TrafficScript)
 	body.name = profile["name"]
+	_setup_body(body, key, profile)
+
+	VehicleBodyBuilder.build(body, profile)
+	_add_collision(body, profile["body_size"],
+		Vector3(0, profile["body_y"], 0))
+	_add_wheels(body, profile)
+	_add_sensors(body, profile)
+	_add_components(body, profile)
+	VehicleProfiles.apply_drivetrain(body, key)
+	body.tree_entered.connect(func() -> void: PhysicsBubble.install(body.get_tree()), CONNECT_ONE_SHOT)
+	if profile.has("tier"):
+		body.set_meta("tier", profile["tier"])
+		body.set_meta("price", profile["price"])
+		body.set_meta("palette", profile["palette"])
+	return body
+
+
+static func _setup_body(body: VehicleBody3D, key: String, profile: Dictionary) -> void:
 	# Capa 1 (mundo) + capa 2 (vehículos): el pulso, hidrantes y semáforos
 	# consultan la capa 2, y los vehículos siguen chocando entre sí.
 	body.collision_layer = 3
@@ -99,11 +118,8 @@ static func create(kind: String, finish: float = 1.0) -> VehicleBody3D:
 	body.set("wheelbase", float(profile["axle"]) * 2.0)
 	body.set("track_width", float(profile["track"]) * 2.0)
 
-	VehicleBodyBuilder.build(body, profile)
-	_add_collision(body, profile["body_size"],
-		Vector3(0, profile["body_y"], 0))
-	_add_wheels(body, profile)
-	_add_sensors(body, profile)
+
+static func _add_components(body: VehicleBody3D, profile: Dictionary) -> void:
 	var health := Node3D.new()
 	health.name = "VehicleHealth"
 	health.set_script(HealthScript)
@@ -121,13 +137,6 @@ static func create(kind: String, finish: float = 1.0) -> VehicleBody3D:
 		hook.name = "TowHook"
 		hook.set_script(TowHookScript)
 		body.add_child(hook)
-	VehicleProfiles.apply_drivetrain(body, key)
-	body.tree_entered.connect(func() -> void: PhysicsBubble.install(body.get_tree()), CONNECT_ONE_SHOT)
-	if profile.has("tier"):
-		body.set_meta("tier", profile["tier"])
-		body.set_meta("price", profile["price"])
-		body.set_meta("palette", profile["palette"])
-	return body
 
 
 ## Perfil de fábrica heredado o derivado del catálogo paramétrico.
@@ -141,8 +150,7 @@ static func _profile_for(key: String, finish: float = 1.0) -> Dictionary:
 
 
 ## Traduce los campos del catálogo a la geometría y física de la fábrica.
-static func _from_catalog(key: String, model: Dictionary,
-		finish: float = 1.0) -> Dictionary:
+static func _from_catalog(key: String, model: Dictionary, finish: float = 1.0) -> Dictionary:
 	var mass: float = model["masa_kg"]
 	var width: float = model["ancho_m"]
 	var height: float = model["alto_m"]
@@ -164,10 +172,8 @@ static func _from_catalog(key: String, model: Dictionary,
 		"rest": radius * 0.9, "travel": radius * 0.75,
 		"stiffness": clampf(float(model["rigidez_suspension"]) * 0.7, 24.0, 52.0),
 		"max_force": clampf(mass * 13.0, 12000.0, 65000.0),
-		"compression": float(damping["compression"]),
-		"relaxation": float(damping["relaxation"]),
-		"grip": float(model["agarre_lateral"]),
-		"engine": 0.55,
+		"compression": float(damping["compression"]), "relaxation": float(damping["relaxation"]),
+		"grip": float(model["agarre_lateral"]), "engine": 0.55,
 		"engine_max": clampf(float(model["par_max_nm"]) * 20.0, 6000.0, 18000.0),
 		"brake": float(model["frenada_max"]),
 		"speed": clampf(float(model["velocidad_max_kmh"]) / 3.6 * 0.38, 8.0, 14.0),
@@ -215,26 +221,30 @@ static func _add_wheels(body: VehicleBody3D, profile: Dictionary) -> void:
 		wheel.suspension_travel = profile["travel"]
 		wheel.suspension_stiffness = profile["stiffness"]
 		wheel.suspension_max_force = profile["max_force"]
-		wheel.damping_compression = profile["compression"]
-		wheel.damping_relaxation = profile["relaxation"]
+		wheel.damping_compression = profile["compression"] * 2.0 * sqrt(profile["stiffness"])
+		wheel.damping_relaxation = profile["relaxation"] * 2.0 * sqrt(profile["stiffness"])
 		wheel.wheel_friction_slip = profile["grip"] \
 			if spec[4] else profile["grip"] * 0.95
 		wheel.use_as_steering = spec[3]
 		wheel.use_as_traction = spec[4] or (spec[3] and front_drive)
 		body.add_child(wheel)
-		var cylinder := CylinderMesh.new()
-		cylinder.top_radius = radius
-		cylinder.bottom_radius = radius
-		cylinder.height = radius * 0.95
-		cylinder.radial_segments = 24
-		cylinder.material = tire_material
-		var tire := MeshInstance3D.new()
-		tire.name = "Tire"
-		tire.mesh = cylinder
-		tire.position = Vector3.ZERO
-		tire.rotation = Vector3(0, 0, PI * 0.5)
-		wheel.add_child(tire)
-		VehicleBodyBuilder.build_wheel(wheel, radius)
+		_add_tire(wheel, radius, tire_material)
+
+
+static func _add_tire(wheel: VehicleWheel3D, radius: float, material: Material) -> void:
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = radius
+	cylinder.bottom_radius = radius
+	cylinder.height = radius * 0.95
+	cylinder.radial_segments = 24
+	cylinder.material = material
+	var tire := MeshInstance3D.new()
+	tire.name = "Tire"
+	tire.mesh = cylinder
+	tire.position = Vector3.ZERO
+	tire.rotation = Vector3(0, 0, PI * 0.5)
+	wheel.add_child(tire)
+	VehicleBodyBuilder.build_wheel(wheel, radius)
 
 
 static func _add_sensors(body: VehicleBody3D, profile: Dictionary) -> void:
