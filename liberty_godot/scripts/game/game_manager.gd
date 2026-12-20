@@ -11,7 +11,6 @@ const PROMPT_CLUB := "E — Entrar al Club The Triangle"
 const PROMPT_EJECT := "¡Sin cinturón! Has salido eyectado por el parabrisas"
 const PROMPT_INTERVAL := 0.1
 
-const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const ClubTransition := preload("res://scripts/game/club_transition.gd")
 
@@ -236,18 +235,13 @@ func _eject_driver(vehicle) -> bool:
 	hud.set_prompt("")
 	return true
 
-## Eyección por parabrisas: el conductor sale despedido por delante del cofre
-## con un ragdoll visible y la cámara vuelve al peatón.
+## Eyección por parabrisas: el protagonista real sale despedido por delante del
+## cofre y la cámara vuelve al peatón; el ragdoll solo nace si el golpe lo mata.
 func _on_ejected(direction: Vector3, vehicle) -> void:
 	if vehicle != _vehicle:
 		return
 	var launch: Vector3 = vehicle.global_position \
 		+ vehicle.global_transform.basis * Vector3(0.0, 1.15, -2.3)
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.24, 0.28, 0.42)
-	RagdollSpawner.spawn(get_tree().root,
-		Transform3D(Basis(), launch + direction * 2.2), material,
-		direction * 7.0 + Vector3.UP * 3.0, 4.0)
 	_release_driven_vehicle(vehicle, 900.0, launch, direction * 5.0 + Vector3.UP * 3.5)
 	player.active = true
 	player.take_damage(12.0, direction, false)

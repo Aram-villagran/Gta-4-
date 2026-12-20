@@ -165,9 +165,9 @@ func _check_recycle() -> void:
 		_recycle()
 
 func _recycle() -> void:
-	_pick_random_waypoint()
-	if not TrafficRespawn.recycle(self, _target_waypoint):
-		queue_free()
+	if TrafficRespawn.recycle(self, _target_waypoint):
+		_pick_random_waypoint()
+	# Sin candidato válido se cancela el reciclado y el coche sigue donde está.
 
 func _pick_random_waypoint() -> void:
 	_target_waypoint = TrafficAI.pick_waypoint(global_position)

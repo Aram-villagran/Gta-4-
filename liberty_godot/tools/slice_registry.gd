@@ -33,6 +33,7 @@ const LIST := [
 	preload("res://tools/slice12_reliability_checks.gd"),
 	preload("res://tools/slice12_anti_flake_checks.gd"),
 	preload("res://tools/slice13_traffic_activation_checks.gd"),
+	preload("res://tools/spawn_ejection_checks.gd"),
 ]
 
 
