@@ -3,6 +3,7 @@ extends Node
 ## lados en coche y retorno al frente; el resto de la subfase se añade aquí.
 
 const EngineSynth := preload("res://scripts/audio/engine_synth.gd")
+const PlayerGuard := preload("res://tools/smoke_player_guard.gd")
 const LOOK_PIXELS := -420.0
 
 var _tree: SceneTree = null
@@ -34,7 +35,11 @@ func advance(_delta: float) -> void:
 func _run() -> void:
 	await _driving_look()
 	_footsteps()
+	# [103] deja una estrella y la policía dispara durante [104]: [106] no mide daño.
+	var guard := PlayerGuard.new()
+	await guard.shelter(_tree, _player)
 	await _running_legs()
+	guard.release()
 	_stride_calibration()
 	_walk_vs_sprint()
 	_traffic_merge()
@@ -97,6 +102,13 @@ func _driving_look() -> void:
 	_check.call(absf(angle_difference(front, returned)) < 0.06,
 		"al soltar el ratón la vista vuelve al frente (%.2f rad)" \
 			% absf(angle_difference(front, returned)))
+	await _look_settles(camera, front)
+	camera.set_target(previous, driving_before)
+	anchor.free()
+
+
+## La vuelta al frente es gradual: a medias tras 0,13 s y completa después.
+func _look_settles(camera: Node3D, front: float) -> void:
 	camera.look_horizontal(LOOK_PIXELS)
 	await _wait(8)
 	var a_medias: float = absf(angle_difference(front, camera.rotation.y))
@@ -106,8 +118,6 @@ func _driving_look() -> void:
 	var final: float = absf(angle_difference(front, camera.rotation.y))
 	_check.call(final < 0.06,
 		"y termina mirando al frente sola (%.2f rad)" % final)
-	camera.set_target(previous, driving_before)
-	anchor.free()
 
 
 ## [105] Pasos, salto, aterrizaje, daño y recarga: nodo propio y zancadas.
@@ -128,6 +138,11 @@ func _footsteps() -> void:
 	_check.call(gestor != null, "el gestor de efectos está vivo")
 	if gestor == null:
 		return
+	_foot_streams(gestor)
+	_foot_waves()
+
+
+func _foot_streams(gestor: Node) -> void:
 	# Headless no sintetiza los sonidos a pie (no hay tarjeta): los básicos deben
 	# estar siempre y los del jugador justo cuando EngineSynth dice que hay audio.
 	var claves: Dictionary = gestor.get("_streams")
@@ -144,6 +159,9 @@ func _footsteps() -> void:
 		and gestor.has_method("play_land") and gestor.has_method("play_hurt")
 		and gestor.has_method("play_reload"),
 		"el gestor registra pasos, salto, aterrizaje, daño y recarga")
+
+
+func _foot_waves() -> void:
 	var synth := preload("res://scripts/audio/sfx_synth.gd")
 	var walk: AudioStreamWAV = synth.footstep("walk")
 	var crouch: AudioStreamWAV = synth.footstep("crouch")

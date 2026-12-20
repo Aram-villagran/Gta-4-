@@ -6,6 +6,7 @@ extends Node
 ## que existan los autoloads (GlobalSignals) que usa ese módulo.
 const VEHICLE_ACCESS := "res://scripts/vehicle/vehicle_access.gd"
 const PED_SCENE := "res://scenes/pedestrian/pedestrian.tscn"
+const VehicleBlastProbe := preload("res://tools/vehicle_blast_probe.gd")
 const POLICE_SCENE := "res://scenes/police/police_officer.tscn"
 ## Fuego de suelo (6 s) + retirada del camión (4 s) y ragdolls (10 y 12 s).
 const CLEANUP_WAIT := 13.0
@@ -18,8 +19,6 @@ var _signals: Node = null
 var _started := false
 var _done := false
 var _revived_count := 0
-var _damaged_count := 0
-var _damaged_car: Node = null
 func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_tree = tree
 	_district = district
@@ -33,18 +32,20 @@ func advance(_delta: float) -> void:
 	if _started or _check.is_null():
 		return
 	_started = true
+	_wanted.call("clear_wanted")  # estrellas heredadas de la rebanada anterior
 	_run()
 func _run() -> void:
 	print("[A] Auditoría: regresiones")
 	_check_dispatcher_queue()
 	_check_witness_single_count()
 	_check_police_killed_and_retry()
-	_check_vehicle_damaged_once()
+	await _check_vehicle_damaged_once()
 	_check_store_rob_e()
 	_check_pawn_diner_respawn()
 	_check_take_unfreezes()
 	_check_traffic_brake_releases()
 	await _check_eject_leaves_seat()
+	_wanted.call("clear_wanted")  # el robo del 24/7 deja 2 estrellas y la policía mata al jugador en la espera
 	# Limpiezas con temporizador: se lanzan juntas y se esperan una vez.
 	var truck: Node3D = _start_fire_truck()
 	var ped: Node3D = _spawn(PED_SCENE)
@@ -154,7 +155,6 @@ func _start_fire_truck() -> Node3D:
 	truck.arrive_now()
 	return truck
 func _count_revived(_ped) -> void: _revived_count += 1
-func _count_damaged(veh, _dmg: float) -> void: _damaged_count += int(veh == _damaged_car)  # otro coche dentro del radio también se daña
 func _ambulance_for(dispatcher: Node, ped: Node) -> Node:
 	for unit in dispatcher.get("_ambulances"):
 		if is_instance_valid(unit) and unit.get("_target") == ped:
@@ -238,18 +238,8 @@ func _check_police_killed_and_retry() -> void:
 	escalation.call("clear_all")
 	_wanted.call("clear_wanted")
 func _check_vehicle_damaged_once() -> void:  # La onda de una explosión emite vehicle_damaged una sola vez (VehicleHealth).
-	var car: VehicleBody3D = _traffic_car()
-	if car == null or _signals == null:
-		_check.call(false, "coche de tráfico para vehicle_damaged único")
-		return
-	_damaged_count = 0
-	_damaged_car = car
-	_signals.vehicle_damaged.connect(_count_damaged)
-	var blast: GDScript = load("res://scripts/combat/explosion.gd")
-	blast.apply_blast(_district, car.global_position, 2.0, 10.0, null)
-	_signals.vehicle_damaged.disconnect(_count_damaged)
-	_check.call(_damaged_count == 1,
-		"vehicle_damaged se emite una sola vez en una explosión (%d)" % _damaged_count)
+	var count: int = await VehicleBlastProbe.count_emissions(_tree, _district, _signals, _origin())
+	_check.call(count == 1, "vehicle_damaged se emite una sola vez en una explosión (%d)" % count)
 func _check_store_rob_e() -> void:
 	var store: Node = _district.find_child("Store247", true, false)
 	var money: Node = _tree.root.get_node_or_null("GlobalMoney")
