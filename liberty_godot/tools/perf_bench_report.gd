@@ -2,7 +2,19 @@ extends RefCounted
 ## Recuento del solver y cuellos de botella de perf_bench.gd.
 ## Sin class_name: perf_bench.gd lo importa mediante preload().
 
+const PedKinematics := preload("res://scripts/pedestrian/ped_kinematics.gd")
 const SLOW_FRAME_MS := 1000.0 / 75.0
+## Posiciones XZ fijas del jugador: su arranque y a 300 m, fuera del núcleo.
+const PLAYER_XZ := {"cerca": Vector2(-1.0, -9.0), "lejos": Vector2(300.0, 40.0)}
+
+
+## Ancla al jugador en XZ cada tick: sin esto algo lo arrastra cientos de metros
+## en un momento distinto en cada ejecución y las cifras no se pueden comparar.
+static func pin_player(district: Node, place: String) -> void:
+	var player := district.get_node("Player") as CharacterBody3D
+	var xz: Vector2 = PLAYER_XZ[place]
+	player.global_position = Vector3(xz.x, player.global_position.y, xz.y)
+	player.velocity = Vector3.ZERO
 
 
 ## Lo instanciado frente a lo que integra el solver ahora mismo: vehículos y
@@ -10,11 +22,13 @@ const SLOW_FRAME_MS := 1000.0 / 75.0
 ## CharacterBody3D con _physics_process activo. StaticBody3D va aparte.
 ## rigid_* reparte cada RigidBody3D (vehículos incluidos) en despierto,
 ## dormido o congelado.
-static func solver_stats(node: Node) -> Dictionary:
+## peds_full: media por tick de peatones que ejecutaron move_and_slide().
+static func solver_stats(node: Node, ticks: int) -> Dictionary:
 	var s := {"veh": 0, "veh_on": 0, "wheels": 0, "wheels_on": 0, "bodies": 0,
-		"bodies_on": 0, "static": 0, "peds_full": 0, "rigid": 0,
+		"bodies_on": 0, "static": 0, "rigid": 0,
 		"rigid_awake": 0, "rigid_sleeping": 0, "rigid_frozen": 0}
 	_walk(node, s)
+	s["peds_full"] = float(PedKinematics.full_count) / maxi(ticks, 1)
 	assert(s["rigid"] == s["rigid_awake"] + s["rigid_sleeping"] + s["rigid_frozen"])
 	return s
 
@@ -33,8 +47,6 @@ static func _walk(node: Node, s: Dictionary) -> void:
 		var on: bool = not node.freeze if node is RigidBody3D else node.is_physics_processing()
 		s["bodies"] += 1
 		s["bodies_on"] += 1 if on else 0
-		s["peds_full"] += 1 if on and node is CharacterBody3D \
-			and node.is_in_group("pedestrians") else 0
 	elif node is StaticBody3D:
 		s["static"] += 1
 	for child in node.get_children():
@@ -115,6 +127,7 @@ static func to_json(s: Dictionary, m: Dictionary, extra: Dictionary) -> String:
 		"bodies_active_awake": s["rigid_awake"],
 		"bodies_sleeping": s["rigid_sleeping"],
 		"bodies_frozen": s["rigid_frozen"],
+		"peds_move_and_slide_mean": snappedf(s["peds_full"], 0.1),
 		"display_driver": DisplayServer.get_name(),
 		"render_time_headless": DisplayServer.get_name() == "headless",
 		"render_time_measured": m["render_measured"],
@@ -125,6 +138,20 @@ static func to_json(s: Dictionary, m: Dictionary, extra: Dictionary) -> String:
 	}
 	data.merge(extra)
 	return JSON.stringify(data)
+
+
+## Contadores a cero al empezar el muestreo. AiScheduler va por ruta, como abajo.
+static func reset_counters(ai_scheduler: String) -> void:
+	PedKinematics.reset_counters()
+	if ResourceLoader.exists(ai_scheduler):
+		load(ai_scheduler).call(&"reset_counters")
+
+
+static func count_class(node: Node, type_name: String) -> int:
+	var total := 1 if node.is_class(type_name) else 0
+	for child in node.get_children():
+		total += count_class(child, type_name)
+	return total
 
 
 ## Contadores de AiScheduler. Se carga por ruta para compilar también sin él.

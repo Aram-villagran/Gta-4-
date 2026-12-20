@@ -93,7 +93,12 @@ func _check_recycle() -> void:
 
 func _recycle() -> void:
 	if _state == "dead": queue_free(); return
-	_pick_wander_center()
+	# Aparecer fuera de alcance volvería a reciclar en el tick siguiente, sin fin.
+	var center := PedestrianNav.pick_wander_center()
+	if is_instance_valid(_player_ref) and center.distance_to(_player_ref.global_position) \
+			> RECYCLE_DISTANCE - PedestrianNav.SPAWN_RADIUS:
+		return
+	_wander_center = center
 	_pick_new_target()
 	global_position = _find_spawn_on_sidewalk()
 	velocity = Vector3.ZERO
