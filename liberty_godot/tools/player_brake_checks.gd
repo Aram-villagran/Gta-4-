@@ -63,6 +63,7 @@ func _spawn(kind: String) -> VehicleBody3D:
 	car.controlled = true
 	await _wait(90)
 	car.linear_velocity = Vector3(0, 0, -START_SPEED)
+	car.get_node("VehicleExtras").reset_impact()  # el lanzamiento no es un choque
 	# Sin conductor no hay control aéreo que enderece el coche y tape un vuelco.
 	car.get_node("VehicleExtras")._driver = null
 	await _wait(20)
