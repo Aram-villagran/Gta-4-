@@ -4,7 +4,7 @@ extends SceneTree
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const SliceRegistry := preload("res://tools/slice_registry.gd")
 ## Total exacto esperado: si falta una (un "return" temprano), debe fallar.
-const EXPECTED_CHECKS := 1258
+const EXPECTED_CHECKS := 1267
 ## Etapa sin avanzar en este tiempo (await colgado) falla en vez de colgar CI.
 const STAGE_TIMEOUT_SEC := 30.0
 var _district: Node = null
@@ -94,7 +94,7 @@ func _build_slices() -> void:  # Monta las rebanadas tras audio/consola.
 		root.add_child(node)
 		node.bind(self, _district, Callable(self, "_check"))
 		_slices.append(node)
-## Scripts del registro según --suite (sin filtro: todo el registro); el filtro compara sin mayúsculas contra la ruta del script.
+## Scripts del registro según --suite (sin filtro: todo el registro). El filtro compara sin mayúsculas contra la ruta del script.
 func _scripts_for_suite() -> Array:
 	var needle := ""
 	var args: Array = OS.get_cmdline_args() + OS.get_cmdline_user_args()

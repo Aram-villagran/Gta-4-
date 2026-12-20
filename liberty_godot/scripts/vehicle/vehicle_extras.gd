@@ -7,6 +7,7 @@ extends Node
 signal ejected(direction: Vector3)
 
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
+const CurbAssist := preload("res://scripts/vehicle/curb_assist.gd")
 const CrashDamage := preload("res://scripts/vehicle/crash_damage.gd")
 
 const IMPACT_LOSS := 7.0
@@ -32,6 +33,7 @@ var _crash = CrashDamage.new()
 var _air_time := 0.0
 var _part_cooldown := 0.0
 var _ejected := false
+var _curb := CurbAssist.new()
 
 static func attach(target: Node3D) -> Node:
 	var existing: Node = target.get_node_or_null("VehicleExtras")
@@ -114,6 +116,7 @@ func _physics_process(delta: float) -> void:
 		_overspeed_time = 0.0
 	_prev_speed = speed
 	_prev_velocity = vehicle.linear_velocity
+	_curb.step(vehicle, _wheels, delta)
 	_update_air_control(delta)
 
 ## Daño estructural real por colisión: delta-v del tick por encima del roce
