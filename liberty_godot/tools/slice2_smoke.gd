@@ -77,6 +77,7 @@ func _bind_autoloads() -> void:
 	_signals = root.get_node_or_null("GlobalSignals")
 	_money = root.get_node_or_null("GlobalMoney")
 	_wanted = root.get_node_or_null("WantedManager")
+	if _signals != null: preload("res://tools/smoke_player_guard.gd").watch(self)
 func _next_stage() -> void:
 	_stage += 1
 	_stage_time = 0.0
