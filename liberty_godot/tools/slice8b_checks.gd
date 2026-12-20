@@ -12,11 +12,14 @@ const CHAIN_GAP := 6.0
 const CROWD_CENTER := Vector3(610.0, 1.2, 616.0)
 const CROWD_GAP := 0.9
 const LIGHT_SPEED := 3.33
-const HARD_SPEED := 11.11
+const HARD_SPEED := 19.44
 const PEDESTRIAN_SPEED := 9.0
 
-var _tree: SceneTree = null; var _check: Callable = Callable()
-var _steps: Array = []; var _step := 0; var _wait := 0.0
+var _tree: SceneTree = null
+var _check: Callable = Callable()
+var _steps: Array = []
+var _step := 0
+var _wait := 0.0
 var _clock := 0.0
 var _script: Script = null
 var _signals: Node = null
@@ -100,7 +103,7 @@ func _spawn(position3: Vector3):
 	return prop
 
 
-## Impacto simulado a 12 km/h (3,33 m/s): por debajo del umbral de 15.
+## Impacto simulado a 12 km/h (3,33 m/s): por debajo del umbral de 28.
 func _hit_light() -> void:
 	if _barrel == null or not is_instance_valid(_barrel):
 		return
@@ -116,7 +119,7 @@ func _check_light() -> void:
 		"a 12 km/h el barril sigue intacto y desarmado")
 
 
-## Impacto simulado a 40 km/h (11,11 m/s): por encima del umbral de 35.
+## Impacto simulado a 70 km/h (19,44 m/s): por encima del umbral de 55.
 func _hit_hard() -> void:
 	if _barrel == null or not is_instance_valid(_barrel):
 		_check.call(false, "el barril sobrevive al choque leve para probar el fuerte")
@@ -126,7 +129,7 @@ func _hit_hard() -> void:
 	_barrel._on_body_entered(fake)
 	fake.free()
 	_check.call(bool(_barrel.is_armed()) and not bool(_barrel.is_destroyed()),
-		"a 40 km/h el barril se arma pero no estalla al instante")
+		"a 70 km/h el barril se arma pero no estalla al instante")
 
 
 func _check_hard() -> void:
@@ -143,7 +146,7 @@ func _impactor(speed: float) -> RigidBody3D:
 	return body
 
 
-## Peatón falso a 32 km/h (9 m/s): por encima de 15 y por debajo de 35.
+## Peatón falso a 32 km/h (9 m/s): por encima del nuevo umbral de 28.
 func _walker(speed: float) -> CharacterBody3D:
 	var body := CharacterBody3D.new()
 	body.velocity = Vector3(speed, 0.0, 0.0)

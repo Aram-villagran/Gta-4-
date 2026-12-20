@@ -6,10 +6,11 @@ extends RigidBody3D
 const Explosion := preload("res://scripts/combat/explosion.gd")
 const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 
-## Choques: hasta 15 km/h solo empuje; 15-35 km/h resta media salud por golpe
-## [PROPUESTO]; por encima de 35 km/h arma la explosión.
-const LIGHT_KMH := 15.0
-const HARD_KMH := 35.0
+## Choques: hasta 28 km/h solo empuje; 28-55 km/h resta media salud por golpe;
+## por encima de 55 km/h arma la explosión. Así un roce menor no inutiliza el
+## coche y hacen falta dos impactos por encima de 28 km/h para armarlo.
+const LIGHT_KMH := 28.0
+const HARD_KMH := 55.0
 const WARN_TIME := 0.30
 const CHAIN_RADIUS := 6.5
 const CHAIN_STAGGER := 0.20
