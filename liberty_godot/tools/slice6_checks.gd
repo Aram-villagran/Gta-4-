@@ -1,9 +1,11 @@
 extends Node
 ## Rebanada 6: escalada 3-6 con K-9, helicóptero y blindado, emergencias,
 ## arquetipos, testigos del 911, cuerpo a cuerpo y reacciones al robo.
+const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
 const FACTORY_PATH := "res://scripts/vehicle/traffic_factory.gd"
 const OPEN_GROUND := Vector3(700.0, 1.0, 700.0)  # fuera de la ciudad construida
 var _tree: SceneTree = null
+var _traffic := TrafficFreeze.new()
 var _check: Callable = Callable()
 var _signals: Node = null
 var _wanted: Node = null
@@ -60,6 +62,7 @@ func _escalation_stage() -> void:
 	_clear_police()
 	if _witness != null: _witness.cancel()
 	# Cruce despejado: el puesto, los perros y los disparos caen en calzada.
+	_traffic.freeze(_tree)  # un coche encima del jugador tapa los rayos del helicóptero y del pandillero
 	_player.global_position = Vector3(0.0, 0.95, -25.0)
 	_player.rotation = Vector3.ZERO
 	_escalation.clear_all()  # reinicia los intentos fallidos: el puesto sale ya
@@ -96,13 +99,13 @@ func _heli_stage() -> void:
 	_check.call(heli != null, "con 5 estrellas aparece el helicóptero")
 	if heli == null: return
 	_check.call(heli.has_searchlight(), "el reflector SpotLight3D barre el suelo")
-	_check.call(is_equal_approx(heli.target_altitude(), 26.0),
-		"el helicóptero vuela a 26 m sobre el jugador")
+	_check.call(is_equal_approx(heli.target_altitude(), 26.0), "el helicóptero vuela a 26 m sobre el jugador")
 	heli.set_physics_process(false)  # fija la posición: su propia IA la movería al reanudarse hacia su altura de vuelo
 	heli.global_position = _player.global_position + Vector3.UP * 8.0
 func _heli_fire_stage() -> void:
 	var heli = _escalation.helicopter()
 	if heli == null: return
+	_traffic.freeze(_tree)
 	var health: float = _player.health
 	_check.call(heli.fire_burst(), "la ráfaga aérea alcanza al jugador")
 	_check.call(_player.health < health,
@@ -148,8 +151,7 @@ func _emergency_stage() -> void:
 			amb.arrive_now()
 			_check.call(amb.revive_now(), "los paramédicos reaniman al peatón")
 			_check.call(_ped.get_state() != "downed", "el peatón vuelve a caminar")
-	_check.call(_car_health != null and _car_health.is_burning(),
-		"el vehículo arde antes de que lleguen los bomberos")
+	_check.call(_car_health != null and _car_health.is_burning(), "el vehículo arde antes de que lleguen los bomberos")
 	var truck = _unit_for("fire_trucks", _burn_car)
 	if truck == null and _dispatcher != null:
 		_dispatcher.clear_all()  # otro incendio pudo ocupar la flota
@@ -183,6 +185,7 @@ func _roles_fire_stage() -> void:
 	if ped == null: return
 	var roles = ped.get_node_or_null("Roles")
 	if roles == null: return
+	_traffic.freeze(_tree)
 	var health: float = _player.health
 	var fired: bool = roles.attack_once()
 	if not fired:  # un coche o peatón de paso tapó el rayo: se prueba desde el otro lado
@@ -207,6 +210,7 @@ func _roles_fire_stage() -> void:
 		"el icono 911 flota sobre el testigo")
 	_stars = _wanted.stars
 func _witness_stage() -> void:
+	_traffic.thaw()
 	_witness._process(4.1)
 	_check.call(_wanted.stars == _stars + 1, "la llamada completada sube una estrella (%d→%d)" % [_stars, _wanted.stars])
 	_check.call(not _witness.is_calling() and _witness.icon() == null,
@@ -218,8 +222,7 @@ func _witness_stage() -> void:
 	if caller != null: _clear_police()
 	if caller != null: _witness.report_crime(_player.global_position, caller)
 	if caller != null: caller.set_physics_process(false)
-	_check.call(caller != null and _witness.intimidate(caller),
-		"intimidar al testigo corta la llamada")
+	_check.call(caller != null and _witness.intimidate(caller), "intimidar al testigo corta la llamada")
 	_check.call(not _witness.is_calling() and _witness.icon() == null,
 		"la llamada intimidada no deja icono")
 	_check.call(_wanted.stars == _stars, "la llamada cancelada no sube estrellas")
@@ -227,8 +230,7 @@ func _witness_stage() -> void:
 	_check.call(melee != null, "el jugador lleva el combate cuerpo a cuerpo")
 	if melee == null: return
 	melee.toggle_fists()
-	_check.call(melee.is_fists() and _signals.melee_mode,
-		"X cambia el arma por los puños")
+	_check.call(melee.is_fists() and _signals.melee_mode, "X cambia el arma por los puños")
 	_punch_ped = _first_ped()
 	if _punch_ped != null:
 		_punch_ped.global_position = _player.global_position \
@@ -244,8 +246,7 @@ func _melee_stage() -> void:
 	_check.call(melee.dodge(), "Espacio hace el esquive lateral")
 	# El primer golpe abre combo 0, el segundo, sin enfriamiento, encadena el 1.
 	melee._punch_cd = 0.0
-	_check.call(melee.punch() >= 1 and melee.combo_index() == 1,
-		"el segundo golpe encadena el combo")
+	_check.call(melee.punch() >= 1 and melee.combo_index() == 1, "el segundo golpe encadena el combo")
 	melee.toggle_fists()
 	_check.call(not melee.is_fists() and not _signals.melee_mode,
 		"al desactivar los puños vuelve el arma")
@@ -291,8 +292,7 @@ func _cleanup() -> void:
 	_signals.k9_enabled = false
 	_signals.melee_mode = false
 	_wanted.set_stars(0)
-	if _spawner != null:
-		_spawner.set_process(true)
+	if _spawner != null: _spawner.set_process(true)
 	for node in _cars + [_brawler, _gang]:
 		if node != null and is_instance_valid(node):
 			node.free()

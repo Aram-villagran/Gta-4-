@@ -5,12 +5,14 @@ extends Node
 ## ragdoll, respawn limpio al final.
 
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
+const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
 const TICKS_MAX := 240
 const CICLOS := 5
 ## La gravedad (índice 7) no gasta cargador: no se recarga.
 const ARMAS := 7
 
 var _tree: SceneTree = null
+var _traffic := TrafficFreeze.new()
 var _district: Node = null
 var _check: Callable = Callable()
 var _player: Node3D = null
@@ -26,10 +28,8 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_player = tree.get_first_node_in_group("player") as Node3D
 	_signals = tree.root.get_node_or_null("GlobalSignals")
 
-
 func finished() -> bool:
 	return _done
-
 
 func advance(_delta: float) -> void:
 	if _started or _check.is_null():
@@ -37,14 +37,12 @@ func advance(_delta: float) -> void:
 	_started = true
 	_run()
 
-
 func _run() -> void:
 	await _check_vehicle()
 	await _check_reload()
 	await _check_locomotion()
 	await _check_death()
 	_done = true
-
 
 ## [93] Cinco entradas y salidas seguidas, sin quedar dentro del volumen.
 func _check_vehicle() -> void:
@@ -122,7 +120,9 @@ func _check_locomotion() -> void:
 		return
 	await _bajar()
 	# Cruce (-50, 25) con calle libre en los cuatro sentidos: tras [93] podía quedar contra un muro.
+	_traffic.freeze(_tree)  # un coche del cruce frena al jugador y el blend no llega a carrera
 	_player.global_position = Vector3(-50.0, 1.0, 25.0)
+	_player.rotation = Vector3.ZERO  # por la calzada, no con el rumbo del coche de [93]
 	await _esperar_hasta(func(): return bool(_player.call("is_on_floor")) \
 		and String(visual.call("current_action")) == "", TICKS_MAX)
 	_raton(MOUSE_BUTTON_RIGHT, false)
@@ -132,6 +132,7 @@ func _check_locomotion() -> void:
 	_check.call(caminar > -0.5 and String(visual.call("current_action")) == "",
 		"caminar lleva el blend a %.2f sin acción" % caminar)
 	_check.call(_sin_corte(visual, arbol), "caminar no corta la animación")
+	_traffic.freeze(_tree)
 	_pulsar(KEY_SHIFT, true)
 	await _esperar(45)
 	await _esperar_hasta(func(): return float(visual.call("blend_position")) > 0.9, 15)
@@ -140,6 +141,7 @@ func _check_locomotion() -> void:
 		"correr sube el blend a %.2f" % correr)
 	_check.call(_sin_corte(visual, arbol), "correr no corta la animación")
 	await _check_actions(visual)
+	_traffic.thaw()
 
 func _check_actions(visual: Node3D) -> void:  # apuntar, agacharse y saltar desde la carrera de [95]
 	_raton(MOUSE_BUTTON_RIGHT, true)
@@ -206,10 +208,8 @@ func _bajar() -> void:
 	_player.set("active", true)
 	_player.set("velocity", Vector3.ZERO)
 
-
 func _visual() -> Node3D:
 	return _player.get_node_or_null("Visual") as Node3D
-
 
 ## Sin corte: hay acción o el árbol de locomoción sigue vivo.
 func _sin_corte(visual: Node3D, arbol: Node) -> bool:
