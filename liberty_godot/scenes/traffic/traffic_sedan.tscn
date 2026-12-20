@@ -65,8 +65,8 @@ wheel_rest_length = 0.3
 suspension_travel = 0.25
 suspension_stiffness = 28.0
 suspension_max_force = 18000.0
-damping_compression = 0.22
-damping_relaxation = 0.3
+damping_compression = 3.2
+damping_relaxation = 5.2
 wheel_friction_slip = 1.1
 
 [node name="Tire" type="MeshInstance3D" parent="WheelFrontLeft"]
@@ -82,8 +82,8 @@ wheel_rest_length = 0.3
 suspension_travel = 0.25
 suspension_stiffness = 28.0
 suspension_max_force = 18000.0
-damping_compression = 0.22
-damping_relaxation = 0.3
+damping_compression = 3.2
+damping_relaxation = 5.2
 wheel_friction_slip = 1.1
 
 [node name="Tire" type="MeshInstance3D" parent="WheelFrontRight"]
@@ -99,8 +99,8 @@ wheel_rest_length = 0.3
 suspension_travel = 0.25
 suspension_stiffness = 28.0
 suspension_max_force = 18000.0
-damping_compression = 0.22
-damping_relaxation = 0.3
+damping_compression = 3.2
+damping_relaxation = 5.2
 wheel_friction_slip = 1.0
 
 [node name="Tire" type="MeshInstance3D" parent="WheelRearLeft"]
@@ -116,8 +116,8 @@ wheel_rest_length = 0.3
 suspension_travel = 0.25
 suspension_stiffness = 28.0
 suspension_max_force = 18000.0
-damping_compression = 0.22
-damping_relaxation = 0.3
+damping_compression = 3.2
+damping_relaxation = 5.2
 wheel_friction_slip = 1.0
 
 [node name="Tire" type="MeshInstance3D" parent="WheelRearRight"]

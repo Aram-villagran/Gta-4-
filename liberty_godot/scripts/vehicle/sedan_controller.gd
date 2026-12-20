@@ -14,6 +14,7 @@ const VehicleRadio := preload("res://scripts/vehicle/vehicle_radio.gd")
 const CarHandling := preload("res://scripts/vehicle/car_handling.gd")
 const TirePhysics := preload("res://scripts/vehicle/tire_physics.gd")
 const SteerAssist := preload("res://scripts/vehicle/steer_assist.gd")
+const VehicleMotion := preload("res://scripts/vehicle/vehicle_motion.gd")
 
 @export var wheel_radius := 0.33
 @export var wheelbase := 2.60
@@ -82,6 +83,7 @@ func _ready() -> void:
 	_build_nitro_effect()
 	_skid_smoke = VehicleFX.attach_skid_smoke(self)
 	_wheels = [_front_left, _front_right, _rear_left, _rear_right]
+	_assist.configure("sedan", true)
 	_tire_physics.bind(_front_left, _front_right, _rear_left, _rear_right)
 
 
@@ -147,7 +149,8 @@ func _read_inputs() -> void:
 	_steer_input = DriveControls.steer()
 
 
-func _drive(forward_speed: float, delta: float) -> void:
+## Fija motor y marcha atrás según los pedales y devuelve la fuerza de freno.
+func _apply_pedals(forward_speed: float, delta: float) -> float:
 	engine_force = 0.0
 	reversing = false
 	_nitro_active = false
@@ -175,11 +178,15 @@ func _drive(forward_speed: float, delta: float) -> void:
 			engine_force -= NITRO_FORCE * (0.4 + 0.6 * _nitro)
 	elif absf(forward_speed) < 1.0:
 		brake_force = PARK_BRAKE
+	return brake_force
 
+
+func _drive(forward_speed: float, delta: float) -> void:
+	var brake_force := _apply_pedals(forward_speed, delta)
 	_tire_physics.handbrake(_rear_left, _rear_right, _handbrake, delta)
 	if _handbrake:
 		CarHandling.apply_handbrake(_front_left, _front_right, _rear_left,
-			_rear_right, max_brake_force)
+			_rear_right, max_brake_force * _assist.drift.rear_brake(_steer_input))
 	else:
 		_apply_brakes(brake_force, absf(forward_speed) * 3.6, _braking)
 	_kick_timer = maxf(_kick_timer - delta, 0.0)
@@ -209,19 +216,7 @@ func _engine_force() -> float:
 
 
 func _apply_ackermann(angle: float) -> void:
-	if absf(angle) < 0.001:
-		_front_left.steering = 0.0
-		_front_right.steering = 0.0
-		return
-	var radius := wheelbase / tan(absf(angle))
-	var inner := atan(wheelbase / maxf(radius - track_width * 0.5, 0.5))
-	var outer := atan(wheelbase / (radius + track_width * 0.5))
-	if angle > 0.0:
-		_front_left.steering = inner
-		_front_right.steering = outer
-	else:
-		_front_left.steering = -outer
-		_front_right.steering = -inner
+	VehicleMotion.apply_ackermann(_front_left, _front_right, angle, wheelbase, track_width)
 
 
 func _spin_tires(forward_speed: float, delta: float) -> void:
