@@ -20,14 +20,16 @@ const IDS: Array[String] = ["baja", "media", "alta"]
 ## sombra por píxel) y anula shadow_filter; 0 la desactiva y quita el disco solar.
 ## A/B a 1920x1055: quitar SMAA -1.49 ms, scale 0.75->0.67 (píxeles x0.798)
 ## -1.24 ms y niebla volumétrica 48³ -0.62 ms; juntos -3.32 ms -> p50 13.31 ms.
+## "media" pasa de 0.67 a 0.62 (píxeles x0.856) para acercar el p95 a 13.33 ms, y
+## "baja" a 0.58 para seguir siendo la más ligera. Sin A/B todavía.
 const PRESETS := {
 	"baja": {
-		"scale": 0.67, "smaa": false, "lod": 1.75, "volumetric": false,
+		"scale": 0.58, "smaa": false, "lod": 1.75, "volumetric": false,
 		"fog": true, "glow": true, "ssao": false, "shadow_mode": 0,
 		"shadow_distance": 40.0, "shadow_filter": 0, "sun_angle": 0.0, "far": 240.0,
 	},
 	"media": {
-		"scale": 0.67, "smaa": false, "lod": 1.25, "volumetric": false,
+		"scale": 0.62, "smaa": false, "lod": 1.25, "volumetric": false,
 		"fog": true, "glow": true, "ssao": false, "shadow_mode": 1,
 		"shadow_distance": 50.0, "shadow_filter": 1, "sun_angle": 0.0, "far": 320.0,
 	},

@@ -2,6 +2,8 @@ extends RefCounted
 ## Recuento del solver y cuellos de botella de perf_bench.gd.
 ## Sin class_name: perf_bench.gd lo importa mediante preload().
 
+const SLOW_FRAME_MS := 1000.0 / 75.0
+
 
 ## Lo instanciado frente a lo que integra el solver ahora mismo: vehículos y
 ## cuerpos rígidos sin freeze, ruedas de un VehicleBody3D no congelado y
@@ -49,6 +51,23 @@ static func _count_rigid(body: RigidBody3D, s: Dictionary) -> void:
 		s["rigid_awake"] += 1
 
 
+## Frames por encima de 13.33 ms y cuántos tuvieron algún tick de física. El delta de
+## _process mide la iteración anterior, así que se miran los ticks de esa iteración.
+## tick_counts: Engine.get_physics_frames() en cada _process, calentamiento incluido.
+static func slow_frames(frame_ms: PackedFloat64Array, tick_counts: PackedInt64Array) -> Dictionary:
+	var slow := 0
+	var with_tick := 0
+	var offset := tick_counts.size() - frame_ms.size()
+	for i in frame_ms.size():
+		if frame_ms[i] <= SLOW_FRAME_MS:
+			continue
+		slow += 1
+		var k := offset + i
+		if k >= 2 and tick_counts[k - 1] > tick_counts[k - 2]:
+			with_tick += 1
+	return {"slow_frames_75fps": slow, "slow_frames_with_tick": with_tick}
+
+
 ## m: métricas de perf_bench (_metrics) más "meshes" del distrito.
 static func bottlenecks(tree: SceneTree, s: Dictionary, m: Dictionary) -> void:
 	var traffic := tree.get_nodes_in_group("traffic").size()
@@ -72,6 +91,9 @@ static func bottlenecks(tree: SceneTree, s: Dictionary, m: Dictionary) -> void:
 	if m["render_measured"]:
 		print("     render CPU p95 %.2f ms | GPU p95 %.2f ms" % [
 			m["render_cpu_p95"], m["render_gpu_p95"]])
+	print("     frames > %.2f ms: %d (%d con tick de física, %d sin tick)" % [
+		SLOW_FRAME_MS, m["slow_frames_75fps"], m["slow_frames_with_tick"],
+		m["slow_frames_75fps"] - m["slow_frames_with_tick"]])
 	print("nota: Proceso/IA usa el monitor de ~1 Hz y puede incluir picos.")
 	if not m["render_measured"]:
 		print("      render no se aísla en ms con el driver %s." % DisplayServer.get_name())
@@ -86,6 +108,8 @@ static func to_json(s: Dictionary, m: Dictionary, extra: Dictionary) -> String:
 		"physics_tick_p95_ms": snappedf(m["tick_p95"], 0.01),
 		"physics_tick_max_ms": snappedf(m["tick_max"], 0.01),
 		"frame_p95_ms": snappedf(m["frame_p95"], 0.01),
+		"slow_frames_75fps": m["slow_frames_75fps"],
+		"slow_frames_with_tick": m["slow_frames_with_tick"],
 		"low_processor": OS.low_processor_usage_mode,
 		"bodies_total": s["rigid"],
 		"bodies_active_awake": s["rigid_awake"],
