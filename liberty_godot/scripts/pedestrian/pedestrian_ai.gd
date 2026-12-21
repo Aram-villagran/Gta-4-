@@ -8,6 +8,7 @@ const PedestrianAnim := preload("res://scripts/pedestrian/pedestrian_anim.gd")
 const PedAnimator := preload("res://scripts/pedestrian/ped_animator.gd")
 const MeleeReactions := preload("res://scripts/combat/melee_reactions.gd")
 const NpcTalk := preload("res://scripts/pedestrian/npc_talk.gd")
+const AcousticOcclusion := preload("res://scripts/ai/acoustic_occlusion.gd")
 const VehicleImpact := preload("res://scripts/pedestrian/vehicle_impact.gd")
 const WALK_SPEED := 2.2
 const FLEE_SPEED := 6.5
@@ -40,7 +41,8 @@ var _pk := PedKinematics.State.new()  # estado LOD de PedKinematics, sin metas
 func _ready() -> void:
 	add_to_group("pedestrians")
 	_collision_shape = $CollisionShape3D
-	_mesh_instance = $Visual; NpcAppearance.apply(self)  # altura, complexión y colores por semilla
+	_mesh_instance = $Visual
+	NpcAppearance.apply(self)  # altura, complexión y colores por semilla
 	PedestrianAnim.attach(_animation_player)
 	PedAnimator.attach(self)  # dueño del rumbo, zancada, respiración y mirada
 	_pick_wander_center()
@@ -92,7 +94,9 @@ func _check_recycle() -> void:
 
 
 func _recycle() -> void:
-	if _state == "dead": queue_free(); return
+	if _state == "dead":
+		queue_free()
+		return
 	# Aparecer fuera de alcance volvería a reciclar en el tick siguiente, sin fin.
 	var center := PedestrianNav.pick_wander_center()
 	if is_instance_valid(_player_ref) and center.distance_to(_player_ref.global_position) \
@@ -125,8 +129,10 @@ func _check_nearby_threats() -> void:
 	var to_player: Vector3 = _player_ref.global_position - global_position
 	var dist: float = to_player.length()
 
-	# Detectar disparos: si el jugador disparó recientemente (señal global)
-	if dist < 35.0 and _state == "walk" and GlobalSignals.shots_fired_recently:
+	# Detectar disparos recientes cerca del jugador, si el peatón llega a oírlos
+	if dist < 35.0 and _state == "walk" and GlobalSignals.shots_fired_recently \
+			and AcousticOcclusion.ear_hears(self, GlobalSignals.last_shot_position,
+				AcousticOcclusion.shot_radius(GlobalSignals.last_shot_weapon)):
 		_start_flee()
 
 	if dist >= 12.0: return  # vehículos fuera de control: el rayo solo cuenta a < 12 m
@@ -162,7 +168,9 @@ func _update_movement(delta: float) -> void:
 	to_target.y = 0.0
 	var dist: float = to_target.length()
 
-	if dist < 1.5: _pick_new_target(); return
+	if dist < 1.5:
+		_pick_new_target()
+		return
 
 	var direction := to_target.normalized()
 	var target_vel := direction * speed

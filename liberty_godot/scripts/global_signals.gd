@@ -28,6 +28,8 @@ signal player_damaged(amount: float, direction: Vector3)
 signal player_respawned()
 
 var shots_fired_recently: bool = false
+var last_shot_position := Vector3.ZERO
+var last_shot_weapon := 0
 ## Verdadero mientras hay una interfaz abierta (consola de trucos): los
 ## controladores dejan de leer el teclado para no mover al jugador al escribir.
 var ui_blocking: int = 0
@@ -54,6 +56,8 @@ func _process(delta: float) -> void:
 func emit_shot(position: Vector3, weapon_type: int) -> void:
 	shots_fired_recently = true
 	_shots_timer = 2.0
+	last_shot_position = position
+	last_shot_weapon = weapon_type
 	emit_signal("shots_fired", position, weapon_type)
 
 

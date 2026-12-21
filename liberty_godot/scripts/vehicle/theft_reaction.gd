@@ -80,14 +80,13 @@ func was_used() -> bool:
 	return _used
 
 
-## Primera entrada al coche: emite el aviso de robo y arranca la reacción.
+## Primera entrada al coche: arranca la reacción del dueño.
 ## Devuelve true si el dueño respondió (pánico o pelea) y false si se quedó
 ## quieto o si ya se había usado antes. No cancela nunca el robo.
 func intercept(player) -> bool:
 	if _used:
 		return false
 	_used = true
-	GlobalSignals.emit_theft_attempt(get_parent())
 	if _role == ROLE_PANIC:
 		_panic_timer = PANIC_TIME
 		return true
