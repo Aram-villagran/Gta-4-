@@ -3,6 +3,7 @@ extends Node
 ## retroceso y postura al subir o bajar del coche. Al final del smoke, sin tráfico.
 
 const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
+const PlayerGuard := preload("res://tools/smoke_player_guard.gd")
 # Ruta y no preload: el rig usa GlobalSignals y compilarlo antes rompe el arranque.
 const RIG_PATH := "res://scripts/player/third_person_anim_rig.gd"
 const DT := 1.0 / 60.0
@@ -49,7 +50,11 @@ func _run() -> void:
 		_jump(rig)
 		_aim(rig)
 		rig.free()
+		# Refugio en alto, con vida y sin búsqueda: el robo anterior deja agentes activos
+		var guard := PlayerGuard.new()
+		await guard.shelter(_tree, _player)
 		await _ik_after_sprint()
+		guard.release()
 		await _boarding()
 		_traffic.thaw()
 	_done = true
@@ -144,8 +149,6 @@ func _aim(rig: Node) -> void:
 func _ik_after_sprint() -> void:
 	var driver: Node = _player.get_node_or_null(^"AnimationDriver")
 	var ik: Node = driver.get("_ik") if driver != null else null
-	# La prueba anterior puede dejar al jugador bajando de un coche o en el aire
-	_player.global_position = Vector3(0.0, 1.0, 0.0)
 	_player.velocity = Vector3.ZERO
 	for _i in 240:
 		if _player.is_on_floor() and not bool(_player.call("is_boarding")):
