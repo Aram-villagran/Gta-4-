@@ -73,6 +73,7 @@ func _ready() -> void:
 	_anim.name = "AnimationDriver"
 	add_child(_anim)
 	_anim.setup(self, _visual)
+	_montar("ThirdPersonAnimRig", "res://scripts/player/third_person_anim_rig.gd").call("setup", self, _visual)
 	add_child(PlayerAudio.new())
 	_weapon_system = _montar("WeaponSystem", "res://scripts/combat/weapon_system.gd")
 	_montar("HumanShield", "res://scripts/combat/human_shield.gd")
