@@ -5,6 +5,8 @@ extends Node
 signal shots_fired(position: Vector3, weapon_type: int)
 signal player_noise(position: Vector3, radius: float, delta_threat: float)
 signal explosion(position: Vector3, radius: float, damage: float)
+## Choque del coche que conduce el jugador (delta_v en m/s).
+signal vehicle_crash(vehicle: VehicleBody3D, delta_v: float)
 signal civilian_killed(killer)
 signal player_money_pickup(position: Vector3, amount: int)
 signal wanted_level_changed(level: int)
@@ -32,6 +34,8 @@ var ui_blocking: int = 0
 ## Verdadero entre la muerte del jugador y su reaparición en el hospital:
 ## bloquea disparo, movimiento, armas y entrada a vehículos.
 var is_player_dead: bool = false
+## Autoría de la explosión que se está emitiendo; válida dentro de `explosion`.
+var explosion_by_player: bool = false
 ## Unidades K-9 activadas desde la consola F1: los perros salen desde 3 estrellas.
 var k9_enabled: bool = false
 ## Verdadero mientras el jugador pelea con los puños: bloquea el salto de espacio
@@ -58,8 +62,14 @@ func emit_player_noise(position: Vector3, radius: float, delta_threat: float) ->
 	emit_signal("player_noise", position, radius, delta_threat)
 
 
-func emit_explosion(position: Vector3, radius: float, damage: float) -> void:
+func emit_explosion(position: Vector3, radius: float, damage: float,
+		by_player := false) -> void:
+	explosion_by_player = by_player
 	emit_signal("explosion", position, radius, damage)
+
+
+func emit_vehicle_crash(vehicle: VehicleBody3D, delta_v: float) -> void:
+	emit_signal("vehicle_crash", vehicle, delta_v)
 
 
 func emit_civilian_killed(killer) -> void:

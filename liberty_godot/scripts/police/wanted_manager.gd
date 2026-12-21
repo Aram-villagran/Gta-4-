@@ -27,6 +27,7 @@ var _player_dead := false
 var _time := 0.0
 var _last_seen_time := NEVER
 var _last_crime_seen_time := NEVER
+var _noise_time := NEVER
 var _search_center := Vector3.ZERO
 var _seen_signature := ""
 var _incident_time := NEVER
@@ -66,7 +67,8 @@ func _process(delta: float) -> void:
 	if _refuge:
 		_last_seen_time = _time
 		if _refuge_rate > 0.0 and threat > 0.0:
-			threat = ThreatRules.decay(threat, delta * _refuge_rate); _sync()
+			threat = ThreatRules.decay(threat, delta * _refuge_rate)
+			_sync()
 	if threat <= 0.0 or _time - _last_seen_time < ThreatRules.GRACE:
 		return
 	threat = ThreatRules.decay(threat, delta)
@@ -86,6 +88,9 @@ func set_stars(level: int) -> void:
 	var clamped := clampi(level, 0, MAX_STARS)
 	if GlobalSignals.is_player_dead:
 		clamped = 0
+	if clamped == 0:  # sin estrellas no queda calor ni ruido que investigar
+		heat_model.reset()
+		_noise_time = NEVER
 	threat = ThreatRules.center_for(clamped)
 	_incident_time = NEVER
 	_sync()
@@ -129,7 +134,6 @@ func add_impact(mass: float, speed_change: float) -> void:
 func add_mass_destruction(mass: float) -> void:
 	_apply_delta(ThreatRules.mass_delta(mass), _player_pos())
 
-
 ## Avistamiento: fija el centro de búsqueda y aprende la firma si es continuo.
 func saw(pos: Vector3, signature := "") -> void:
 	var recent := _time - _last_seen_time <= LEARN_WINDOW
@@ -139,21 +143,24 @@ func saw(pos: Vector3, signature := "") -> void:
 		_seen_signature = signature
 
 
-## Ruido presenciado sin ver al jugador: mueve la búsqueda y cuenta como delito.
+## Ruido oído sin ver al jugador: mueve la búsqueda, pero no lo identifica.
 func report_noise(pos: Vector3) -> void:
 	_search_center = pos
-	_last_crime_seen_time = _time
+	_noise_time = _time
 
+## ¿Hay un ruido reciente cuyo origen deban revisar las patrullas?
+func investigating() -> bool:
+	return _time - _noise_time <= ThreatRules.GRACE
 
 ## Un disparo oído cerca: mueve la búsqueda al ruido y suma su amenaza.
 func apply_noise(pos: Vector3, delta_threat: float) -> void:
 	report_noise(pos)
 	_apply_delta(delta_threat, pos)
 
-
 ## Llamada al 911 completada: ancla la búsqueda al delito y sube la amenaza.
 func apply_witness_load(pos: Vector3, load: float, min_threat: float) -> void:
-	report_noise(pos)
+	_search_center = pos
+	_last_crime_seen_time = _time
 	threat = ThreatRules.clamp_threat(maxf(threat + load, min_threat))
 	_incident_time = NEVER
 	_sync()
@@ -203,9 +210,7 @@ func clear_wanted() -> void:
 	_civilian_counted_time = NEVER
 	_last_crime_seen_time = NEVER
 	_lockdown_contact = 0.0
-	heat_model.reset()
 	set_stars(0)
-
 
 ## Aplica un delta agrupando denuncias del mismo incidente (1 s y 20 m).
 func _apply_delta(delta: float, pos: Vector3) -> void:

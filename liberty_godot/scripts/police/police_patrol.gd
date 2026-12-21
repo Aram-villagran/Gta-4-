@@ -5,7 +5,9 @@ const VehicleMotion := preload("res://scripts/vehicle/vehicle_motion.gd")
 const VehicleFX := preload("res://scripts/visual/vehicle_fx.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
-const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd"); const PatrolDriver := preload("res://scripts/police/patrol_driver.gd"); const PatrolTactics := preload("res://scripts/police/patrol_tactics_solver.gd")
+const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
+const PatrolDriver := preload("res://scripts/police/patrol_driver.gd")
+const PatrolTactics := preload("res://scripts/police/patrol_tactics_solver.gd")
 const WHEEL_RADIUS := 0.33
 const WHEELBASE := 2.60
 const TRACK_WIDTH := 1.55
@@ -35,7 +37,9 @@ const LOST_PATROL_TIME := 8.0
 ## Adelanto con el que las patrullas cazadoras buscan cortar el paso.
 const PREDICT_TIME := 2.5
 const HUNTER_STARS := 3
-const STUCK_TIME := 3.0; const STUCK_SPEED := 1.5; const REVERSE_TIME := 1.4
+const STUCK_TIME := 3.0
+const STUCK_SPEED := 1.5
+const REVERSE_TIME := 1.4
 const ROUTE_REFRESH := 0.5
 const PATROL_REFRESH := 6.0
 const CROSS_REACHED := 12.0
@@ -136,8 +140,7 @@ func _update_ai(forward_speed: float, delta: float) -> void:
 	_braking = false
 	_aim_point = _chase_point(stars, delta)
 	var forward := -global_transform.basis.z
-	var road := _route_target - global_position
-	var dir_xz := Vector2(road.x, road.z)
+	var dir_xz := Vector2(_route_target.x - global_position.x, _route_target.z - global_position.z)
 	if dir_xz.length_squared() < 0.0001:
 		dir_xz = Vector2(forward.x, forward.z)
 	dir_xz = dir_xz.normalized()
@@ -153,11 +156,10 @@ func _update_ai(forward_speed: float, delta: float) -> void:
 	if dist < PIT_RANGE and player_in_vehicle and stars > 0 and _has_los and WantedManager.recognized():
 		target_speed = maxf(target_speed, CHASE_SPEED * 1.2)
 	_throttle = clampf((target_speed - forward_speed) * 0.1, 0.0, 1.0)
-	if dist < DEPLOY_RANGE and _deploy_timer <= 0.0 and _officers_deployed < _max_officers:
-		if not player_in_vehicle and stars > 0 and not GlobalSignals.is_player_dead and _has_los and WantedManager.recognized():
-			_deploy_officers()
-			_deploy_timer = DEPLOY_COOLDOWN
-
+	if dist < DEPLOY_RANGE and _deploy_timer <= 0.0 and _officers_deployed < _max_officers \
+			and not player_in_vehicle and stars > 0 and not GlobalSignals.is_player_dead and _has_los and WantedManager.recognized():
+		_deploy_officers()
+		_deploy_timer = DEPLOY_COOLDOWN
 	_update_stuck(delta, forward_speed)
 	if _reverse_timer > 0.0:
 		_throttle = 0.0
@@ -170,12 +172,13 @@ func _update_ai(forward_speed: float, delta: float) -> void:
 
 ## Punto al que apunta la patrulla: jugador, última posición o ronda.
 func _chase_point(stars: int, delta: float) -> Vector3:
-	if stars <= 0:
+	var investigating := WantedManager.investigating()
+	if stars <= 0 and not investigating:
 		_update_patrol(delta)
 		return _patrol_target
-	if not _has_los and _lost_timer >= LOST_PATROL_TIME:
+	if not _has_los and _lost_timer >= LOST_PATROL_TIME and not investigating:
 		return _dry_point(AiScheduler.nearest_crossing(_last_known))
-	var target: Vector3 = _dry_point(WantedManager.search_center() if WantedManager.recognized() else _last_known)
+	var target: Vector3 = _dry_point(WantedManager.search_center() if investigating or WantedManager.recognized() else _last_known)
 	if _has_los and WantedManager.recognized():
 		target = _dry_point(_player_ref.global_position)
 		if stars >= HUNTER_STARS and _hunter:
@@ -194,7 +197,8 @@ func _update_patrol(delta: float) -> void:
 	_patrol_timer -= delta
 	if _patrol_timer > 0.0 and global_position.distance_to(_patrol_target) > CROSS_REACHED: return
 	_patrol_timer = PATROL_REFRESH * randf_range(0.75, 1.25)
-	_patrol_target = _pick_crossing(); _route_target = _patrol_target
+	_patrol_target = _pick_crossing()
+	_route_target = _patrol_target
 
 
 func _pick_crossing() -> Vector3:

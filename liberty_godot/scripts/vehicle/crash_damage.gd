@@ -14,6 +14,8 @@ const MAX_DAMAGE := 250.0
 ## Ventana mínima (s) entre dos impactos contabilizados en este vehículo.
 const IMPACT_COOLDOWN := 0.25
 
+## Delta-v (m/s) del último impacto contabilizado por step().
+var last_delta_v := 0.0
 var _prev_velocity := Vector3.ZERO
 var _seeded := false
 var _cooldown := 0.0
@@ -49,4 +51,5 @@ func step(velocity: Vector3, delta: float) -> float:
 	if damage <= 0.0 or _cooldown > 0.0:
 		return 0.0
 	_cooldown = IMPACT_COOLDOWN
+	last_delta_v = delta_v
 	return damage
