@@ -119,7 +119,7 @@ func _explode() -> void:
 
 	_apply_blast(pos)
 
-	GlobalSignals.emit_explosion(pos, EXPLOSION_RADIUS, EXPLOSION_DAMAGE)
+	GlobalSignals.emit_explosion(pos, EXPLOSION_RADIUS, EXPLOSION_DAMAGE, _player_caused)
 	SfxManager.play_explosion(pos)
 
 	# Efecto visual

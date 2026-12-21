@@ -129,6 +129,9 @@ func sample_crash(velocity: Vector3, delta: float) -> void:
 	var damage: float = _crash.step(velocity, delta)
 	if damage <= 0.0:
 		return
+	var signals := get_node_or_null(^"/root/GlobalSignals")
+	if signals != null and is_instance_valid(_driver):
+		signals.call("emit_vehicle_crash", vehicle, _crash.last_delta_v)
 	var health := vehicle.get_node_or_null(^"VehicleHealth")
 	if health == null or not health.has_method("take_damage"):
 		return

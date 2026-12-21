@@ -47,7 +47,7 @@ func _ready() -> void:
 
 ## Módulos de las Rebanadas 6 y 7: policía, emergencias, testigos y expansión.
 func _setup_systems() -> void:
-	for spec in [["PoliceEscalation", "res://scripts/police/police_escalation.gd"], ["EmergencyServices", "res://scripts/emergency/dispatcher.gd"], ["WitnessSystem", "res://scripts/pedestrian/witness_system.gd"], ["Slice7World", "res://scripts/world/slice7_bootstrap.gd"]]:
+	for spec in [["PoliceEscalation", "res://scripts/police/police_escalation.gd"], ["EmergencyServices", "res://scripts/emergency/dispatcher.gd"], ["WitnessSystem", "res://scripts/pedestrian/witness_system.gd"], ["CrimeAcousticBridge", "res://scripts/police/crime_acoustic_bridge.gd"], ["Slice7World", "res://scripts/world/slice7_bootstrap.gd"]]:
 		var system := Node3D.new()
 		system.name = spec[0]
 		system.set_script(load(spec[1]))

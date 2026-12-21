@@ -36,6 +36,7 @@ const LIST := [
 	preload("res://tools/slice_foot_curbs_checks.gd"),
 	preload("res://tools/vehicle_crash_checks.gd"),
 	preload("res://tools/spawn_ejection_checks.gd"),
+	preload("res://tools/police_acoustic_checks.gd"),
 ]
 
 
