@@ -13,10 +13,20 @@ var _floor: StaticBody3D = null
 var _previous := Vector3.ZERO
 
 
+## Recuerda el último encabezado «[NNN] …» impreso: las suites no exponen su sección.
+class SectionLogger extends Logger:
+	static var section := "sin sección"
+
+	func _log_message(message: String, _error: bool) -> void:
+		if message.begins_with("[") and message.substr(1, 1).is_valid_int():
+			section = message.get_slice("]", 0) + "]"
+
+
 ## Registra las muertes del jugador desde el arranque de la suite.
 static func watch(tree: SceneTree) -> void:
 	var signals: Node = tree.root.get_node_or_null("GlobalSignals")
 	if signals != null:
+		OS.add_logger(SectionLogger.new())
 		signals.player_damaged.connect(_on_player_damaged.bind(tree))
 
 
@@ -31,8 +41,9 @@ static func _on_player_damaged(amount: float, direction: Vector3, tree: SceneTre
 		if not slice.finished():
 			suite = slice.get_script().resource_path.get_file()
 			break
-	print("  AVISO muere el jugador: etapa %d, %s, pos %s, daño %.1f hacia %s, origen %s" % [
-		tree.get("_stage"), suite, player.global_position, amount, direction, _origin()])
+	print("  AVISO muere el jugador: etapa %d, %s %s, pos %s, daño %.1f hacia %s, origen %s" % [
+		tree.get("_stage"), suite, SectionLogger.section, player.global_position, amount, direction,
+		_origin()])
 
 
 static func _origin() -> String:

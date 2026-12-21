@@ -6,6 +6,7 @@ extends Node
 const TRAFFIC_RESPAWN := "res://scripts/traffic/traffic_respawn.gd"
 const FACTORY_PATH := "res://scripts/vehicle/traffic_factory.gd"
 const CITY_CONFIG := "res://scripts/world/city_config.gd"
+const ROAD_GRAPH := "res://scripts/world/road_graph.gd"
 const SEDAN_PATH := "res://scenes/vehicle/sedan.tscn"
 
 var _tree: SceneTree = null
@@ -59,30 +60,34 @@ func _check_spawn_rules() -> void:
 
 
 ## Reciclado real sobre un coche de tráfico: anillo, cono, carril y rotación.
+## Los slices previos pueden dejar al jugador fuera de la red de calles, donde no
+## hay carriles candidatos: se mide desde un cruce céntrico y se le devuelve.
 func _check_recycle_runtime() -> void:
 	var player := _tree.get_first_node_in_group("player") as CharacterBody3D
 	if player == null or _district == null:
 		_report_missing_recycle()
 		return
-	var driven := _tree.get_first_node_in_group("player_vehicle") as VehicleBody3D
-	var saved_player_vel: Vector3 = player.velocity
-	var saved_driven_vel := Vector3.ZERO
-	if driven != null:
-		saved_driven_vel = driven.linear_velocity
+	var saved_transform := player.global_transform
+	var saved_velocity := player.velocity
+	# Con un coche conducido el cono usaría su velocidad y no la del jugador.
+	var driven := _tree.get_nodes_in_group("player_vehicle")
+	for vehicle in driven:
+		vehicle.remove_from_group("player_vehicle")
 	var forward := Vector3(0.0, 0.0, -1.0)
-	if driven != null:
-		driven.linear_velocity = forward * 20.0
-	else:
-		player.velocity = forward * 20.0
+	var road_graph: GDScript = load(ROAD_GRAPH)
+	var street: Vector3 = road_graph.call("nearest_crossing", Vector3.ZERO)
+	player.global_position = street + Vector3.UP
+	player.velocity = forward * 20.0
 	var respawn: GDScript = load(TRAFFIC_RESPAWN)
 	var factory: GDScript = load(FACTORY_PATH)
 	var car := factory.call("create", "sedan") as VehicleBody3D
 	_district.add_child(car)
-	var ok := bool(respawn.call("recycle", car, player.global_position + forward * 140.0))
-	player.velocity = saved_player_vel
-	if driven != null:
-		driven.linear_velocity = saved_driven_vel
-	_check_recycled_car(car, player.global_position, forward, ok)
+	var ok := bool(respawn.call("recycle", car, street + forward * 140.0))
+	player.global_transform = saved_transform
+	player.velocity = saved_velocity
+	for vehicle in driven:
+		vehicle.add_to_group("player_vehicle")
+	_check_recycled_car(car, street, forward, ok)
 	car.free()
 
 
