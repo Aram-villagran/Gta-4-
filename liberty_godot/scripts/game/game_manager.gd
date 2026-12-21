@@ -197,7 +197,7 @@ func _enter_vehicle(vehicle) -> void:
 	hud.set_vehicle(vehicle)
 	hud.set_prompt(PROMPT_EXIT)
 	if was_traffic:
-		WantedManager.add_crime("vehicle_stolen", str(vehicle.get("vehicle_class")))
+		GlobalSignals.emit_theft_attempt(vehicle)  # solo es delito si alguien lo ve
 
 func _exit_vehicle() -> void:
 	var vehicle = _vehicle

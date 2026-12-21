@@ -3,6 +3,7 @@ extends Node
 ## y curiosidad, más una memoria de 8 s de lo visto y oído. Se monta como nodo
 ## hijo "Traits" (igual que "Roles"); no mueve al peatón ni toca su física.
 
+const AcousticOcclusion := preload("res://scripts/ai/acoustic_occlusion.gd")
 const MEMORY_TIME := 8.0
 const MAX_MEMORY := 12
 const THINK_INTERVAL := 0.25
@@ -10,8 +11,6 @@ const THINK_INTERVAL := 0.25
 ## Percepción: vista, oído y cercanía.
 const SIGHT_RANGE := 22.0
 const SIGHT_HALF_ANGLE := 60.0  # cono total de 120° delante
-const SHOT_HEARING := 35.0
-const EXPLOSION_HEARING := 60.0
 const WRECK_HEARING := 35.0
 const CLOSE_RANGE := 6.0
 
@@ -84,26 +83,26 @@ func _roll_traits(parent) -> void:
 	_curiosity = rng.randf()
 
 
-func _on_shots_fired(position: Vector3, _weapon_type: int) -> void:
-	var dist := _distance_from_parent(position)
-	if dist <= SHOT_HEARING:
-		_remember("shot", position, dist)
+func _on_shots_fired(position: Vector3, weapon_type: int) -> void:
+	_hear("shot", position, AcousticOcclusion.shot_radius(weapon_type))
 
 
-func _on_explosion(position: Vector3, _radius: float, _damage: float) -> void:
-	var dist := _distance_from_parent(position)
-	if dist <= EXPLOSION_HEARING:
-		_remember("explosion", position, dist)
+func _on_explosion(position: Vector3, radius: float, _damage: float) -> void:
+	_hear("explosion", position, AcousticOcclusion.blast_radius(radius))
 
 
 func _on_vehicle_destroyed(vehicle) -> void:
 	if not is_instance_valid(vehicle) or not (vehicle is Node3D) \
 			or not bool(vehicle.get_meta("player_caused", false)):
 		return
-	var pos: Vector3 = (vehicle as Node3D).global_position
-	var dist := _distance_from_parent(pos)
-	if dist <= WRECK_HEARING:
-		_remember("wreck", pos, dist)
+	_hear("wreck", (vehicle as Node3D).global_position, WRECK_HEARING)
+
+
+## Recuerda el suceso solo si el peatón lo oye a esa distancia y tras los muros.
+func _hear(kind: String, position3: Vector3, radius: float) -> void:
+	var parent := get_parent() as Node3D
+	if AcousticOcclusion.ear_hears(parent, position3, radius):
+		_remember(kind, position3, parent.global_position.distance_to(position3))
 
 
 ## Guarda el evento con su instante y descarta los que superan el tamaño fijo.
@@ -127,7 +126,8 @@ func _think() -> void:
 		return
 	_purge_memory()
 	if _incapacitated(parent):
-		_seen_before = false; _close_before = false
+		_seen_before = false
+		_close_before = false
 		return
 
 	var player = _player()
@@ -288,13 +288,6 @@ func _incapacitated(parent) -> bool:
 func _flat_distance(a, b) -> float:
 	return Vector2(a.global_position.x - b.global_position.x,
 		a.global_position.z - b.global_position.z).length()
-
-
-func _distance_from_parent(position3: Vector3) -> float:
-	var parent = get_parent()
-	if parent == null or not is_instance_valid(parent) or not (parent is Node3D):
-		return INF
-	return (parent as Node3D).global_position.distance_to(position3)
 
 
 func _now() -> float: return float(Time.get_ticks_msec()) * 0.001
