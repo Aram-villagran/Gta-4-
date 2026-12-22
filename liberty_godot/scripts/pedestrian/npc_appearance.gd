@@ -31,6 +31,9 @@ const FOOT_Y := -0.9
 ## Parte del ensanche de barrio (torso y piernas) que pasa a la complexión: la
 ## mitad deja el rango de build dominante y no desordena a los más anchos.
 const GIRTH_SHARE := 0.5
+## De NpcVarietySolver.solve_walk_speed() a m/s de juego: el COMMUTER medio (1,65)
+## camina a los 2,2 m/s nominales del peatón.
+const PACE_SCALE := 2.2 / 1.65
 ## Resolución de la máscara de tela: basta para bordes limpios en 1024 px.
 const MASK_SIZE := 256
 
@@ -130,8 +133,9 @@ static func apply(ped: Node3D) -> void:
 ## ensanche XZ, del que solo cuenta GIRTH_SHARE para no tapar la complexión.
 static func _district_variety(ped: Node3D, visual: Node3D, seed_id: int,
 		traits: Dictionary) -> float:
-	var block: Vector2i = CityConfig.chunk_at(ped.global_position)
-	var district := CityConfig.neighborhood(block.x, block.y)
+	var district := CityConfig.neighborhood_at(ped.global_position)
+	ped.set_meta(&"npc_district", district)
+	_district_role(ped, seed_id, district)
 	var tones: int = CLOTH.size() / NpcVariety.PALETTE_SLOTS
 	var cloth: int = NpcVariety.palette_slot(seed_id, district) * tones \
 		+ posmod(int(traits["cloth"]), tones)
@@ -141,6 +145,35 @@ static func _district_variety(ped: Node3D, visual: Node3D, seed_id: int,
 	var girth: float = (NpcVariety.torso_scale_xz(seed_id, district)
 		+ NpcVariety.leg_scale_xz(seed_id)) * 0.5
 	return lerpf(1.0, girth, GIRTH_SHARE)
+
+
+## Oficio del NPC según el nivel de su barrio (meta `npc_role`) y el paso que le
+## toca. Los figurantes sin `_walk_speed` solo guardan el oficio.
+static func _district_role(ped: Node3D, seed_id: int, district: StringName) -> void:
+	var level := NpcVariety.Economy.level_of(NpcVariety.district_id(district))
+	var role := NpcVariety.solve_role(CityConfig.SEED, seed_id, level)
+	ped.set_meta(&"npc_role", role)
+	ped.set(&"_walk_speed", PACE_SCALE * NpcVariety.solve_walk_speed(CityConfig.SEED, seed_id, role))
+
+
+## Peatón reciclado en otro barrio: misma persona (altura, piel y pelo), con la
+## ropa, complexión, cadencia y oficio de donde aparece.
+static func refresh_district(ped: Node3D) -> void:
+	if ped == null or not ped.has_meta(&"npc_body") \
+			or ped.get_meta(&"npc_district") == CityConfig.neighborhood_at(ped.global_position):
+		return
+	var visual := ped.get_node(^"Visual") as Node3D
+	var model := visual.get_node(^"Model") as Node3D
+	var seed_id := seed_of(ped)
+	var traits := roll(seed_id)
+	var height: float = traits["height"]
+	var build: float = traits["build"] * _district_variety(ped, visual, seed_id, traits)
+	var girth := model.scale.y / height * build
+	model.scale = Vector3(girth, model.scale.y, girth)
+	ped.set_meta(&"npc_body", Vector2(height, build))
+	var body := dress(model, traits)
+	if body != null:
+		visual.set(&"_body_material", body)
 
 
 ## Viste un modelo con los materiales del pool y devuelve el del cuerpo.

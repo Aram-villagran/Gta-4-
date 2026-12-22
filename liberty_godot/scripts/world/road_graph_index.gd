@@ -20,6 +20,7 @@ static var _graph: AStar3D = null
 ## Búferes reutilizados: la búsqueda no reserva memoria en cada llamada.
 static var _ids: Array[int] = []
 static var _dists: Array[float] = []
+static var _ring: Array[Vector3] = []
 
 
 ## Máscara de cruces usables (con salidas y en seco), calculada una sola vez
@@ -56,6 +57,28 @@ static func nearest(astar: AStar3D, position3: Vector3, k: int) -> Array[int]:
 	for id in astar.get_point_count():
 		_offer(astar, id, reference, k, ids, dists)
 	return ids
+
+
+## Cruces usables a entre `min_r` y `max_r` metros (en planta) de un punto, en
+## orden de id como RoadGraph.crossings(). Solo mira las celdas que toca el
+## anillo. Devuelve un búfer compartido: vale hasta la siguiente llamada.
+static func ring_crossings(astar: AStar3D, center: Vector3, min_r: float,
+		max_r: float) -> Array[Vector3]:
+	_mask(astar)
+	_ring.clear()
+	var x := (center.x - CityConfig.STREET_X0) / CityConfig.PITCH
+	var z := (center.z - CityConfig.STREET_Z0) / CityConfig.PITCH
+	var reach := max_r / CityConfig.PITCH
+	for nx in range(maxi(ceili(x - reach), X_MIN), mini(floori(x + reach), X_MAX) + 1):
+		for nz in range(maxi(ceili(z - reach), Z_MIN), mini(floori(z + reach), Z_MAX) + 1):
+			var id := (nx - X_MIN) * ROWS + (nz - Z_MIN)
+			if _usable[id] == 0:
+				continue
+			var point := astar.get_point_position(id)
+			var dist := Vector2(point.x - center.x, point.z - center.z).length()
+			if dist >= min_r and dist <= max_r:
+				_ring.append(point)
+	return _ring
 
 
 ## Inserta un cruce en la lista ordenada si está entre los `k` más cercanos.

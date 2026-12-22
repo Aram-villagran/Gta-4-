@@ -51,6 +51,10 @@ func _run() -> void:
 		_aim(rig)
 		rig.free()
 		# Refugio en alto, con vida y sin búsqueda: el robo anterior deja agentes activos
+		# El robo termina a medio subir a un coche ya borrado: al cancelarse, el juego
+		# devolvería al jugador a la calle y lo sacaría del refugio.
+		while bool(_player.call("is_boarding")):
+			await _tree.physics_frame
 		var guard := PlayerGuard.new()
 		await guard.shelter(_tree, _player)
 		await _ik_after_sprint()

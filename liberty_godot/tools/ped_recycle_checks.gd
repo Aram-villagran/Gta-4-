@@ -1,5 +1,5 @@
 extends SceneTree
-## Reciclaje de peatones con el jugador lejos del núcleo: no debe repetirse en cada tick.
+## Reciclaje de peatones con el jugador dentro y fuera del núcleo: no debe repetirse en cada tick.
 ## Uso: godot --headless --path liberty_godot --script res://tools/ped_recycle_checks.gd
 
 const PED_SCENE := "res://scenes/pedestrian/pedestrian.tscn"
@@ -22,7 +22,9 @@ func _run() -> void:
 	_ped = load(PED_SCENE).instantiate()
 	root.add_child(_ped)
 	var far := await _jumps(Vector3(300.0, 1.0, 40.0), Vector3.ZERO)
-	_expect(far == 0, "jugador a 300 m: ningún teletransporte (hubo %d)" % far)
+	_expect(far == 1, "jugador a 300 m: se recicla una sola vez en su barrio (hubo %d)" % far)
+	var under := await _jumps(Vector3(0.0, -200.0, 0.0), Vector3.ZERO)
+	_expect(under == 0, "jugador en un interior: ningún teletransporte (hubo %d)" % under)
 	var near := await _jumps(Vector3(0.0, 1.0, 0.0), Vector3(400.0, 1.0, 0.0))
 	_expect(near == 1, "jugador en el núcleo: se recicla una sola vez (hubo %d)" % near)
 	# A 180 m solo parte de las manzanas queda a tiro: acaba en una y no salta más.

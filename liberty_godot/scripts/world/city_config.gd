@@ -31,8 +31,18 @@ const DETAIL_RADIUS := 5.0
 const DETAIL_KEEP := 1.5
 const LOW_RADIUS := 8.0
 
+## Barrios, indexados por el resultado de district_index().
 const NEIGHBORHOODS: Array[StringName] = [
 	&"centro", &"residencial", &"industrial", &"puerto"]
+const CENTRO := 0
+const RESIDENCIAL := 1
+const INDUSTRIAL := 2
+const PUERTO := 3
+## Umbrales de barrio en índices de manzana: única definición del proyecto.
+const PUERTO_COL_MIN := 7
+const INDUSTRIAL_ROW_MIN := 6
+const RESIDENCIAL_COL_MAX := -4
+const RESIDENCIAL_ROW_MAX := -4
 
 ## Bahía del puerto (x 296..470, z ±110, ver harbor_water.gd): una manzana que
 ## la toque no se construye ni se fusiona, y el suelo de extensión la respeta.
@@ -141,14 +151,24 @@ static func is_core(col: int, row: int) -> bool:
 
 ## Barrio de una manzana. Los bordes este y sur son la cara portuaria e
 ## industrial; el oeste y el norte, vivienda; el resto, centro comercial.
+static func district_index(col: int, row: int) -> int:
+	if col >= PUERTO_COL_MIN:
+		return PUERTO
+	if row >= INDUSTRIAL_ROW_MIN:
+		return INDUSTRIAL
+	if col <= RESIDENCIAL_COL_MAX or row <= RESIDENCIAL_ROW_MAX:
+		return RESIDENCIAL
+	return CENTRO
+
+
 static func neighborhood(col: int, row: int) -> StringName:
-	if col >= 7:
-		return &"puerto"
-	if row >= 6:
-		return &"industrial"
-	if col <= -4 or row <= -4:
-		return &"residencial"
-	return &"centro"
+	return NEIGHBORHOODS[district_index(col, row)]
+
+
+## Barrio que contiene un punto del mundo (jugador, peatón o vehículo), en O(1).
+static func neighborhood_at(position3: Vector3) -> StringName:
+	var block := chunk_at(position3)
+	return neighborhood(block.x, block.y)
 
 
 ## Semilla del generador de una manzana: misma (SEED, col, row), misma ciudad.

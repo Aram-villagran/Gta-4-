@@ -3,27 +3,29 @@ extends RefCounted
 ## Distrito y nivel economico de una coordenada, resueltos con aritmetica
 ## escalar en O(1) y cero asignaciones por consulta (solo int/float/bool).
 ##
-## Las constantes de rejilla replican city_config.gd a proposito: este modulo es
-## puro (sin preloads ni autoloads) para poder consultarse desde cualquier
-## builder o herramienta headless. La correspondencia es:
+## La rejilla y los umbrales de distrito son los de city_config.gd, que tampoco
+## usa autoloads: este modulo se puede consultar desde cualquier builder o
+## herramienta headless. La correspondencia es:
 ##   distrito CENTRO -> nivel ALTO, RESIDENCIAL -> MEDIO,
 ##   INDUSTRIAL y PUERTO -> BAJO.
 ## El nivel fija acabado/desgaste de fachada y calzada y el reparto de trafico:
 ## Corolla manda en 0/1, LS400 en 1/2 y Aston Martin solo en 2.
 
-const PITCH := 50.0
-const STREET_X0 := -100.0
-const STREET_Z0 := -75.0
-const COLS_MIN := -8
-const COLS_MAX := 11
-const ROWS_MIN := -9
-const ROWS_MAX := 10
+const CityConfig := preload("res://scripts/world/city_config.gd")
+
+const PITCH := CityConfig.PITCH
+const STREET_X0 := CityConfig.STREET_X0
+const STREET_Z0 := CityConfig.STREET_Z0
+const COLS_MIN := CityConfig.COLS_MIN
+const COLS_MAX := CityConfig.COLS_MAX
+const ROWS_MIN := CityConfig.ROWS_MIN
+const ROWS_MAX := CityConfig.ROWS_MAX
 
 ## Distritos (indice escalar, sin Strings en el camino caliente).
-const CENTRO := 0
-const RESIDENCIAL := 1
-const INDUSTRIAL := 2
-const PUERTO := 3
+const CENTRO := CityConfig.CENTRO
+const RESIDENCIAL := CityConfig.RESIDENCIAL
+const INDUSTRIAL := CityConfig.INDUSTRIAL
+const PUERTO := CityConfig.PUERTO
 
 ## Niveles economicos.
 const LOW := 0
@@ -48,15 +50,9 @@ static func row_at(z: float) -> int:
 	return clampi(roundi((z - STREET_Z0 - PITCH * 0.5) / PITCH), ROWS_MIN, ROWS_MAX)
 
 
-## Distrito de una manzana. Misma regla que city_config.neighborhood().
+## Distrito de una manzana, con la regla unica de city_config.gd.
 static func district_of(col: int, row: int) -> int:
-	if col >= 7:
-		return PUERTO
-	if row >= 6:
-		return INDUSTRIAL
-	if col <= -4 or row <= -4:
-		return RESIDENCIAL
-	return CENTRO
+	return CityConfig.district_index(col, row)
 
 
 ## Distrito que contiene un punto del mundo, sin asignar nada.

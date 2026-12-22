@@ -15,6 +15,8 @@ const ARRIVE_RADIUS := 10.0
 const BLOCKADE_MIN := 65.0
 const BLOCKADE_MAX := 95.0
 const BLOCKADE_IDEAL := 80.0
+## Radio de búsqueda: un cruce a 95 m por delante cabe aunque quede a un lado.
+const BLOCKADE_REACH := BLOCKADE_MAX + CityConfig.PITCH * 0.5
 ## Velocidad permitida (m/s) en cada sentido de las calles. Las avenidas
 ## este-oeste van más rápidas que las travesías norte-sur.
 const SPEED_EAST_WEST := 16.0
@@ -264,7 +266,7 @@ static func blockade_point(from: Vector3, forward: Vector3) -> Vector3:
 		return nearest_crossing(from)
 	var best := Vector3.ZERO
 	var best_score := INF
-	for point in crossings():
+	for point in RoadGraphIndex.ring_crossings(graph(), from, BLOCKADE_MIN, BLOCKADE_REACH):
 		var offset := Vector3(point.x - from.x, 0.0, point.z - from.z)
 		var ahead := offset.dot(direction)
 		if ahead < BLOCKADE_MIN or ahead > BLOCKADE_MAX:
