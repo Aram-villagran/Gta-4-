@@ -1,10 +1,11 @@
 extends RefCounted
 ## Marcas viales de toda la ciudad ampliada. El núcleo 4 × 3 ya tiene las suyas
 ## en district_builder.gd, así que aquí solo se dibuja lo que queda fuera de él
-## y del agua del puerto. Todo se funde en dos MultiMesh: un lote para las líneas
+## y del agua del puerto. Todo se funde en dos MultiMesh por celda: uno para las líneas
 ## discontinuas y otro para los pasos de cebra, sin colisión ni occluders.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const RenderOpt := preload("res://scripts/world/render_optimizer.gd")
 
 ## Altura de la pintura: el asfalto queda a y = 0 y las marcas a 0.02.
 const MARK_Y := 0.02
@@ -21,6 +22,8 @@ const CROSSWALK_WIDTH := 0.7
 const CROSSWALK_LENGTH := 3.0
 const CROSSWALK_GAP := 1.7
 const CROSSWALK_OFFSET := 8.6
+## Celda (m) en la que se trocean las marcas para podarlas por cámara.
+const SPLIT_CELL := 200.0
 ## Pintura hueso mate del distrito, para que el empalme no se note.
 const PAINT_COLOR := Color(0.82, 0.82, 0.78)
 
@@ -36,8 +39,15 @@ static func build(parent: Node3D) -> void:
 	mesh.material = paint
 	var lines := _lane_transforms()
 	var stripes := _crosswalk_transforms()
-	parent.add_child(_batch("LaneMarkings", mesh, lines))
-	parent.add_child(_batch("Crosswalks", mesh, stripes))
+	_add_split(parent, _batch("LaneMarkings", mesh, lines), lines)
+	_add_split(parent, _batch("Crosswalks", mesh, stripes), stripes)
+
+
+## Un lote único de 1 km nunca sale del frustum: se reparte por celdas.
+static func _add_split(parent: Node3D, instance: MultiMeshInstance3D,
+		transforms: Array[Transform3D]) -> void:
+	parent.add_child(instance)
+	RenderOpt.split_multimesh_by_cell(instance, SPLIT_CELL, transforms)
 
 
 ## Recorre las 21 calles verticales y las 21 horizontales. En cada una coloca

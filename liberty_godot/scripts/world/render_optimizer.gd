@@ -86,28 +86,22 @@ static func reset_stats() -> void: _totals = EMPTY.duplicate()
 ## se poda entero por su AABB y uno que cubre el distrito nunca sale del frustum.
 ## El original se queda la primera celda (conserva nombre y referencias); el resto
 ## van como hermanos en su meta "split_parts". Devuelve cuántas cubren las celdas.
-static func split_multimesh_by_cell(mmi: MultiMeshInstance3D, cell := 64.0) -> int:
+## `source`: las transformaciones si quien llama ya las tiene. Evita releerlas de
+## la GPU, y en headless son la única copia (el render falso no las guarda).
+static func split_multimesh_by_cell(mmi: MultiMeshInstance3D, cell := 64.0,
+		source: Array[Transform3D] = []) -> int:
 	var mm := mmi.multimesh if mmi != null else null
 	if mm == null or mmi.get_parent() == null or mm.transform_format != MultiMesh.TRANSFORM_3D \
 			or mm.use_colors or mm.use_custom_data:
 		return 0 if mm == null else 1
 	var count := mm.instance_count if mm.visible_instance_count < 0 else mm.visible_instance_count
-	var buckets: Dictionary = {}
-	for i in count:
-		var c := RenderOptimizerBatch.cell_index(mm.get_instance_transform(i).origin, cell)
-		(buckets.get_or_add(c, []) as Array).append(i)
+	var buckets := RenderOptimizerBatch.bucket_by_cell(mm, count, cell, source)
 	if buckets.size() <= 1:
 		return buckets.size()
 	var siblings: Array = []
 	var first := true
 	for c in buckets:
-		var ids: Array = buckets[c]
-		var part := MultiMesh.new()
-		part.transform_format = MultiMesh.TRANSFORM_3D
-		part.mesh = mm.mesh
-		part.instance_count = ids.size()
-		for k in ids.size():
-			part.set_instance_transform(k, mm.get_instance_transform(ids[k]))
+		var part := RenderOptimizerBatch.make_part(mm.mesh, buckets[c])
 		if first:
 			first = false
 			mmi.multimesh = part
