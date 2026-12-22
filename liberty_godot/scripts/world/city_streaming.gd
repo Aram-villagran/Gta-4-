@@ -15,7 +15,7 @@ const ChunkBatchQueue := preload("res://scripts/world/chunk_batch_queue.gd")
 const CityGround := preload("res://scripts/world/city_ground.gd")
 const StreetMarkings := preload("res://scripts/world/street_markings.gd")
 
-## Tiempo por cuadro para colisiones y lotes juntos; al menos una manzana. La
+## Tiempo por cuadro para colisiones y lotes juntos, al menos una manzana. La
 ## última pieza puede pasarse unos 300 µs: así el tope real queda en 2 ms.
 const BUILD_BUDGET_US := 1700
 ## Distancia (m) por delante de la cámara que se prioriza al precargar.
@@ -57,7 +57,7 @@ func _process(_delta: float) -> void:
 	if is_settled():
 		return
 	_drain_pending(deadline)
-	# Las colisiones van primero; los lotes usan el tiempo que sobre del cuadro.
+	# Las colisiones van primero. Los lotes usan el tiempo que sobre del cuadro.
 	if _pending.is_empty() and Time.get_ticks_usec() < deadline:
 		_drain_batches(deadline)
 
