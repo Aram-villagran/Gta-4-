@@ -6,6 +6,7 @@ extends RefCounted
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
+const RoadGraphIndex := preload("res://scripts/world/road_graph_index.gd")
 
 ## Margen de seguridad alrededor de la lámina del puerto.
 const HARBOR_MARGIN := 4.0
@@ -107,11 +108,8 @@ static func _recycle_candidates(player_pos: Vector3, forward: Vector3,
 		fast: bool, waypoint: Vector3) -> Array[Vector4]:
 	var out: Array[Vector4] = []
 	var flat_forward := Vector3(forward.x, 0.0, forward.z).normalized() if fast else Vector3.ZERO
-	for crossing in RoadGraph.crossings():
-		var dist := Vector2(crossing.x - player_pos.x, crossing.z - player_pos.z).length()
-		if dist < RECYCLE_MIN_DISTANCE - CROSSING_MARGIN \
-				or dist > RECYCLE_MAX_DISTANCE + CROSSING_MARGIN:
-			continue
+	for crossing in RoadGraphIndex.ring_crossings(RoadGraph.graph(), player_pos,
+			RECYCLE_MIN_DISTANCE - CROSSING_MARGIN, RECYCLE_MAX_DISTANCE + CROSSING_MARGIN):
 		_append_lane_candidates(out, crossing, player_pos, flat_forward, fast)
 	out.sort_custom(func(a: Vector4, b: Vector4) -> bool:
 		return _recycle_priority(a, player_pos, flat_forward, fast, waypoint) < _recycle_priority(b, player_pos, flat_forward, fast, waypoint))

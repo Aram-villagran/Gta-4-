@@ -31,6 +31,7 @@ var _wander_center: Vector3 = Vector3.ZERO
 var _health := HEALTH
 var _player_ref = null
 var _active := true
+var _walk_speed := WALK_SPEED  # paso según el oficio del barrio (NpcAppearance)
 var _collision_shape: CollisionShape3D = null
 var _mesh_instance: Node3D = null
 var _pk := PedKinematics.State.new()  # estado LOD de PedKinematics, sin metas
@@ -97,14 +98,18 @@ func _recycle() -> void:
 	if _state == "dead":
 		queue_free()
 		return
+	if not is_instance_valid(_player_ref):  # SimDirector recicla sin física previa
+		_player_ref = get_tree().get_first_node_in_group("player")
+	if _player_ref == null: return
 	# Aparecer fuera de alcance volvería a reciclar en el tick siguiente, sin fin.
-	var center := PedestrianNav.pick_wander_center()
-	if is_instance_valid(_player_ref) and center.distance_to(_player_ref.global_position) \
-			> RECYCLE_DISTANCE - PedestrianNav.SPAWN_RADIUS:
+	var center := PedestrianNav.pick_center_near(_player_ref.global_position,
+		RECYCLE_DISTANCE - PedestrianNav.SPAWN_RADIUS)
+	if center == Vector3.INF:
 		return
 	_wander_center = center
 	_pick_new_target()
 	global_position = _find_spawn_on_sidewalk()
+	NpcAppearance.refresh_district(self)
 	velocity = Vector3.ZERO
 	_state = "walk"
 	_state_timer = 0.0
@@ -163,7 +168,7 @@ func _update_movement(delta: float) -> void:
 		_pick_new_target()
 		_animation_player.play("walk")
 
-	var speed := FLEE_SPEED if _state == "flee" else WALK_SPEED
+	var speed := FLEE_SPEED if _state == "flee" else _walk_speed
 	var to_target: Vector3 = (_target_pos - global_position)
 	to_target.y = 0.0
 	var dist: float = to_target.length()

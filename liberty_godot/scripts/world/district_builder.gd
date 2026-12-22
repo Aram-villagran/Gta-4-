@@ -196,25 +196,30 @@ func _build_crosswalks() -> void:
 
 
 func _build_lane_markings() -> void:
+	_add_multimesh("LaneMarkings", Vector3(0.22, 0.02, 3.0), _paint, _lane_transforms())
+
+
+func _lane_transforms() -> Array[Transform3D]:
 	var transforms: Array[Transform3D] = []
 	for col in COLS + 1:
 		var x := _street_x(col)
 		for k in range(-11, 12):
 			var z := float(k) * 7.0
-			if _away_from_cross_street(z):
+			if _away_from_cross_street(z, STREET_Z0, ROWS):
 				transforms.append(Transform3D(Basis(), Vector3(x, 0.015, z)))
 	for row in ROWS + 1:
 		var z := _street_z(row)
-		for k in range(-11, 12):
+		for k in range(-12, 13):
 			var x := float(k) * 7.0
-			if _away_from_cross_street(x):
+			if _away_from_cross_street(x, STREET_X0, COLS):
 				transforms.append(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x, 0.015, z)))
-	_add_multimesh("LaneMarkings", Vector3(0.22, 0.02, 3.0), _paint, transforms)
+	return transforms
 
 
-func _away_from_cross_street(value: float) -> bool:
-	for row in ROWS + 1:
-		if absf(value - _street_z(row)) < 10.0:
+## ¿La marca queda fuera de las bocacalles de las calles perpendiculares?
+func _away_from_cross_street(value: float, first_street: float, blocks: int) -> bool:
+	for i in blocks + 1:
+		if absf(value - (first_street + float(i) * PITCH)) < 10.0:
 			return false
 	return true
 
