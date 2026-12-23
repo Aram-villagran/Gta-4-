@@ -4,6 +4,7 @@ extends Node3D
 const PROMPT_RANGE := 3.0
 const COST := 200
 const INTERIOR_Y := -200.0
+const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const ThresholdSlab := preload("res://scripts/world/threshold_slab.gd")
 const TORQUE_BOOST := 1.15
 const GRIP_BOOST := 1.10
@@ -39,6 +40,7 @@ func _enter_tree() -> void:
 func _on_car_child(_child: Node, _car_id: int) -> void:
 	_apply_pending_armor()
 func _ready() -> void:
+	GlobalSignals.player_respawned.connect(_on_player_respawned)
 	if _has_anchor:
 		_build()
 ## Texto del HUD: de lejos no se ofrece la entrada y dentro solo se puede salir.
@@ -109,7 +111,10 @@ func apply_upgrade(kind: String, player = null) -> String:
 func _enter(actor) -> String:
 	if not _built:
 		return "El taller aún no está listo"
-	_return_position = actor.global_position
+	# Quien llega conduciendo vuelve junto a la puerta del coche, no dentro de él.
+	var car = _current_vehicle()
+	_return_position = actor.global_position if car == null else car.to_global(
+		VehicleAccess.DOOR_PROBE * Vector3(VehicleAccess.exit_side(car, actor), 1.0, 1.0))
 	actor.global_position = _interior.global_position + ENTRY_OFFSET
 	actor.visible = true
 	actor.active = true
@@ -120,6 +125,9 @@ func _enter(actor) -> String:
 	_interior.visible = true
 	set_process(true)
 	return "Entras al taller clandestino"
+func _on_player_respawned() -> void:
+	_inside = false
+	if _interior != null: _interior.visible = false
 func _leave(actor) -> String:
 	actor.global_position = _return_position
 	actor.velocity = Vector3.ZERO
@@ -192,12 +200,7 @@ func _apply_pending_armor() -> void:
 			if (car as Node).child_entered_tree.is_connected(cb):
 				(car as Node).child_entered_tree.disconnect(cb)
 func _first_in_group(group: String):
-	if not is_inside_tree():
-		return null
-	for node in get_tree().get_nodes_in_group(group):
-		if is_instance_valid(node):
-			return node
-	return null
+	return get_tree().get_first_node_in_group(group) if is_inside_tree() else null
 func _current_vehicle():
 	return _first_in_group("player_vehicle")
 func _resolve_player(player = null):
