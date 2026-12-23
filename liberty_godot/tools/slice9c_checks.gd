@@ -126,7 +126,9 @@ func _check_transitions() -> void:
 		return
 	var samples: Array = []
 	for node in _entities("pedestrians") + _entities("traffic"):
-		if node.get("controlled") == true:
+		# force_level fija el nivel para siempre: quien ya estaba en OUT (4) seguiría
+		# oculto aunque después se reciclara junto al jugador.
+		if node.get("controlled") == true or int(_director.level_of(node)) == 4:
 			continue
 		samples.append(node)
 		if samples.size() >= 4:

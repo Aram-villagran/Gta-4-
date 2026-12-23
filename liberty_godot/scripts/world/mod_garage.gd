@@ -4,13 +4,13 @@ extends Node3D
 const PROMPT_RANGE := 3.0
 const COST := 200
 const INTERIOR_Y := -200.0
-const MxDistrictEconomy := preload("res://scripts/world/mx_district_economy.gd")
 const ThresholdSlab := preload("res://scripts/world/threshold_slab.gd")
 const TORQUE_BOOST := 1.15
 const GRIP_BOOST := 1.10
 const ARMOR_HEALTH := 200.0
 const DOOR_OFFSET := Vector3(0.0, 1.0, 1.2)
 const ENTRY_OFFSET := Vector3(0.0, 1.0, 5.0)
+const MxDistrictEconomy := preload("res://scripts/world/mx_district_economy.gd")
 const NEON := Color(0.2, 1.0, 0.45)
 const LAMP := Color(1.0, 0.9, 0.72)
 const NAMES := {"motor": "motor reforzado", "goma": "gomas de competición",
