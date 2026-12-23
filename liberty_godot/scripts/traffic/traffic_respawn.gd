@@ -1,12 +1,16 @@
 extends RefCounted
-## Recoloca un vehículo de tráfico lejos del jugador para reciclarlo sin
-## destruirlo. Se usa desde scripts/traffic/traffic_vehicle.gd.
-## Solo coloca el coche en el anillo 120-180 m, fuera del cono frontal si el
-## jugador avanza rápido, sobre un carril y con la rotación alineada a la calle.
+## Recoloca un vehículo de tráfico lejos del jugador. Se usa desde
+## scripts/traffic/traffic_vehicle.gd y desde el deshuesadero.
+## Coloca el coche en el anillo 120-180 m, fuera del cono frontal si el jugador
+## avanza rápido, sobre un carril y con la rotación alineada a la calle. Si el
+## punto cae en otro barrio, la plaza la ocupa un modelo de ese barrio.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const RoadGraphIndex := preload("res://scripts/world/road_graph_index.gd")
+const DistrictEconomy := preload("res://scripts/world/district_economy.gd")
+## Ruta y no preload: la fábrica precarga el coche, que precarga este script.
+const FACTORY_PATH := "res://scripts/vehicle/traffic_factory.gd"
 
 ## Margen de seguridad alrededor de la lámina del puerto.
 const HARBOR_MARGIN := 4.0
@@ -23,26 +27,73 @@ const RECYCLE_SEGMENT_HALF := 25.0
 const RECYCLE_LANE_OFFSET := 2.0
 ## Holgura al filtrar cruces antes de comprobar la distancia exacta al jugador.
 const CROSSING_MARGIN := 30.0
+## Crear un coche cuesta unos 10 ms. Entre un cambio de modelo y el siguiente los
+## demás esperan lejos del jugador, para que nunca caigan dos en el mismo cuadro.
+const SWAP_GAP_MS := 100
+
+static var _model_rng := RandomNumberGenerator.new()
+static var _next_swap_ms := 0
 
 
 static func recycle(vehicle, waypoint: Vector3) -> bool:
+	if Time.get_ticks_msec() < _next_swap_ms:
+		return false
+	var spawn := _spawn_for(vehicle, waypoint)
+	if spawn == Vector4.ZERO:
+		return false
+	if _belongs(vehicle, CityConfig.neighborhood_at(Vector3(spawn.x, spawn.y, spawn.z))):
+		_place_vehicle(vehicle, spawn)
+	else:
+		_replace(vehicle, spawn)
+	return true
+
+
+## Retira para siempre un coche entregado. Otro ocupa su plaza lejos del jugador para
+## que la ciudad no se quede sin tráfico.
+static func retire(vehicle) -> void:
+	var spawn := _spawn_for(vehicle, vehicle.global_position)
+	if spawn == Vector4.ZERO:
+		vehicle.queue_free()
+	else:
+		_replace(vehicle, spawn)
+
+
+## ¿Puede seguir con su modelo en ese barrio? Un coche ya robado también: el piso
+## franco lo guarda y debe devolver el mismo.
+static func _belongs(vehicle, hood: StringName) -> bool:
+	if vehicle.get_meta(&"neighborhood", hood) == hood:
+		return true
+	var theft = vehicle.get_node_or_null(^"TheftReaction")
+	return theft == null or theft.was_used()
+
+
+static func _replace(vehicle, spawn: Vector4) -> void:
+	_next_swap_ms = Time.get_ticks_msec() + SWAP_GAP_MS
+	var hood := CityConfig.neighborhood_at(Vector3(spawn.x, spawn.y, spawn.z))
+	var fresh: VehicleBody3D = load(FACTORY_PATH).create(
+		DistrictEconomy.pick_model(hood, _model_rng.randf()), DistrictEconomy.finish_factor(hood))
+	fresh.set_meta(&"neighborhood", hood)
+	fresh.position = Vector3(spawn.x, spawn.y, spawn.z)
+	vehicle.get_parent().add_child(fresh)
+	_place_vehicle(fresh, spawn)
+	vehicle.queue_free()
+
+
+## Punto libre del anillo, Vector4(x, y, z, yaw), o Vector4.ZERO si no hay.
+static func _spawn_for(vehicle, waypoint: Vector3) -> Vector4:
 	var tree: SceneTree = vehicle.get_tree()
 	if tree == null:
-		return false
+		return Vector4.ZERO
 	var player := tree.get_first_node_in_group("player") as Node3D
 	if player == null:
-		return false
+		return Vector4.ZERO
 	var flat := _player_velocity(tree, player)
 	flat.y = 0.0
 	var fast := flat.length() > PLAYER_FAST_SPEED
 	var forward := flat.normalized() if fast else Vector3.ZERO
 	var space_state: PhysicsDirectSpaceState3D = vehicle.get_world_3d().direct_space_state
-	var spawn := _find_recycle_spawn(space_state, waypoint,
+	return _find_recycle_spawn(space_state, waypoint,
 		player.global_position, forward, fast)
-	if spawn == Vector4.ZERO:
-		return false
-	_place_vehicle(vehicle, spawn)
-	return true
 
 
 ## Velocidad con la que se desplaza el jugador: la de su coche si conduce o la

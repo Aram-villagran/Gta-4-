@@ -86,7 +86,7 @@ liberty_godot/
 │   └── world/
 │       ├── district_builder.gd       # Asfalto, aceras, edificios, rampas
 │       ├── district_props.gd         # Mobiliario físico
-│       ├── pay_n_spray.gd            # Taller: reparación y repintado por $150
+│       ├── pay_n_spray.gd            # Taller: reparación y repintado (tarifa del barrio)
 │       ├── harbor_water.gd           # Puerto: flotación 4 s, hundimiento y natación
 │       ├── elevated_train.gd         # Tren elevado cada 45 s con tejados transitables
 │       ├── tunnel_reverb.gd          # Túnel ámbar con eco en el bus Master
@@ -248,7 +248,7 @@ patrulla 50→0: tiempo=1.13s distancia=8.19m up_min=1.00
   rol, faros y pilotos funcionales, torretas rojas/azules, chispas en choques,
   impactos de bala con polvo y marcas de derrape que se desvanecen.
 - **Taller Pay 'n' Spray**: garaje con cartel luminoso en la manzana (-32, 10). Aparcar
-  un vehículo dañado durante 2 s cuesta $150, repara al 100 %, lo repinta de un color
+  un vehículo dañado durante 2 s cuesta $188 en el centro, repara al 100 %, lo repinta de un color
   aleatorio y quita hasta 3 estrellas.
 - **Vehículos**: sedán, SUV, deportivo, camión ligero y grúa con masa,
   suspensión y motor propios; caja automática 1ª→4ª visible en el HUD, radio con
@@ -277,8 +277,12 @@ patrulla 50→0: tiempo=1.13s distancia=8.19m up_min=1.00
 - **Comercios y servicios**: la armería clandestina vende munición, chaleco, granadas,
   Molotovs, escopeta recortada y francotirador desde su mostrador `E`; el piso franco
   guarda el vehículo en el garaje, cura al 100 %, adelanta 6 h el ciclo y borra las
-  estrellas; los carritos dan un perrito por $10 (+25 % salud) y los cajeros ATM
+  estrellas; los carritos dan un perrito por $13 en el centro (+25 % salud) y los cajeros ATM
   revientan con disparos o explosiones y sueltan billetes a cambio de 2 estrellas.
+- **Identidad por barrio**: cada barrio tiene su mezcla de cinco arquetipos de coche, que
+  derrapan distinto y se nombran al subirse. Los precios dependen del barrio del local
+  (`mx_district_economy.gd`). El deshuesadero de Industrial, en (-85, 258), compra coches
+  de la calle: entra conduciendo y pulsa `E`. Paga menos si están dañados o te buscan.
 - **Carrera nocturna**: en la salida de (0, 25) se apuesta $100 contra tres deportivos
   de neón; dos vueltas de 300 m y el ganador cobra $200.
 - **Clima y parkour**: tormentas periódicas o forzadas con `weather`: lluvia, asfalto

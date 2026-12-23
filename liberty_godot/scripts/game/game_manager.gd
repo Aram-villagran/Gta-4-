@@ -13,6 +13,7 @@ const PROMPT_INTERVAL := 0.1
 
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const ClubTransition := preload("res://scripts/game/club_transition.gd")
+const MxFleetIdentity := preload("res://scripts/vehicle/mx_fleet_identity.gd")
 
 @onready var player = $Player
 @onready var camera_rig = $CameraRig
@@ -176,12 +177,13 @@ func _is_near_club() -> bool:
 func _enter_vehicle(vehicle) -> void:
 	if not VehicleAccess.can_board(vehicle):
 		return
+	var notice := MxFleetIdentity.label_of(vehicle)
 	# El conductor civil puede reaccionar al robo antes de ceder el coche.
 	var reaction = vehicle.get_node_or_null("TheftReaction")
 	if reaction != null and vehicle.is_in_group("traffic") \
 			and reaction.has_method("intercept") and reaction.intercept(player) \
 			and reaction.has_method("message"):
-		_notify(reaction.message())
+		notice = "%s · %s" % [notice, reaction.message()]
 	_vehicle = vehicle
 	var was_traffic: bool = vehicle.is_in_group("traffic")
 	VehicleAccess.take(vehicle)
@@ -196,6 +198,7 @@ func _enter_vehicle(vehicle) -> void:
 	player.board_vehicle(vehicle)
 	hud.set_vehicle(vehicle)
 	hud.set_prompt(PROMPT_EXIT)
+	if notice != "": _notify(notice)
 	if was_traffic:
 		GlobalSignals.emit_theft_attempt(vehicle)  # solo es delito si alguien lo ve
 

@@ -58,6 +58,7 @@ func _check_director() -> void:
 	_check.call(ok, "el nodo expone la API pública de niveles y estados")
 	if not ok:
 		return
+	_director.refresh_now()  # un coche recién sustituido sigue anotado hasta que cierra el ciclo
 	var tracked: int = int(_director.tracked_count())
 	_check.call(tracked >= 20, "sigue a %d entidades (mínimo 20)" % tracked)
 	var counts: Dictionary = _director.states_summary()

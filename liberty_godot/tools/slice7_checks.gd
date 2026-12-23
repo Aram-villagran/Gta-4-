@@ -91,7 +91,7 @@ func _presence() -> void:
 	_check.call(_tunnel.is_inside(Vector3(0.0, -7.0, 0.0)), "el túnel cruza bajo la avenida")
 	_check.call(_store.prices().size() == 6, "la armería tiene seis puestos")
 	_check.call(_safehouse.hours_advanced() == 6.0, "el piso franco adelanta 6 horas")
-	_check.call(_economy.prices()["hotdog"] == 10, "el perrito caliente cuesta $10")
+	_check.call(_economy.prices()["hotdog"] == 13, "el perrito caliente cuesta $13 en el centro")
 	_check.call(_weather.friction_multiplier() == 0.75, "la tormenta deja el asfalto al 75 %")
 	_check.call(_mayhem.time_left() == 0.0, "el frenesí espera apagado")
 	_check.call(_records.path().ends_with(".json"), "los récords se guardan en JSON")
@@ -186,9 +186,9 @@ func _economy_buy() -> void:
 	print("[36] Economía callejera: perritos y cajeros")
 	_player.health = 50.0; _money.add(100)
 	_money_before = _money.money
-	_check.call(_economy.buy_hotdog(_player), "el carrito vende un perrito por $10")
+	_check.call(_economy.buy_hotdog(_player), "el carrito vende un perrito por $13")
 	_check.call(_player.health >= 74.0, "el perrito cura un 25 % de salud")
-	_check.call(_money.money == _money_before - 10, "el carrito cobra $10")
+	_check.call(_money.money == _money_before - 13, "el carrito cobra $13")
 	_stars_before = _wanted.stars
 	_check.call(_economy.smash(_economy.atms()[0]), "el cajero se puede reventar")
 	_check.call(_wanted.stars == mini(6, _stars_before + 2), "reventar el cajero suma 2 estrellas")

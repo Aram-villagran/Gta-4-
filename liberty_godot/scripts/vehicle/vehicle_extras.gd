@@ -49,6 +49,7 @@ func _ready() -> void:
 	vehicle = get_parent() as VehicleBody3D
 	if vehicle == null:
 		return
+	_curb.configure(vehicle.get(&"vehicle_class"))
 	_collect_wheels()
 	_build_parts()
 

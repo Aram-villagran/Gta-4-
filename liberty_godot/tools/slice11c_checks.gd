@@ -115,9 +115,9 @@ func _pawn_trade() -> void:
 	var before := int(_money.get("money"))
 	_check.call(int(pawn.call("add_scrap", _player, 2)) == 2 \
 		and String(pawn.call("sell_scrap", _player)).begins_with("Vendido") \
-		and int(_money.get("money")) == before + 60 \
+		and int(_money.get("money")) == before + 75 \
 		and int(_player.get_meta("liberty_scrap", 0)) == 1,
-		"vender una pieza paga $60 y descuenta una")
+		"vender una pieza en el centro paga $75 y descuenta una")
 	_player.set_meta("liberty_scrap", 0)
 	_check.call(String(pawn.call("sell_scrap", _player)) == "No llevas nada que vender",
 		"sin chatarra, la casa de empeño no paga nada")
@@ -149,12 +149,12 @@ func _garage_upgrade() -> void:
 	_money.call("add", 400)
 	var before := int(_money.get("money"))
 	var message := String(garage.call("apply_upgrade", "motor", _player))
-	_check.call(message.length() > 0 and int(_money.get("money")) == before - 200,
-		"la mejora de motor cobra $200")
+	_check.call(message.length() > 0 and int(_money.get("money")) == before - 250,
+		"la mejora de motor cobra $250 en el centro")
 	var applied: Dictionary = garage.call("upgrades")
 	_check.call(applied.has("motor"), "el taller recuerda la mejora del coche")
 	var again := String(garage.call("apply_upgrade", "motor", _player))
-	_check.call(int(_money.get("money")) == before - 200,
+	_check.call(int(_money.get("money")) == before - 250,
 		"repetir la mejora no vuelve a cobrar (%s)" % again)
 	car.remove_from_group("player_vehicle")
 	car.free()

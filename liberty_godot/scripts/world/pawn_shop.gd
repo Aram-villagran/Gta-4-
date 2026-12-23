@@ -15,6 +15,7 @@ const MAX_ARMOR := 100.0
 const CRATE_STOCK := 3
 const INTERIOR_Y := -200.0
 const ThresholdSlab := preload("res://scripts/world/threshold_slab.gd")
+const MxDistrictEconomy := preload("res://scripts/world/mx_district_economy.gd")
 const DOOR_OFFSET := Vector3(0.0, 0.0, 0.6)
 const ENTRY_OFFSET := Vector3(0.0, 1.2, 1.3)
 const STATIONS := {
@@ -100,7 +101,7 @@ func buy_heavy_vest(player = null) -> String:
 		return "No tienes dinero"
 	actor.call("add_armor", VEST_ARMOR)
 	return "Chaleco pesado equipado"
-## Compra una pieza de chatarra al jugador. Cada pieza paga $60.
+## Compra una pieza de chatarra al jugador. Cada pieza paga $60 (según el barrio).
 func sell_scrap(player = null) -> String:
 	var actor = _resolve_player(player)
 	if actor == null:
@@ -112,8 +113,8 @@ func sell_scrap(player = null) -> String:
 	if bank == null:
 		return "No hay caja registradora"
 	actor.set_meta(SCRAP_META, amount - 1)
-	bank.add(SCRAP_PRICE)
-	return "Vendido por $%d" % SCRAP_PRICE
+	bank.add(price_of(SCRAP_PRICE))
+	return "Vendido por $%d" % price_of(SCRAP_PRICE)
 ## Puesto de chatarra con la E: recoge una pieza de la caja (add_scrap) si vas
 ## sin ninguna y quedan, o vende una pieza si ya llevas alguna.
 func _scrap_station(actor) -> String:
@@ -179,16 +180,18 @@ func _nearest_spot(local: Vector3) -> String:
 	return best
 func _spot_prompt(spot: String, actor = null) -> String:
 	match spot:
-		"ammo": return "E — Munición especial ($%d)" % PRICE_AMMO
-		"vest": return "E — Chaleco pesado ($%d)" % PRICE_VEST
+		"ammo": return "E — Munición especial ($%d)" % price_of(PRICE_AMMO)
+		"vest": return "E — Chaleco pesado ($%d)" % price_of(PRICE_VEST)
 		"scrap":
 			if actor != null and _scrap_count(actor) <= 0 and _crate_stock > 0:
 				return "E — Recoger chatarra de la caja"
-			return "E — Vender chatarra ($%d)" % SCRAP_PRICE
+			return "E — Vender chatarra ($%d)" % price_of(SCRAP_PRICE)
 	return ""
-func _spend(price: int) -> bool:
+## Tarifa del barrio donde está el local: la misma en rótulos, avisos y caja.
+func price_of(base: int) -> int: return MxDistrictEconomy.price_at(base, _anchor)
+func _spend(base: int) -> bool:
 	var bank = _bank()
-	return bank != null and bank.spend(price)
+	return bank != null and bank.spend(price_of(base))
 func _bank():
 	var loop := Engine.get_main_loop() as SceneTree
 	return loop.root.get_node_or_null("GlobalMoney") if loop != null else null
@@ -212,8 +215,7 @@ func _build_facade() -> void:
 	_mesh_box(self, "ShopDoor", Vector3(1.3, 2.4, 0.08), Vector3(0.9, 1.2, 0.34), _metal)
 	_mesh_box(self, "Window", Vector3(1.6, 1.1, 0.06), Vector3(-1.5, 2.0, 0.34), _metal)
 	_mesh_box(self, "Bar", Vector3(1.7, 0.06, 0.06), Vector3(-1.5, 2.0, 0.4), _metal)
-	_mesh_box(self, "SignBoard", Vector3(4.3, 0.85, 0.1), Vector3(0.0, 3.35, 0.36),
-		_metal)
+	_mesh_box(self, "SignBoard", Vector3(4.3, 0.85, 0.1), Vector3(0.0, 3.35, 0.36), _metal)
 	_add_label(self, "EMPEÑOS\nCOMPRA · VENTA", Vector3(0.0, 3.35, 0.46), 64)
 	_add_light(self, Vector3(0.0, 3.2, 1.1), Color(1.0, 0.66, 0.25), 3.2, 8.0)
 	ThresholdSlab.build(self, Vector3(0.9, -0.17, 1.4), Vector3(4.0, 0.3, 2.8))
@@ -239,10 +241,9 @@ func _build_interior() -> void:
 		_metal)
 	_static_box(room, "ScrapCrate", Vector3(1.2, 0.8, 1.0), Vector3(3.3, 0.4, 2.2),
 		_metal)
-	_add_label(room, "MUNICIÓN ESPECIAL\n$%d" % PRICE_AMMO, Vector3(-2.0, 1.75, -1.05),
-		40)
-	_add_label(room, "CHALECO PESADO\n$%d" % PRICE_VEST, Vector3(0.0, 1.75, -1.05), 40)
-	_add_label(room, "CHATARRA\n$%d" % SCRAP_PRICE, Vector3(3.3, 1.6, 1.35), 40)
+	_add_label(room, "MUNICIÓN ESPECIAL\n$%d" % price_of(PRICE_AMMO), Vector3(-2.0, 1.75, -1.05), 40)
+	_add_label(room, "CHALECO PESADO\n$%d" % price_of(PRICE_VEST), Vector3(0.0, 1.75, -1.05), 40)
+	_add_label(room, "CHATARRA\n$%d" % price_of(SCRAP_PRICE), Vector3(3.3, 1.6, 1.35), 40)
 	_add_label(room, "SALIDA", Vector3(0.0, 2.6, 3.7), 56)
 	_add_light(room, Vector3(0.0, 3.1, -1.0), Color(1.0, 0.78, 0.5), 3.2, 9.0)
 	_add_light(room, Vector3(3.0, 2.9, 1.6), Color(0.62, 0.85, 1.0), 2.2, 7.0)
@@ -271,8 +272,7 @@ func _mesh_box(parent: Node3D, box_name: String, size: Vector3, position3: Vecto
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	return instance
-func _add_label(parent: Node3D, text: String, position3: Vector3,
-		font_size: int) -> void:
+func _add_label(parent: Node3D, text: String, position3: Vector3, font_size: int) -> void:
 	var label := Label3D.new()
 	label.text = text
 	label.font_size = font_size

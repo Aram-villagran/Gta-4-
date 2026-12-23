@@ -133,8 +133,10 @@ static func debris(parent: Node, debris_name: String, world: Transform3D,
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	body.add_child(collision)
+	# Antes de entrar en escena: si no, el resto pasa un tick en el origen del mundo y
+	# lanza por los aires a quien esté allí.
+	body.transform = world
 	parent.add_child(body)
-	body.global_transform = world
 	body.linear_velocity = base_velocity + world.basis * Vector3(
 		randf_range(-2.0, 2.0), randf_range(2.0, 4.0), randf_range(2.0, 5.0))
 	body.angular_velocity = Vector3(
