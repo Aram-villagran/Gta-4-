@@ -20,8 +20,8 @@ var _built := false
 var _inside := false
 var _interior: Node3D = null
 var _return_position := Vector3.ZERO
-var _upgrades: Dictionary = {}
-var _pending_armor: Dictionary = {}
+static var _upgrades: Dictionary = {}  # por coche y compartidas entre talleres: no se apilan
+static var _pending_armor: Dictionary = {}
 var _concrete: StandardMaterial3D
 var _metal: StandardMaterial3D
 var _neon: StandardMaterial3D

@@ -102,8 +102,10 @@ func _on_light_exiting(id: int) -> void:
 	_lights.erase(id)
 
 
-## Registra un material emisivo (farola, neón, cartel) que se atenúa de día.
+## Registra un material emisivo (farola, neón, cartel) que se atenúa de día. De paso
+## olvida los ya liberados: los locales exteriores se montan y se sueltan sin parar.
 func register_emissive(material: StandardMaterial3D, base_energy: float) -> void:
+	_emissives = _emissives.filter(func(entry: Dictionary) -> bool: return entry["material"].get_ref() != null)
 	_emissives.append({"material": weakref(material), "base": base_energy})
 	_apply_night_sources()
 

@@ -155,7 +155,7 @@ jobs:
           set -o pipefail
           for i in 1 2 3; do
             ./godot --headless --path liberty_godot --script res://tools/slice2_smoke.gd 2>&1 | tee "smoke-$i.log"
-            grep -q "1346 comprobaciones, todas correctas" "smoke-$i.log"
+            grep -q "1378 comprobaciones, todas correctas" "smoke-$i.log"
           done
 
   cpp-sanitize-address:

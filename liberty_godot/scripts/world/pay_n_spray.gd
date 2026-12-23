@@ -68,8 +68,9 @@ func _physics_process(delta: float) -> void:
 		_finish_service(vehicle)
 
 
-## Texto que el HUD muestra mientras hay un vehículo en el taller.
-func get_prompt() -> String:
+## Texto que el HUD muestra mientras hay un vehículo en el taller. El jugador que
+## pasa el hub no hace falta: el servicio depende del coche aparcado.
+func get_prompt(_player = null) -> String:
 	if _message_timer > 0.0 and _message != "":
 		return _message
 	if _vehicle == null or not is_instance_valid(_vehicle):
@@ -82,6 +83,11 @@ func get_prompt() -> String:
 	if _retry_cooldown > 0.0 or not health.is_damaged():
 		return ""
 	return "Pay 'n' Spray — aparca 2 s para reparar por $%d" % COST
+
+
+## El hub exige interact(): aquí el servicio es aparcar y E solo repite el aviso.
+func interact(_player = null) -> String:
+	return get_prompt()
 
 
 func is_serving() -> bool:

@@ -21,11 +21,13 @@ var _used := 0
 
 
 ## Coloca el marcador, lo une al grupo de interactuables y construye su puerta.
-func setup(kind: int, facing := 0.0) -> void:
+## Las manzanas de streaming ya dibujan el portal en su lote: van sin puerta.
+func setup(kind: int, facing := 0.0, with_door := true) -> void:
 	_kind = kind if kind == 1 else 0
 	rotation.y = facing
 	add_to_group(&"interactables")
-	_build_door()
+	if with_door:
+		_build_door()
 
 
 ## Texto del HUD: vacio si el jugador esta lejos o no es valido.

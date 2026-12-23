@@ -269,8 +269,7 @@ func nearest_cart(pos: Vector3) -> String:
 	var cart = _nearest_cart_node(pos, HOTDOG_RANGE)
 	return "" if cart == null else str(cart.name)
 func hotdog_prompt(player) -> String:
-	if player == null or not is_instance_valid(player):
-		return ""
+	if not is_instance_valid(player): return ""
 	var cart = _nearest_cart_node(player.global_position, HOTDOG_RANGE)
 	return "" if cart == null else cart.get_prompt(player)
 ## Compra en el carrito más cercano (sin límite de distancia para pruebas).
@@ -281,10 +280,11 @@ func buy_hotdog(player) -> bool:
 	var cart = _nearest_cart_node(player.global_position, INF)
 	return cart != null and cart.buy(player)
 func atms() -> Array: return _atms.filter(func(atm): return is_instance_valid(atm))
-func atm_health(atm) -> float:
-	if not is_instance_valid(atm) or not _atms.has(atm):
-		return 0.0
-	return float(atm.health)
+func atm_health(atm) -> float: return float(atm.health) if is_instance_valid(atm) and _atms.has(atm) else 0.0
+## Un cajero de fuera del núcleo: responde a los disparos hasta que sale del árbol.
+func adopt_atm(atm) -> void:
+	_atms.append(atm)
+	atm.tree_exiting.connect(func() -> void: _atms.erase(atm))
 ## Daño letal inmediato (pruebas): true si el cajero queda destruido.
 func smash(atm) -> bool: return _hit_atm(atm, 9999.0)
 func spawned_bills() -> int: return _spawned_bills
