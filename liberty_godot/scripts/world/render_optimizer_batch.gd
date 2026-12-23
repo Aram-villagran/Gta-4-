@@ -60,6 +60,26 @@ static func cell_index(origin: Vector3, cell: float) -> Vector2i:
 	return Vector2i(floori(origin.x / maxf(1.0, cell)), floori(origin.z / maxf(1.0, cell)))
 
 
+## Transformaciones de las `count` primeras instancias agrupadas por celda XZ.
+static func bucket_by_cell(mm: MultiMesh, count: int, cell: float,
+		source: Array[Transform3D]) -> Dictionary:
+	var buckets: Dictionary = {}
+	for i in count:
+		var xform := mm.get_instance_transform(i) if source.is_empty() else source[i]
+		(buckets.get_or_add(cell_index(xform.origin, cell), []) as Array).append(xform)
+	return buckets
+
+
+static func make_part(mesh: Mesh, transforms: Array) -> MultiMesh:
+	var part := MultiMesh.new()
+	part.transform_format = MultiMesh.TRANSFORM_3D
+	part.mesh = mesh
+	part.instance_count = transforms.size()
+	for i in transforms.size():
+		part.set_instance_transform(i, transforms[i])
+	return part
+
+
 ## No se amplía un rango que ya era más corto.
 static func wants_range(gi: GeometryInstance3D, o: Dictionary) -> bool:
 	return gi.visibility_range_end <= 0.0 or gi.visibility_range_end > float(o["range_end"])

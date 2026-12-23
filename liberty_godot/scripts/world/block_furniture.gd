@@ -8,6 +8,7 @@ extends RefCounted
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const Props := preload("res://scripts/world/prop_density_solver.gd")
+const Profile := preload("res://scripts/world/chunk_district_profile.gd")
 
 ## Medio lado de la acera de la manzana (36 m) y holgura hasta el bordillo.
 const HALF_BLOCK := CityConfig.BLOCK_SIZE * 0.5
@@ -33,9 +34,17 @@ const HYDRANT_SIZE := Vector3(0.36, 0.8, 0.36)
 const HYDRANT_INSET := HALF_BLOCK - CURB_GAP
 const HYDRANT_ALONG := 8.0
 
+## Piezas de los huecos por barrio (chunk_district_profile.gd).
+const BIN_SIZE := Vector3(0.6, 0.95, 0.6)
+const BOLLARD_SIZE := Vector3(0.22, 0.9, 0.22)
+const PLANTER_SIZE := Vector3(1.2, 0.55, 1.0)
+const PLANT_SIZE := Vector3(1.0, 0.6, 0.8)
+
 static var _bench_mat: StandardMaterial3D
 static var _crate_mat: StandardMaterial3D
 static var _hydrant_mat: StandardMaterial3D
+static var _metal_mat: StandardMaterial3D
+static var _leaf_mat: StandardMaterial3D
 
 
 ## Piezas de la manzana: tamaño, centro en mundo, material y si colisiona.
@@ -44,21 +53,55 @@ static func pieces(col: int, row: int) -> Array[Dictionary]:
 	var center := CityConfig.block_center(col, row)
 	var out: Array[Dictionary] = []
 	for i in Props.bench_count(col, row):
-		var seat := _on_sidewalk(center, Vector3(BENCH_X[i], 0.0, BENCH_Z), SEAT_SIZE)
-		out.append(_piece(SEAT_SIZE, seat, bench_material(), true))
-		var back := seat + Vector3(0.0, (SEAT_SIZE.y + BACK_SIZE.y) * 0.5,
-			(SEAT_SIZE.z - BACK_SIZE.z) * 0.5)
-		out.append(_piece(BACK_SIZE, back, bench_material(), false))
+		_append_bench(out, center, Vector3(BENCH_X[i], 0.0, BENCH_Z))
 	for i in Props.crate_cluster_count(col, row):
-		var local := Vector3(CRATE_X0 + CRATE_PITCH * float(i), 0.0, CRATE_Z)
-		var base := _on_sidewalk(center, local, CRATE_BASE)
-		out.append(_piece(CRATE_BASE, base, crate_material(), true))
-		var top := base + Vector3(0.0, (CRATE_BASE.y + CRATE_TOP.y) * 0.5, 0.0)
-		out.append(_piece(CRATE_TOP, top, crate_material(), false))
+		_append_stack(out, center, Vector3(CRATE_X0 + CRATE_PITCH * float(i), 0.0, CRATE_Z),
+			CRATE_BASE, CRATE_TOP, crate_material(), crate_material())
+	for slot in Profile.slot_count(col, row):
+		_append_slot(out, center, slot, Profile.slot_kind(col, row, slot))
 	var spot := hydrant_local(Props.hydrant_side(col, row))
 	out.append(_piece(HYDRANT_SIZE, _on_sidewalk(center, spot, HYDRANT_SIZE),
 		hydrant_material(), true))
 	return out
+
+
+## Pieza de un hueco del perfil del barrio. STREETLIGHT deja el hueco libre.
+static func _append_slot(out: Array[Dictionary], center: Vector3, slot: int, kind: int) -> void:
+	var spot: Vector2 = Profile.SLOTS[slot]
+	var local := Vector3(spot.x, 0.0, spot.y)
+	match kind:
+		Props.PropKind.BENCH:
+			_append_bench(out, center, local)
+		Props.PropKind.CRATE_STACK:
+			_append_stack(out, center, local, CRATE_BASE, CRATE_TOP,
+				crate_material(), crate_material())
+		Props.PropKind.PLANTER:
+			_append_stack(out, center, local, PLANTER_SIZE, PLANT_SIZE,
+				metal_material(), leaf_material())
+		Props.PropKind.TRASH_BIN:
+			out.append(_piece(BIN_SIZE, _on_sidewalk(center, local, BIN_SIZE),
+				metal_material(), true))
+		Props.PropKind.BOLLARD:
+			out.append(_piece(BOLLARD_SIZE, _on_sidewalk(center, local, BOLLARD_SIZE),
+				metal_material(), true))
+
+
+## Banco con el respaldo hacia el bordillo de su franja.
+static func _append_bench(out: Array[Dictionary], center: Vector3, local: Vector3) -> void:
+	var seat := _on_sidewalk(center, local, SEAT_SIZE)
+	out.append(_piece(SEAT_SIZE, seat, bench_material(), true))
+	var back := seat + Vector3(0.0, (SEAT_SIZE.y + BACK_SIZE.y) * 0.5,
+		(SEAT_SIZE.z - BACK_SIZE.z) * 0.5 * signf(local.z))
+	out.append(_piece(BACK_SIZE, back, bench_material(), false))
+
+
+## Dos cajas apiladas. Solo colisiona la de abajo.
+static func _append_stack(out: Array[Dictionary], center: Vector3, local: Vector3,
+		base_size: Vector3, top_size: Vector3, base_mat: Material, top_mat: Material) -> void:
+	var base := _on_sidewalk(center, local, base_size)
+	out.append(_piece(base_size, base, base_mat, true))
+	out.append(_piece(top_size,
+		base + Vector3(0.0, (base_size.y + top_size.y) * 0.5, 0.0), top_mat, false))
 
 
 ## Posición local del hidrante: el lado norte girado `side` cuartos de vuelta.
@@ -92,6 +135,18 @@ static func hydrant_material() -> StandardMaterial3D:
 	if _hydrant_mat == null:
 		_hydrant_mat = _flat(Color(0.62, 0.08, 0.06), 0.45)
 	return _hydrant_mat
+
+
+static func metal_material() -> StandardMaterial3D:
+	if _metal_mat == null:
+		_metal_mat = _flat(Color(0.24, 0.26, 0.28), 0.6)
+	return _metal_mat
+
+
+static func leaf_material() -> StandardMaterial3D:
+	if _leaf_mat == null:
+		_leaf_mat = _flat(Color(0.16, 0.30, 0.13), 0.95)
+	return _leaf_mat
 
 
 static func _flat(color: Color, roughness: float) -> StandardMaterial3D:

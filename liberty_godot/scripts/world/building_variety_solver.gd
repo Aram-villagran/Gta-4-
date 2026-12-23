@@ -17,10 +17,10 @@ const PALETTE_COUNT := 8
 ## Variedad determinista de los dos solares de cada manzana (Slice 11).
 ##
 ## Todo es aritmética escalar O(1) sobre (SEED, col, row, solar): sin
-## RandomNumberGenerator, sin estado y sin asignaciones. La misma manzana da el
-## mismo edificio en el núcleo de district_builder.gd, en el streaming de
-## chunk_builder.gd y en el anillo lejano, así que el relevo de LOD no cambia la
-## silueta. Se consulta solo al construir o al levantar un chunk, nunca por frame.
+## RandomNumberGenerator, sin estado y sin asignaciones. Fuera del núcleo
+## la altura sale de chunk_district_profile.gd, que usa los solve_* de abajo. El
+## detalle y el anillo lejano leen el mismo valor, así que el relevo de LOD no
+## cambia la silueta. Se consulta solo al construir o al levantar un chunk, nunca por frame.
 ##
 ## Invariantes geométricos (manzana de 36 m, farolas a LAMP_INSET = 17,2 m):
 ##   solar 0 en (-7, 0, -7): ancho <= 20, fondo <= 16 -> x en [-17, 3], z en [-15, 1]

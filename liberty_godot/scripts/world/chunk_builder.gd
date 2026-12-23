@@ -9,6 +9,7 @@ const Occluders := preload("res://scripts/world/occluders.gd")
 const Economy := preload("res://scripts/world/district_economy_solver.gd")
 const Building := preload("res://scripts/world/building_variety_solver.gd")
 const Furniture := preload("res://scripts/world/block_furniture.gd")
+const Profile := preload("res://scripts/world/chunk_district_profile.gd")
 
 const SIDEWALK_SIZE := 36.0
 const SIDEWALK_Y := 0.18
@@ -79,20 +80,20 @@ static func _register_emissive(material: StandardMaterial3D, energy: float) -> v
 		day_night.call("register_emissive", material, energy)
 
 
-## Dos solares por manzana con planta, altura, azotea, neón y fachada de
-## BuildingVarietySolver. El anillo lejano usa los mismos valores para que el
+## Dos solares por manzana: planta y fachada de BuildingVarietySolver, y
+## arquetipo, pisos, azotea y neón del perfil de su barrio. El anillo lejano usa los mismos valores para que el
 ## relevo de LOD no cambie la silueta. Se llama al levantar un chunk, no por frame.
 static func lots(col: int, row: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for index in Building.LOT_OFFSETS.size():
 		var plan: Vector2 = Building.footprint(col, row, index)
-		var height: float = Building.height(col, row, index)
+		var height: float = Profile.height(col, row, index)
 		out.append({
 			"size": Vector3(plan.x, height, plan.y),
 			"offset": Building.LOT_OFFSETS[index],
 			"height": height,
-			"rooftop": Building.rooftop_scale(col, row, index),
-			"neon": Building.has_neon(col, row, index, height),
+			"rooftop": Profile.rooftop_scale(col, row, index),
+			"neon": Profile.has_neon(col, row, index, height),
 			"facade": Building.facade_slot(col, row, index),
 		})
 	return out
@@ -120,7 +121,7 @@ static func fill_batches(col: int, row: int, batches: Dictionary) -> void:
 			foot + Vector3(0.0, LAMP_HEIGHT * 0.5, 0.0))
 		_append(batches, lamp_head_material(), Vector3(0.55, 0.16, 0.55),
 			foot + Vector3(0.0, LAMP_HEIGHT + 0.12, 0.0))
-	# Bancos, cajas e hidrante de PropDensitySolver (mismos lotes por material).
+	# Mobiliario por barrio de PropDensitySolver (mismos lotes por material).
 	for piece in Furniture.pieces(col, row):
 		_append(batches, piece["mat"], piece["size"], piece["pos"])
 
