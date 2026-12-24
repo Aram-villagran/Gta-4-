@@ -142,7 +142,7 @@ func set_path(new_path: String) -> void:
 
 ## Resumen legible en español para mostrar en la consola.
 func summary() -> String:
-	return "Récords: 5-6★ %s | coches %d | salto %s m | dinero $%d" % [
+	return "Récords: Código 5-6 %s | coches %d | salto %s m | dinero $%d" % [
 		_format_seconds(best("survive_5_stars")),
 		int(best("cars_destroyed")),
 		"%.1f" % best("longest_jump"),

@@ -93,12 +93,7 @@ static func _emit(parent: Node, position3: Vector3, normal: Vector3, color: Colo
 	mat.gravity = Vector3(0, -9.8, 0)
 	mat.scale_min = scale_min
 	mat.scale_max = scale_max
-	var ramp := Gradient.new()
-	ramp.set_color(0, color)
-	ramp.set_color(1, Color(color.r, color.g, color.b, 0.0))
-	var texture := GradientTexture1D.new()
-	texture.gradient = ramp
-	mat.color_ramp = texture
+	mat.color_ramp = _fade_ramp(color)
 	particles.process_material = mat
 	ParticleFX.apply(particles, 0.09 * maxf(scale_max, 1.0))
 
@@ -110,6 +105,16 @@ static func _emit(parent: Node, position3: Vector3, normal: Vector3, color: Colo
 	timer.timeout.connect(particles.queue_free.bind())
 	particles.add_child(timer)
 	timer.start()
+
+
+## Rampa que va del color opaco a transparente durante la vida de la partícula.
+static func _fade_ramp(color: Color) -> GradientTexture1D:
+	var ramp := Gradient.new()
+	ramp.set_color(0, color)
+	ramp.set_color(1, Color(color.r, color.g, color.b, 0.0))
+	var texture := GradientTexture1D.new()
+	texture.gradient = ramp
+	return texture
 
 
 ## Pieza desprendida del vehículo con física temporal.
@@ -133,8 +138,10 @@ static func debris(parent: Node, debris_name: String, world: Transform3D,
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	body.add_child(collision)
+	# Antes de entrar en escena: si no, el resto pasa un tick en el origen del mundo y
+	# lanza por los aires a quien esté allí.
+	body.transform = world
 	parent.add_child(body)
-	body.global_transform = world
 	body.linear_velocity = base_velocity + world.basis * Vector3(
 		randf_range(-2.0, 2.0), randf_range(2.0, 4.0), randf_range(2.0, 5.0))
 	body.angular_velocity = Vector3(

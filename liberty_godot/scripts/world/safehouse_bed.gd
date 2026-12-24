@@ -6,7 +6,7 @@ extends Node3D
 
 const PROMPT_RANGE := 2.4
 const ADVANCE_SECONDS := 120.0
-const REST_MESSAGE := "Piso franco: 6 horas de descanso, salud al 100 % y sin estrellas"
+const REST_MESSAGE := "Piso franco: 6 horas de descanso, salud al 100 % y sin reporte policial"
 
 const SHEET_COLOR := Color(0.86, 0.87, 0.90)
 const BLANKET_COLOR := Color(0.26, 0.34, 0.46)

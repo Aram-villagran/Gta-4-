@@ -9,6 +9,7 @@ const Occluders := preload("res://scripts/world/occluders.gd")
 const Economy := preload("res://scripts/world/district_economy_solver.gd")
 const Building := preload("res://scripts/world/building_variety_solver.gd")
 const Furniture := preload("res://scripts/world/block_furniture.gd")
+const FacadeAccess := preload("res://scripts/world/facade_access.gd")
 const Profile := preload("res://scripts/world/chunk_district_profile.gd")
 const LightWaves := preload("res://scripts/world/light_waves.gd")
 
@@ -166,7 +167,7 @@ static func _append_lot(batches: Dictionary, lot: Dictionary, center: Vector3,
 
 ## Sombra de la manzana para el segundo anillo: una caja por edificio, sin
 ## colisión ni mobiliario. La caja arranca en el asfalto (y = 0) y crece los
-## 18 cm de la acera para que su techo coincida con el del detalle; se encoge
+## 18 cm de la acera para que su techo coincida con el del detalle, y se encoge
 ## un 3 % en planta para no solaparse con las fachadas ni hacer z-fighting.
 static func fill_low_batches(col: int, row: int, batches: Dictionary) -> void:
 	var center := CityConfig.block_center(col, row)
@@ -204,6 +205,8 @@ static func build_collision(col: int, row: int, parent: Node3D) -> Node3D:
 			+ Vector3(0.0, SIDEWALK_Y + size.y * 0.5, 0.0)
 		_add_shape(body, size, base)
 		Occluders.add_box(root, size, base)
+	if Economy.has_access(col, row):
+		_add_access(root, col, row)
 	# Los postes también frenan: una forma fina por farola en el borde de acera.
 	for corner in [Vector3(-LAMP_INSET, 0.0, -LAMP_INSET),
 			Vector3(LAMP_INSET, 0.0, LAMP_INSET)]:
@@ -215,6 +218,18 @@ static func build_collision(col: int, row: int, parent: Node3D) -> Node3D:
 		if piece["solid"]:
 			_add_shape(body, piece["size"], piece["pos"])
 	return root
+
+
+## Interfono del portal que fill_batches dibuja en el primer solar. Cuelga de la
+## manzana, así que se libera con ella al descargarla.
+static func _add_access(root: Node3D, col: int, row: int) -> void:
+	var lot: Dictionary = lots(col, row)[0]
+	var access := FacadeAccess.new()
+	access.name = "FacadeAccess"
+	access.position = CityConfig.block_center(col, row) + (lot["offset"] as Vector3) \
+		+ Vector3(0.0, SIDEWALK_Y + 1.05, -(lot["size"] as Vector3).z * 0.5 - 0.06)
+	root.add_child(access)
+	access.setup(Economy.access_kind(col, row), 0.0, false)
 
 
 static func _add_shape(body: StaticBody3D, size: Vector3, position3: Vector3) -> void:

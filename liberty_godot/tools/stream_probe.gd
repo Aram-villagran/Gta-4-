@@ -1,31 +1,29 @@
 extends SceneTree
 ## Criterio de la fase 2B: recorrido recto a 120 km/h cruzando manzanas.
-## Se ejecuta EN VENTANA (sin --headless):
+## Se ejecuta EN VENTANA (con --headless solo vale el ciclo de vida, no el render):
 ##   GODOT --path . -s res://tools/stream_probe.gd
-## Tres vueltas por la calle z = -475, 2 s de calentamiento y 8 s de muestra
-## en cada una (~40 s). No tocar ni minimizar la ventana mientras corre.
+## Cinco vueltas por la calle z = -475, 2 s de calentamiento y 8 s de muestra
+## en cada una (~60 s). No tocar ni minimizar la ventana mientras corre.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const Report := preload("res://tools/stream_probe_report.gd")
 const DISTRICT := "res://scenes/world/district_01.tscn"
 const SEDAN := "res://scenes/vehicle/sedan.tscn"
 
 ## Calle horizontal z = -475 (entre las filas -9 y -8): 1 km recto fuera del
 ## núcleo, con manzanas a ambos lados. Se recorre hacia +X desde x = -490:
 ## 8 s a 120 km/h son 266 m, más de cuatro manzanas. (x = -475 no es calle,
-## es el centro de la columna -8; z = -525 es la calle del borde norte.)
+## es el centro de la columna -8, z = -525 es la calle del borde norte.)
 const ROUTE_Z := -475.0
 const START_X := -490.0
 const YAW := -PI / 2.0
 const KMH := 120.0
 const WARMUP := 2.0
 const SAMPLE := 8.0
-const LAPS := 3
+const LAPS := 5
 const PLAYER_AWAY := Vector3(-150.0, 1.0, 45.0)
 ## Un chunk nuevo a menos de 200 m de la cámara es una aparición visible.
 const VISIBLE_RADIUS := 200.0
-const MEMORY_TOLERANCE := 40.0
-const P99_LIMIT := 16.7
-const MAX_LIMIT := 33.0
 ## Tras un teletransporte, esperar a que el streaming se asiente.
 const SETTLE_GRACE := 0.5
 const SETTLE_MAX := 8.0
@@ -86,14 +84,15 @@ func _process(delta: float) -> bool:
 				Performance.TIME_PROCESS) * 1000.0
 			_physics_sum += Performance.get_monitor(
 				Performance.TIME_PHYSICS_PROCESS) * 1000.0
-			if _lap_time >= SAMPLE:
+			if is_instance_valid(_car):
 				_sample_end = _car.global_position
+			if _lap_time >= SAMPLE:
 				_close_lap()
 	return false
 
 ## El sedán mantiene recta y velocidad fija (medida de render, no de física).
 func _physics_process(_delta: float) -> bool:
-	if _car == null or not is_instance_valid(_car):
+	if not is_instance_valid(_car):
 		return false
 	_car.global_rotation = Vector3(0.0, YAW, 0.0)
 	var velocity := _car.linear_velocity
@@ -116,8 +115,6 @@ func _boot() -> void:
 	_streaming = _district.get_node("CityStreaming")
 	_rig = _district.get_node("CameraRig")
 	_camera = _district.get_node("CameraRig/SpringArm3D/Camera3D") as Camera3D
-	_car = load(SEDAN).instantiate()
-	root.add_child(_car)
 
 func _start_lap() -> void:
 	_lap_time = 0.0
@@ -129,15 +126,34 @@ func _start_lap() -> void:
 	_frustum_new = 0
 	_new_total = 0
 	_min_new_dist = INF
-	if _car != null and is_instance_valid(_car):
-		_car.global_transform = Transform3D(Basis(Vector3.UP, YAW),
-			Vector3(START_X, 1.0, ROUTE_Z))
-		_car.linear_velocity = Vector3.ZERO
-		_car.angular_velocity = Vector3.ZERO
-		_rig.call("set_target", _car, false)
+	_ensure_car()
+	_car.global_transform = Transform3D(Basis(Vector3.UP, YAW),
+		Vector3(START_X, 1.0, ROUTE_Z))
+	_car.linear_velocity = Vector3.ZERO
+	_car.angular_velocity = Vector3.ZERO
+	_forget_impact()
+	_rig.call("set_target", _car, false)
 	_state = State.SETTLE
 
-## Espera a que el streaming termine de cargar tras el teletransporte; solo
+## Un choque real con el tráfico puede destruir el sedán: VehicleHealth recicla la
+## chatarra a los 20 s, más de lo que dura una vuelta. Cada vuelta empieza con un
+## coche vivo para que la referencia nunca caduque a mitad de la muestra.
+func _ensure_car() -> void:
+	if is_instance_valid(_car):
+		if not _car.is_in_group(&"wrecks"):
+			return
+		_car.queue_free()
+	_car = load(SEDAN).instantiate()
+	root.add_child(_car)
+
+## La velocidad se impone de golpe: sin esto CrashDamage lee 33 m/s en un tick
+## como un choque (113 de daño), el coche arde y la vuelta 3 usa un nodo liberado.
+func _forget_impact() -> void:
+	var extras := _car.get_node_or_null(^"VehicleExtras")
+	if extras != null:
+		extras.call("reset_impact")
+
+## Espera a que el streaming termine de cargar tras el teletransporte, solo
 ## entonces empieza a contar el calentamiento.
 func _tick_settle(delta: float) -> void:
 	_settle_time += delta
@@ -161,6 +177,7 @@ func _begin_warmup() -> void:
 	_min_new_dist = INF
 	_lap_time = 0.0
 	_frozen = false
+	_forget_impact()
 	_state = State.WARMUP
 	print("· vuelta %d · chunks cargados al empezar: %d" % [
 		_lap + 1, int(_streaming.call("loaded_chunk_count"))])
@@ -174,57 +191,25 @@ func _begin_sample() -> void:
 	_state = State.SAMPLE
 
 func _close_lap() -> void:
-	var count := _frames.size()
-	var mean := 0.0
-	var p99 := 0.0
-	var max_ms := 0.0
-	if count > 0:
-		var sorted := _frames.duplicate()
-		sorted.sort()
-		for frame in _frames:
-			mean += frame
-		mean /= float(count)
-		p99 = sorted[clampi(int(ceil(count * 0.99)) - 1, 0, count - 1)]
-		max_ms = sorted[count - 1]
-	var divisor := maxf(float(count), 1.0)
-	var col_from := CityConfig.chunk_at(_sample_start).x
-	var col_to := CityConfig.chunk_at(_sample_end).x
-	var row := {
+	var row := Report.lap_row(_frames, _process_sum, _physics_sum)
+	row.merge({
 		"lap": _lap + 1,
-		"medio": mean,
-		"p99": p99,
-		"max": max_ms,
-		"dibujos": int(Performance.get_monitor(
-			Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
-		"objetos": int(Performance.get_monitor(
-			Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
-		"vram": Performance.get_monitor(
-			Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
-		"ram": Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
-		"proceso": _process_sum / divisor,
-		"fisica": _physics_sum / divisor,
 		"distancia": absf(_sample_end.x - _sample_start.x),
 		"apariciones": _appear,
 		"frustum": _frustum_new,
 		"nuevos": _new_total,
 		"dist_min": _min_new_dist,
-		"manzanas": absi(col_to - col_from) + 1,
-	}
+		"manzanas": absi(CityConfig.chunk_at(_sample_end).x - CityConfig.chunk_at(_sample_start).x) + 1,
+	})
 	_rows.append(row)
-	print(_line(row))
+	print(Report.line(row))
 	_lap += 1
 	if _lap >= LAPS:
-		_report()
+		Report.verdict(_rows)
 		_state = State.DONE
+		quit()
 		return
 	_start_lap()
-
-func _line(row: Dictionary) -> String:
-	return "vuelta %d | medio %.2f ms (%.0f fps) | p99 %.2f | máx %.2f | %d dibujos | %d objetos | VRAM %.0f MB | RAM %.0f MB | proceso %.2f ms | física %.2f ms | %d manzanas | %d apariciones" % [
-		row["lap"], row["medio"], 1000.0 / maxf(float(row["medio"]), 0.001),
-		row["p99"], row["max"], row["dibujos"], row["objetos"], row["vram"],
-		row["ram"], row["proceso"], row["fisica"], row["manzanas"],
-		row["apariciones"]]
 
 ## Nombres de los chunks vivos bajo CityStreaming (Chunk_<col>_<row>).
 func _present_chunks() -> Dictionary:
@@ -264,36 +249,3 @@ func _camera_position() -> Vector3:
 	if _car != null and is_instance_valid(_car):
 		return _car.global_position
 	return Vector3.ZERO
-
-func _report() -> void:
-	var first: Dictionary = _rows[0]
-	var last: Dictionary = _rows[_rows.size() - 1]
-	var ram_delta := float(last["ram"]) - float(first["ram"])
-	var vram_delta := float(last["vram"]) - float(first["vram"])
-	var stable := ram_delta <= MEMORY_TOLERANCE \
-		and vram_delta <= MEMORY_TOLERANCE
-	print("== memoria: vuelta %d − vuelta 1: RAM %+.1f MB | VRAM %+.1f MB (tope %.0f MB) → %s" % [
-		int(last["lap"]), ram_delta, vram_delta, MEMORY_TOLERANCE,
-		"estable" if stable else "FALLO"])
-	for row in _rows:
-		var frame_ok := float(row["p99"]) <= P99_LIMIT \
-			and float(row["max"]) <= MAX_LIMIT \
-			and int(row["apariciones"]) == 0
-		var memory_ok := int(row["lap"]) < LAPS or stable
-		var memory_text := "referencia" if int(row["lap"]) < LAPS \
-			else ("estable" if stable else "FALLO")
-		print("%s vuelta %d | p99 %.2f ms (tope %.1f) | máx %.2f ms (tope %.0f) | apariciones %d | memoria %s" % [
-			"CUMPLE   " if frame_ok and memory_ok else "NO CUMPLE",
-			row["lap"], row["p99"], P99_LIMIT, row["max"], MAX_LIMIT,
-			row["apariciones"], memory_text])
-		print("           %.0f m recorridos, %d manzanas | %d chunks nuevos, el más cercano a %.0f m | %d nuevos en el frustum" % [
-			row["distancia"], row["manzanas"], row["nuevos"],
-			-1.0 if float(row["dist_min"]) == INF else float(row["dist_min"]),
-			row["frustum"]])
-	var all_ok := stable
-	for row in _rows:
-		if float(row["p99"]) > P99_LIMIT or float(row["max"]) > MAX_LIMIT \
-				or int(row["apariciones"]) > 0:
-			all_ok = false
-	print("== veredicto 2B: %s" % ("CUMPLE" if all_ok else "NO CUMPLE"))
-	quit()
