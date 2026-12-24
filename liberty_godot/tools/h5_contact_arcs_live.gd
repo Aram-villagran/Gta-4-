@@ -8,7 +8,7 @@ var _car: VehicleBody3D = null
 
 
 func _plan() -> Array[Callable]:
-	return [_contacts, _walk, _walk_paid, _time_out, _abandon, _death, _clean_run, _van,
+	return [_contacts, _clothes, _walk, _walk_paid, _time_out, _abandon, _death, _clean_run, _van,
 		_van_driven, _van_done, _shop, _save]
 
 
@@ -22,6 +22,18 @@ func _contacts() -> void:
 			and _stand(id, 6.0) == "" and contact.visible and contact.is_in_group(&"map_markers") \
 			and contact.get_node(^"Visual").has_rig() and not contact.is_in_group(&"pedestrians")
 	_check.call(ready, "arcos: cada contacto está en su banqueta, en el minimapa y ofrece su encargo con E")
+
+
+## La prenda sigue al mismo esqueleto y tapa del tobillo al cuello.
+func _clothes() -> void:
+	var bare: Array[String] = []
+	for id: StringName in Solver.CONTACTS:
+		var outfit = _arcs.contacts[id].find_child("Outfit", true, false)
+		var box: AABB = outfit.get_aabb() if outfit != null else AABB()
+		if outfit == null or outfit.get_node(outfit.skeleton) is not Skeleton3D \
+				or box.position.y > 0.05 or box.end.y < 1.35:
+			bare.append("%s %s" % [id, box])
+	_check.call(bare.is_empty(), "arcos: los cuatro contactos van vestidos de pies a cuello %s" % [bare])
 
 
 func _walk() -> void:

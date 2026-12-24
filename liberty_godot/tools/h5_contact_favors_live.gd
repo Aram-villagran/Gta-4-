@@ -7,7 +7,7 @@ var _car: VehicleBody3D = null
 
 
 func _plan() -> Array[Callable]:
-	return [_wanted_car, _wanted_paid, _road_test, _upgrades, _lent_car, _swim, _swim_paid,
+	return [_wanted_car, _wanted_paid, _road_test, _upgrades, _swim, _swim_paid,
 		_heat, _truck, _laps, _laps_paid, _race_result, _bait, _tip]
 
 
@@ -53,6 +53,8 @@ func _upgrades() -> void:
 	_arcs.restore_state({"mecanico": 100})
 	_set_money(450)
 	_drive(_car, Solver.yard(NACHO, Vector2(-10.0, 6.0)))
+	var health := _car.get_node(^"VehicleHealth")
+	health.health = health.max_health - 30.0
 	var torque: float = _car.drivetrain.get("_peak_torque")
 	for i in 3:
 		_hub.set("_stamp", -1000)
@@ -60,35 +62,19 @@ func _upgrades() -> void:
 		if _hub.get_prompt(_player) != "":
 			_district.call("_toggle_action")
 	var gain: float = float(_car.drivetrain.get("_peak_torque")) / torque
-	_check.call(is_equal_approx(gain, 1.15) and _car.get_node(^"VehicleHealth").max_health == 200.0 \
-		and _money.money == 50 and _car.controlled,
-		"arcos: favor de Nacho, motor x%.2f y blindaje en el coche por $%d" % [gain, 450 - _money.money])
+	_check.call(is_equal_approx(gain, 1.15) and health.max_health == 200.0 \
+		and is_equal_approx(health.health, 170.0) and _money.money == 50 and _car.controlled,
+		"arcos: favor de Nacho, motor x%.2f y blindaje que aguanta más golpes por $%d" % [gain, 450 - _money.money])
 	_district.call("_exit_vehicle")
 	_wait(BOARDING)
-
-
-func _lent_car() -> void:
-	_arcs.pool.retire(&"prueba")
-	_accept(NACHO, 30)
-	var lent: VehicleBody3D = _arcs.pool.lent(ERRAND)
-	var health := lent.get_node(^"VehicleHealth")
-	health.set("health", health.max_health * 0.8)
-	_arcs.tick(0.1)
-	_check.call(not _arcs.is_busy() and _money.money == 100 and _text().contains("dañado"),
-		"arcos: el Gran Turismo golpeado hace fallar la entrega")
-	_accept(NACHO, 30)
-	_go(Solver.yard(NACHO, Solver.STAND) + Vector3.DOWN * 200.0)  # dentro de un local
-	var kept: bool = _arcs.is_busy()
-	_go(Vector3(-300.0, 0.0, 0.0))
-	_check.call(kept and not _arcs.is_busy() and _text().contains("perdiste el vehículo") \
-		and _arcs.pool.lent(ERRAND) == null, "arcos: alejarse del vehículo prestado lo retira y falla, entrar a un local no")
 
 
 # --- Capitán Toño ------------------------------------------------------------
 
 func _swim() -> void:
+	_arcs.pool.retire(&"prueba")
 	_accept(TONO, 0)
-	_go(_arcs.pending[0] + Vector3(20.0, -1.2, 0.0))
+	_go(_arcs.pending[0] + Vector3(20.0, -8.0, 0.0))
 	_player.global_position.x -= 20.0
 	_wait(20)
 
@@ -98,7 +84,7 @@ func _swim_paid() -> void:
 		and _player.global_position.x < 300.0
 	_go_home(TONO)
 	_check.call(picked and _money.money == 400 and _reputation(TONO) == 30,
-		"arcos: la caja se recoge nadando, el muelle sube al jugador y Toño paga")
+		"arcos: la caja se recoge nadando aunque te hundas, el muelle sube al jugador y Toño paga")
 
 
 func _heat() -> void:

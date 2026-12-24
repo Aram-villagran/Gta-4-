@@ -149,6 +149,8 @@ func _advance(delta: float) -> void:
 	if GlobalSignals.is_player_dead:
 		_close("Has caído: encargo anulado")
 		return
+	if _player.is_boarding():
+		return  # a media puerta no se puede bajar a nadie: el reloj espera
 	time_left = maxf(time_left - delta, 0.0)
 	var current: Dictionary = mission["steps"][step]
 	var sense := _reader.sense
@@ -209,9 +211,6 @@ func _pay() -> void:
 	var id := active
 	var amount := int(mission["pay"])
 	var text := "%s: %s cumplido, +$%d" % [_name_of(id), mission["title"], amount]
-	if _reader.sense.in_lent_car:
-		get_node(^"../..").call(&"_exit_vehicle")
-	pool.hand_over(ERRAND)
 	reputation[id] = Solver.reputation_after(reputation[id])
 	_clear()
 	GlobalMoney.add(amount)
@@ -221,7 +220,8 @@ func _pay() -> void:
 
 
 func abandon() -> void:
-	_close("Encargo abandonado")
+	if not _player.is_boarding():
+		_close("Encargo abandonado")
 
 
 ## Fallo, muerte o abandono: sin castigo, el contacto lo vuelve a ofrecer.
@@ -232,7 +232,17 @@ func _close(text: String) -> void:
 	view.say("%s. Habla con %s para repetirlo" % [text, _name_of(id)])
 
 
+## El vehículo prestado vuelve a su dueño al cobrar, fallar o abandonar: quien lo
+## conduce se baja y ya no puede volver a subir.
+func _take_back() -> void:
+	var vehicle: VehicleBody3D = pool.lent(ERRAND)
+	if vehicle != null and vehicle == player_car() and not GlobalSignals.is_player_dead:
+		get_node(^"../..").call(&"_exit_vehicle")
+	pool.hand_over(ERRAND)
+
+
 func _clear() -> void:
+	_take_back()
 	mission = {}
 	active = &""
 	pending.clear()

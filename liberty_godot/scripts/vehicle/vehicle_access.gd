@@ -68,8 +68,11 @@ static func release(vehicle, brake := PARK_BRAKE) -> void:
 ## lo recicle) o si otro sistema ya lo movió lejos de donde se aparcó.
 static func parked(car: VehicleBody3D, player: Node3D, release_distance: float) -> bool:
 	var spot: Vector3 = car.get_meta(PARKED, car.global_position)
-	if car.global_position.distance_to(spot) > PARK_DRIFT \
-			or (player != null and car.global_position.distance_to(player.global_position) > release_distance):
+	# En planta: los interiores están 200 m por debajo de su fachada, y entrar en
+	# uno no es alejarse del coche.
+	var gap := player.global_position - car.global_position if player != null else Vector3.ZERO
+	gap.y = 0.0
+	if car.global_position.distance_to(spot) > PARK_DRIFT or gap.length() > release_distance:
 		car.remove_meta(PARKED)
 		return false
 	car.engine_force = 0.0

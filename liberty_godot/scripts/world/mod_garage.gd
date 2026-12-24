@@ -167,15 +167,13 @@ func _install_grip(wheels: Array[VehicleWheel3D], applied: Dictionary) -> void:
 	applied["grip"] = GRIP_BOOST
 
 func _install_armor(car, car_id: int, applied: Dictionary) -> void:
-	var health = car.get_node_or_null("VehicleHealth")
-	if health == null:
-		_pending_armor[car_id] = true
+	_pending_armor[car_id] = true
+	if car.get_node_or_null("VehicleHealth") == null:
 		var cb := _on_car_child.bind(car_id)
 		if car is Node and not (car as Node).child_entered_tree.is_connected(cb):
 			(car as Node).child_entered_tree.connect(cb)
 		return
-	health.max_health = ARMOR_HEALTH
-	_pending_armor.erase(car_id)
+	_apply_pending_armor()
 	applied["max_health"] = ARMOR_HEALTH
 ## Aplica el blindaje pendiente en cuanto el coche expone su VehicleHealth.
 func _apply_pending_armor() -> void:
@@ -186,6 +184,7 @@ func _apply_pending_armor() -> void:
 			continue
 		var health = car.get_node_or_null("VehicleHealth")
 		if health != null:
+			health.health += ARMOR_HEALTH - health.max_health
 			health.max_health = ARMOR_HEALTH
 			_pending_armor.erase(id)
 			var cb := _on_car_child.bind(int(id))

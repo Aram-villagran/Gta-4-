@@ -8,7 +8,7 @@ const Building := preload("res://scripts/world/building_variety_solver.gd")
 const Solver := preload("res://scripts/world/contact_arc_solver.gd")
 # Rutas y no preload: compilarlas antes de los autoloads rompe el arranque.
 const LIVE: Array[String] = ["res://tools/h5_contact_arcs_live.gd",
-	"res://tools/h5_contact_favors_live.gd"]
+	"res://tools/h5_contact_favors_live.gd", "res://tools/h5_contact_lent_live.gd"]
 const FURNITURE_PATH := "res://scripts/world/block_furniture.gd"
 const HOMES := {&"mecanico": &"industrial", &"comerciante": &"centro",
 	&"muelle": &"puerto", &"corredor": &"residencial"}

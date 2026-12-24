@@ -5,6 +5,7 @@ extends Node3D
 
 const RigVisual := preload("res://scripts/visual/character_rig_visual.gd")
 const NpcInteraction := preload("res://scripts/world/npc_interaction.gd")
+const Outfit := preload("res://scripts/world/contact_outfit.gd")
 const Solver := preload("res://scripts/world/contact_arc_solver.gd")
 
 const TALK_RANGE := 3.0
@@ -40,8 +41,8 @@ func _ready() -> void:
 
 
 ## Mismo montaje que los figurantes de las plazas: entra un momento en el grupo
-## de peatones para vestirse con sus materiales compartidos y sale, porque no
-## pasea ni conversa.
+## de peatones para tomar sus materiales compartidos y sale, porque no pasea ni
+## conversa. Encima, su ropa de calle.
 func _build_figure(seed_id: int) -> void:
 	set_meta(&"npc_seed", seed_id)
 	add_to_group(&"pedestrians")
@@ -50,6 +51,7 @@ func _build_figure(seed_id: int) -> void:
 	add_child(visual)
 	remove_from_group(&"pedestrians")
 	NpcAppearance.apply(self)
+	Outfit.dress(visual.get_node(^"Model"), id)
 
 
 func _build_name(info: Dictionary) -> void:

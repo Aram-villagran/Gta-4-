@@ -84,7 +84,7 @@ const MISSIONS := {
 	&"muelle": [
 		{"title": "Caja a la deriva", "pay": 300, "steps": [
 			{"kind": Step.REACH, "mode": Mode.SWIM, "tag": "Caja", "crate": true, "hoist": true,
-				"text": "Nada hasta la caja que flota frente al muelle",
+				"text": "Nada hasta la caja que flota frente al muelle (Espacio: subir)",
 				"stops": [[8, 1, 21, -26]]},
 			{"kind": Step.REACH, "mode": Mode.ANY, "tag": "Capitán Toño",
 				"text": "Lleva la caja con el Capitán Toño",
@@ -200,9 +200,11 @@ static func reached(mission: Dictionary, step: Dictionary, sense: Sense,
 		return -1
 	var by_hand: bool = step["mode"] == Mode.FOOT or step["mode"] == Mode.SWIM
 	var reach := FOOT_REACH if by_hand else CAR_REACH
+	# Nadando no cuenta el desnivel: quien se hunde sigue bajo la caja.
+	var rise := INF if step["mode"] == Mode.SWIM else MAX_RISE
 	for i in pending.size() if step.has("any") else mini(pending.size(), 1):
 		var gap := pending[i] - sense.position
-		if absf(gap.y) < MAX_RISE and gap.x * gap.x + gap.z * gap.z <= reach * reach:
+		if absf(gap.y) < rise and gap.x * gap.x + gap.z * gap.z <= reach * reach:
 			return i
 	return -1
 
