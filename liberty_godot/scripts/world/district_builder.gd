@@ -92,8 +92,8 @@ func _build_materials() -> void:
 		neon.emission_enabled = true
 		neon.emission = color
 		neon.emission_energy_multiplier = 3.5
+		DayNight.register_emissive(neon, 3.5, _facades.size() + _neons.size())
 		_neons.append(neon)
-		DayNight.register_emissive(neon, 3.5)
 
 
 func _material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
@@ -176,7 +176,7 @@ func _add_neon_band(base: Vector3, size: Vector3, lot: Vector3i) -> void:
 		light.distance_fade_length = 15.0
 		light.distance_fade_shadow = 15.0
 		add_child(light)
-		DayNight.register_light(light, 1.8)
+		DayNight.register_light(light, 1.8, _facades.size() + _neons.find(neon))
 		_light_budget -= 1
 
 

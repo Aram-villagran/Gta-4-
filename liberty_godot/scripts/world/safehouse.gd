@@ -207,7 +207,7 @@ func _build() -> void:
 	bed.name = "Bed"
 	bed.position = BED_OFFSET
 	add_child(bed)
-	DayNight.register_emissive(_neon, 3.5)
+	DayNight.register_emissive(_neon, 3.5, DayNight.wave_at(global_position))
 
 
 func _build_body() -> void:
@@ -261,7 +261,7 @@ func _build_garage() -> void:
 	light.shadow_enabled = false
 	light.position = Vector3(7.4, 2.9, 2.4)
 	add_child(light)
-	DayNight.register_light(light, 1.6)
+	DayNight.register_light(light, 1.6, DayNight.wave_at(global_position))
 
 
 func _build_sign() -> void:

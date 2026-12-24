@@ -10,6 +10,8 @@ const Economy := preload("res://scripts/world/district_economy_solver.gd")
 const Building := preload("res://scripts/world/building_variety_solver.gd")
 const Furniture := preload("res://scripts/world/block_furniture.gd")
 const Profile := preload("res://scripts/world/chunk_district_profile.gd")
+const LightWaves := preload("res://scripts/world/light_waves.gd")
+const ChunkBatchQueue := preload("res://scripts/world/chunk_batch_queue.gd")
 
 const SIDEWALK_SIZE := 36.0
 const SIDEWALK_Y := 0.18
@@ -24,7 +26,8 @@ const ROOFTOP_HEIGHT := 1.2
 static var _sidewalk_mat: StandardMaterial3D
 static var _roof_mat: StandardMaterial3D
 static var _neons: Array[StandardMaterial3D] = []
-static var _head_mat: StandardMaterial3D
+## Cabeza de farola por ola de encendido.
+static var _head_mats: Dictionary = {}
 
 
 static func sidewalk_material() -> StandardMaterial3D:
@@ -58,26 +61,31 @@ static func neon_material(col: int, row: int) -> StandardMaterial3D:
 	return _neons[int(CityConfig.chunk_value(col, row, 8) * 3.0) % 3]
 
 
-static func lamp_head_material() -> StandardMaterial3D:
-	if _head_mat == null:
-		_head_mat = StandardMaterial3D.new()
-		_head_mat.albedo_color = Color(1.0, 0.86, 0.62)
-		_head_mat.roughness = 0.4
-		_head_mat.emission_enabled = true
-		_head_mat.emission = Color(1.0, 0.82, 0.55)
-		_head_mat.emission_energy_multiplier = 4.0
-		_register_emissive(_head_mat, 4.0)
-	return _head_mat
+## La ola es la de la celda de lotes, no la de la manzana: cada celda conserva un
+## solo material de farola y el escalonado no añade llamadas de dibujo.
+static func lamp_head_material(col: int, row: int) -> StandardMaterial3D:
+	var cell := ChunkBatchQueue.cell_of(Vector2i(col, row)) * ChunkBatchQueue.CELL_BLOCKS
+	var wave := LightWaves.wave_at(CityConfig.block_center(cell.x, cell.y))
+	if not _head_mats.has(wave):
+		var head := StandardMaterial3D.new()
+		head.albedo_color = Color(1.0, 0.86, 0.62)
+		head.roughness = 0.4
+		head.emission_enabled = true
+		head.emission = Color(1.0, 0.82, 0.55)
+		head.emission_energy_multiplier = 4.0
+		_register_emissive(head, 4.0, wave)
+		_head_mats[wave] = head
+	return _head_mats[wave]
 
 
 ## Misma precaución que PbrMaterials: en herramientas con -s no hay autoloads.
-static func _register_emissive(material: StandardMaterial3D, energy: float) -> void:
+static func _register_emissive(material: StandardMaterial3D, energy: float, wave := -1) -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null:
 		return
 	var day_night := tree.root.get_node_or_null("DayNight")
 	if day_night != null and day_night.has_method("register_emissive"):
-		day_night.call("register_emissive", material, energy)
+		day_night.call("register_emissive", material, energy, wave)
 
 
 ## Dos solares por manzana: planta y fachada de BuildingVarietySolver, y
@@ -119,7 +127,7 @@ static func fill_batches(col: int, row: int, batches: Dictionary) -> void:
 		_append(batches, roof_material(),
 			Vector3(0.16, LAMP_HEIGHT, 0.16),
 			foot + Vector3(0.0, LAMP_HEIGHT * 0.5, 0.0))
-		_append(batches, lamp_head_material(), Vector3(0.55, 0.16, 0.55),
+		_append(batches, lamp_head_material(col, row), Vector3(0.55, 0.16, 0.55),
 			foot + Vector3(0.0, LAMP_HEIGHT + 0.12, 0.0))
 	# Mobiliario por barrio de PropDensitySolver (mismos lotes por material).
 	for piece in Furniture.pieces(col, row):

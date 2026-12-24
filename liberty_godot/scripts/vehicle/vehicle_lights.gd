@@ -20,7 +20,8 @@ func _ready() -> void:
 		if _registered.has(id):
 			continue
 		_registered[id] = true
-		day_night.call("register_emissive", material, NIGHT_ENERGY)
+		# Primera ola: con los haces, que siguen a phase_changed.
+		day_night.call("register_emissive", material, NIGHT_ENERGY, 0)
 
 
 ## Materiales emisivos de las mallas hijas (lentes de faros y pilotos).

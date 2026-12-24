@@ -40,8 +40,9 @@ func _ready() -> void:
 	_sign_material.emission_energy_multiplier = 3.2
 	_build_structure()
 	_build_sign()
-	DayNight.register_emissive(_sign_material, 3.2)
-	DayNight.register_light(_sign_light, 3.2)
+	var wave: int = DayNight.wave_at(global_position)
+	DayNight.register_emissive(_sign_material, 3.2, wave)
+	DayNight.register_light(_sign_light, 3.2, wave)
 
 
 func _physics_process(delta: float) -> void:
