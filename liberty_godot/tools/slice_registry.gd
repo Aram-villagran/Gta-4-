@@ -41,6 +41,8 @@ const LIST := [
 	preload("res://tools/third_person_anim_checks.gd"),
 	preload("res://tools/hito4_base_checks.gd"),
 	preload("res://tools/hito4_arch_checks.gd"),
+	preload("res://tools/node_lifecycle_checks.gd"),
+	preload("res://tools/streaming_lifecycle_checks.gd"),
 ]
 
 

@@ -1,12 +1,13 @@
 extends Node3D
 ## Puesto de control policial que corta una calle con dos patrullas cruzadas.
-## Quien lo instancia fija global_position y rotation.y; su -Z apunta hacia el
+## Quien lo instancia fija global_position y rotation.y, y su -Z apunta hacia el
 ## jugador que llega, así que los oficiales quedan detrás de los coches.
-## Se monta escalonado, un paso por cuadro (tira; crear y añadir cada patrulla;
+## Se monta escalonado, un paso por cuadro (tira, crear y añadir cada patrulla,
 ## un oficial y otro): juntos costaban ~70 ms en un solo cuadro. Va por cuadro y
 ## no por tick de física para que un cuadro lento con varios ticks de recuperación
 ## no acumule pasos.
 
+const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
 const SpikeStrip := preload("res://scripts/world/spike_strip.gd")
 const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
@@ -82,7 +83,7 @@ func _build_cruiser(side: float) -> VehicleBody3D:
 	cruiser.name = "CruiserLeft" if side < 0.0 else "CruiserRight"
 	# Congelado en el sitio: es una barrera, no tráfico circulando.
 	cruiser.freeze = true
-	cruiser.set_physics_process(false)
+	cruiser.set_meta(VehicleAccess.SCENERY, true)
 	cruiser.position = Vector3(CRUISER_OFFSET_X * side,
 		CRUISER_REST_HEIGHT, 0.0)
 	cruiser.rotation.y = PI * 0.5
@@ -93,7 +94,9 @@ func _add_cruiser() -> void:
 	var cruiser := _pending
 	_pending = null
 	add_child(cruiser)
-	# El _ready del vehículo lo registra como tráfico; se corrige después.
+	# El _ready del vehículo lo registra como tráfico y Godot reactiva su proceso al
+	# entrar en el árbol: se corrigen las dos cosas después.
+	cruiser.set_physics_process(false)
 	cruiser.remove_from_group("traffic")
 	cruiser.add_to_group("police")
 	_paint_police_blue(cruiser)
