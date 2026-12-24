@@ -228,5 +228,4 @@ static func _make_shutters(shops: Array[Dictionary]) -> Shutters:
 	node.position = lintel
 	node.multimesh = multimesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.visibility_range_end = 140.0
 	return node

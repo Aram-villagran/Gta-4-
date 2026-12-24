@@ -156,9 +156,11 @@ func _check_rides() -> void:
 		"hito 5: a 80 km/h el tope sacude más, pero no vuelca ni lanza el coche (%s)" % [fast])
 
 
-## Un coche con IA arranca parado ante el tope: lo cruza, y curb_assist no lo empuja.
+## Un coche con IA arranca parado junto al tope y lo cruza. Tan cerca llega a menos de
+## 7 m/s, que es cuando curb_assist actuaría si lo tomara por un bordillo.
 func _check_traffic() -> void:
 	var car := _spawn_car(false)
+	car.position.z = 5.0
 	var assist := 0.0
 	for i in 420:
 		await _tree.physics_frame

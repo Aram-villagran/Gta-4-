@@ -10,8 +10,7 @@ const EPS := 0.02
 const DAY := 120.0
 const NIGHT := 330.0
 const HEADROOM := 2.2
-## Algo más de lo que tarda la cortina en recorrer el hueco.
-const MOVE_SECONDS := 3.0
+const MOVE_SECONDS := 3.0  # algo más de lo que tarda la cortina
 ## Puertas que nada debe tapar: sentido de la cara en Z y medio ancho, por solar.
 const DOORS := [[-1.0, 4.2], [1.0, 4.7]]
 
@@ -115,22 +114,25 @@ func _judge(boxes: Array[AABB], solids: Array[AABB], bad: Dictionary) -> void:
 func _check_signs() -> void:
 	var fits := true
 	var seen := {}
+	var cell: Vector2i = _lib.shop_names.CELL
 	var board: Vector3 = _lib.building_detail_composer.SIGN_SIZE
 	for zone: StringName in _lib.shop_names.NAMES:
 		for i in _lib.shop_names.NAMES[zone].size():
 			seen[_lib.shop_names.NAMES[zone][i]] = true
 			var letters: MeshInstance3D = _lib.shop_names.letters(zone, i)
-			var box := letters.mesh.get_aabb()
-			fits = fits and box.size.x > 0.8 and AABB(-board * 0.5, board).encloses(box)
+			var sheet: Image = letters.mesh.surface_get_material(0).albedo_texture.get_image()
+			var ink := sheet.get_region(Rect2i(Vector2i(0, cell.y * i), cell)).get_used_rect()
+			fits = fits and AABB(-board * 0.5, board).encloses(letters.mesh.get_aabb()) \
+				and sheet.has_mipmaps() and ink.size.x > 150 and Rect2i(Vector2i.ZERO, cell).grow(-1).encloses(ink)
 			letters.free()
-	_check.call(seen.size() == 32 and fits, "hito 5: los 32 nombres de comercio caben en su rótulo")
+	_check.call(seen.size() == 32 and fits, "hito 5: los 32 nombres caben enteros en su rótulo y no se rompen de lejos")
 	var lit: Array = _clock._emissives.map(func(entry: Dictionary) -> Material: return entry["material"].get_ref())
 	var inks: Array = _lib.shop_names._meshes.values().map(func(list: Array) -> Material: return list[0].surface_get_material(0))
 	_check.call(lit.has(_lib.shop_materials.showcase()) and inks.size() == 4 and inks.all(lit.has),
 		"hito 5: vitrinas y letras de los cuatro barrios siguen el ciclo solar")
 
 
-## Vitrinas dibujadas, cortinas colgadas y letreros que hay bajo un nodo.
+## Vitrinas, letreros y cortinas bajo un nodo. Una cortina con alcance destapa la vitrina.
 func _count(root: Node) -> Vector3i:
 	var out := Vector3i.ZERO
 	var inks: Array = _lib.shop_names._meshes.values().reduce(func(all: Array, list: Array) -> Array: return all + list, [])
@@ -138,7 +140,7 @@ func _count(root: Node) -> Vector3i:
 		if node is MeshInstance3D:
 			out.z += int(inks.has(node.mesh))
 		elif node.is_in_group(&"shop_shutters"):
-			out.y += node.multimesh.instance_count
+			out.y += node.multimesh.instance_count * int(node.visibility_range_end == 0.0)
 		elif node is MultiMeshInstance3D and node.multimesh.mesh.surface_get_material(0) == _lib.shop_materials.showcase():
 			out.x += node.multimesh.instance_count
 	return out

@@ -1,8 +1,9 @@
 extends RefCounted
-## Nombres inventados de los comercios de cada barrio y sus letras luminosas. Una
-## malla por nombre, compartida por todos los rótulos que lo repiten, y un material
-## por barrio registrado en el ciclo solar. Las mallas se generan al arrancar: hacerlo
-## al levantar una manzana se comería el presupuesto del streaming.
+## Nombres inventados de los comercios de cada barrio y sus letras luminosas. Una lámina
+## por barrio con sus ocho nombres y un solo material registrado en el ciclo solar. Las
+## letras van en textura con mipmaps, no en malla: a 15 m un trazo de 2 cm ocupa menos de
+## un píxel y se rompe. Se generan al arrancar: hacerlo al levantar una manzana se comería
+## el presupuesto del streaming.
 
 const ShopMaterials := preload("res://scripts/world/shop_materials.gd")
 
@@ -24,10 +25,15 @@ const NAMES := {
 const INKS := {
 	&"centro": Color(1.0, 0.86, 0.58), &"residencial": Color(1.0, 0.96, 0.84),
 	&"industrial": Color(1.0, 0.90, 0.42), &"puerto": Color(0.80, 0.97, 1.0)}
-## Más lejos no se leen.
+## Más lejos el nombre es un borrón de pocos píxeles.
 const VISIBLE_RANGE := 90.0
-## Medio desplazamiento (m) entre los dos trazos de cada letra.
-const STROKE := Vector3(0.011, 0.007, 0.0)
+## Hueco de cada nombre en la lámina (px) y lo que mide en el rótulo (m).
+const CELL := Vector2i(512, 120)
+const QUAD := Vector2(3.4, 0.8)
+const FONT_SIZE := 54
+## Línea base del giro y del nombre dentro del hueco (px).
+const BASELINES: Array[int] = [57, 106]
+const BOLD := 0.6
 
 static var _meshes: Dictionary = {}
 
@@ -38,9 +44,12 @@ static func warm_up() -> void:
 		if _meshes.has(zone):
 			continue
 		var ink := ShopMaterials.glow(INKS[zone])
+		ink.albedo_texture = _make_sheet(NAMES[zone])
+		ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ink.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		var meshes: Array[Mesh] = []
-		for text: String in NAMES[zone]:
-			meshes.append(_make_mesh(text, ink))
+		for i in NAMES[zone].size():
+			meshes.append(_make_mesh(i, NAMES[zone].size(), ink))
 		_meshes[zone] = meshes
 
 
@@ -56,20 +65,47 @@ static func letters(zone: StringName, index: int) -> MeshInstance3D:
 	return node
 
 
-## Se copia a una ArrayMesh porque un TextMesh se regenera entero (0,17 ms) cada vez que
-## entra en el árbol un nodo que lo usa. La copia va a doble trazo: el engrosado de
-## FontVariation deja sin malla las letras de contorno cruzado (la A, la Q).
-static func _make_mesh(text: String, ink: Material) -> ArrayMesh:
-	var source := TextMesh.new()
-	source.text = text
-	source.font = ThemeDB.fallback_font
-	source.font_size = 32
-	source.pixel_size = 0.011
-	source.line_spacing = -10.0
-	source.depth = 0.0
-	source.curve_step = 2.0
+## Los nombres de un barrio, uno debajo de otro, en blanco sobre transparente.
+static func _make_sheet(names: Array) -> ImageTexture:
+	var font := FontVariation.new()
+	font.base_font = ThemeDB.fallback_font
+	font.variation_embolden = BOLD
+	var sheet := Image.create(CELL.x, CELL.y * names.size(), false, Image.FORMAT_LA8)
+	sheet.fill(Color(1.0, 1.0, 1.0, 0.0))
+	for i in names.size():
+		var lines: PackedStringArray = names[i].split("\n")
+		for j in lines.size():
+			_write(sheet, lines[j], font, Vector2(CELL.x * 0.5, CELL.y * i + BASELINES[j]))
+	sheet.generate_mipmaps()
+	return ImageTexture.create_from_image(sheet)
+
+
+## Copia un renglón centrado en `pen` glifo a glifo desde la caché de la fuente: así
+## no hace falta un SubViewport, que en headless no dibuja.
+static func _write(sheet: Image, text: String, font: Font, pen: Vector2) -> void:
+	var server := TextServerManager.get_primary_interface()
+	var line := TextLine.new()
+	line.add_string(text, font, FONT_SIZE)
+	pen.x -= line.get_size().x * 0.5
+	for glyph in server.shaped_text_get_glyphs(line.get_rid()):
+		var rid: RID = glyph["font_rid"]
+		var size := Vector2i(glyph["font_size"], 0)
+		var page := server.font_get_glyph_texture_idx(rid, size, glyph["index"])
+		if page >= 0:
+			sheet.blend_rect(server.font_get_texture_image(rid, size, page),
+				Rect2i(server.font_get_glyph_uv_rect(rid, size, glyph["index"])),
+				Vector2i(pen + server.font_get_glyph_offset(rid, size, glyph["index"])))
+		pen.x += glyph["advance"]
+
+
+## Plano mirando a +Z con el hueco `index` de la lámina.
+static func _make_mesh(index: int, count: int, ink: Material) -> ArrayMesh:
 	var tool := SurfaceTool.new()
-	tool.append_from(source, 0, Transform3D(Basis(), STROKE))
-	tool.append_from(source, 0, Transform3D(Basis(), -STROKE))
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_material(ink)
+	tool.set_normal(Vector3.BACK)
+	for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1),
+			Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+		tool.set_uv(Vector2(corner.x, (index + corner.y) / count))
+		tool.add_vertex(Vector3((corner.x - 0.5) * QUAD.x, (0.5 - corner.y) * QUAD.y, 0.0))
 	return tool.commit()
