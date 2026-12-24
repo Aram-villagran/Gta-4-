@@ -152,7 +152,10 @@ func _advance(delta: float) -> void:
 				_chain = 0.0 if last else CHAIN_WINDOW
 
 func _reset() -> void:
-	_phase = Phase.IDLE; _step = 0; _chain = 0.0; _queued = false
+	_phase = Phase.IDLE
+	_step = 0
+	_chain = 0.0
+	_queued = false
 
 ## Una consulta por golpe: esfera al frente hasta el alcance, filtro por cono
 ## frontal y búfer fijo para no golpear dos veces al mismo cuerpo.
@@ -208,7 +211,8 @@ func _alert(position: Vector3, victim: Node) -> void:
 	var limit := ALERT_RADIUS * ALERT_RADIUS
 	var nearest: Node = null
 	var best := limit
-	for ped in get_tree().get_nodes_in_group("pedestrians"):
+	for ped in get_tree().get_nodes_in_group("pedestrians") \
+			+ get_tree().get_nodes_in_group("npc_figurants"):
 		if ped == victim or not is_instance_valid(ped) or not (ped is Node3D) or _inactive(ped):
 			continue
 		var d2 := position.distance_squared_to((ped as Node3D).global_position)

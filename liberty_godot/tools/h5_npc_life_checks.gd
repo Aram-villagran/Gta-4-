@@ -7,7 +7,7 @@ const CityConfig := preload("res://scripts/world/city_config.gd")
 const Spots := preload("res://scripts/pedestrian/npc_social_spots.gd")
 const Solver := preload("res://scripts/pedestrian/npc_bark_solver.gd")
 const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
-const Steps := preload("res://tools/h5_npc_life_steps.gd")
+const Steps := preload("res://tools/h5_npc_life_cases.gd")
 const NAMES: Array[StringName] = [&"centro", &"residencial", &"industrial", &"puerto"]
 const PLACES := {&"residencial": Vector3(-375, 1.1, 17), &"industrial": Vector3(-25, 1.1, 318),
 	&"puerto": Vector3(275, 1.1, 117), &"centro": Vector3(10, 1.1, 16)}

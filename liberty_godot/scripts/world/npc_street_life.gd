@@ -46,6 +46,8 @@ const DOWN_FEAR := 15.0
 ## Coche del jugador casi encima de la banqueta: velocidad (m/s) y distancia (m).
 const SWERVE_SPEED := 8.0
 const SWERVE_GAP := 3.2
+## Medio ancho (m) de una pareja: nadie aparece asomando por el borde de la vista.
+const HALF_CREW := 1.5
 
 
 class Crew:
@@ -112,6 +114,9 @@ func refresh() -> void:
 	if here.distance_to(_last) > JUMP:
 		_arrived = _tick + ARRIVE
 	_last = here
+	for crew in _crews:  # nadie sigue platicando solo: si uno se va, el otro también
+		if crew.members[0].posed != crew.members[1].posed:
+			for npc in crew.members: npc.trigger_panic()
 	if _tick < _arrived:
 		_blocked.clear()
 		for _i in _spots.size():
@@ -164,7 +169,7 @@ func _move_one(here: Vector3, focus: Vector3, camera: Camera3D, any: bool) -> vo
 			far = d
 	if spot.is_empty() or crew == null:
 		return
-	if not _seat(crew, spot):
+	if not _seat(crew, spot, here, camera, any):
 		_blocked[spot["id"]] = _tick + RETRY
 
 
@@ -184,18 +189,22 @@ func _movable(crew: Crew, here: Vector3, camera: Camera3D, any: bool) -> bool:
 		if not npc.is_idle() or not (any or not npc.visible
 				or _hidden(npc.global_position, here, camera)):
 			return false
-	return true
+	return any or not crew.engine.visible or _hidden(crew.engine.global_position, here, camera)
 
 
 func _hidden(at: Vector3, here: Vector3, camera: Camera3D) -> bool:
-	return at.distance_to(here) > HIDE_RANGE or not SimLevels.is_visible(camera, at + Vector3.UP)
+	var head := at + Vector3.UP
+	var side := camera.global_basis.x * HALF_CREW if camera != null else Vector3.ZERO
+	return at.distance_to(here) > HIDE_RANGE or not (SimLevels.is_visible(camera, head)
+		or SimLevels.is_visible(camera, head - side) or SimLevels.is_visible(camera, head + side))
 
 
-## Primera colocación del punto con banqueta firme y sitio para todos.
-func _seat(crew: Crew, spot: Dictionary) -> bool:
+## Primera colocación fuera de la vista con banqueta firme y sitio para todos.
+func _seat(crew: Crew, spot: Dictionary, here: Vector3, camera: Camera3D, any: bool) -> bool:
 	var kind: int = spot["kind"]
 	for option: Transform3D in spot["options"]:
-		if not _fits(option, kind) or _crowded(option.origin, crew):
+		if not (any or _hidden(option.origin, here, camera)) or not _fits(option, kind) \
+				or _crowded(option.origin, crew):
 			continue
 		for i in CREW_SIZE:
 			var post: Array = Spots.POSTS[kind][i]

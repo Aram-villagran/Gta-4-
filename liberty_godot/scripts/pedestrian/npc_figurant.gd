@@ -6,6 +6,9 @@ extends "res://scripts/pedestrian/pedestrian_ai.gd"
 ##
 ## Vive en su propio grupo: SimDirector movería a pie a los del grupo
 ## "pedestrians" lejanos y las pruebas y la tormenta cuentan esa población.
+## shortcut: no llaman a la policía por un disparo ni sirven de escudo humano
+## (witness_system.gd y human_shield.gd solo miran ese grupo), ampliarlo allí si
+## el jugador lo echa en falta.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const StreetClothes := preload("res://scripts/pedestrian/npc_street_clothes.gd")
