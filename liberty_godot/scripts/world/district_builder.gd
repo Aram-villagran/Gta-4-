@@ -14,6 +14,8 @@ const Economy := preload("res://scripts/world/district_economy_solver.gd")
 const FacadeAccess := preload("res://scripts/world/facade_access.gd")
 const ClubFacade := preload("res://scripts/world/club_facade.gd")
 const Building := preload("res://scripts/world/building_variety_solver.gd")
+const ChunkBuilder := preload("res://scripts/world/chunk_builder.gd")
+const LightWaves := preload("res://scripts/world/light_waves.gd")
 
 const BLOCK_SIZE := 36.0
 const STREET_WIDTH := 14.0
@@ -34,8 +36,6 @@ var _asphalt: StandardMaterial3D
 var _concrete: StandardMaterial3D
 var _roof: StandardMaterial3D
 var _paint: StandardMaterial3D
-var _facades: Array[StandardMaterial3D] = []
-var _neons: Array[StandardMaterial3D] = []
 var _light_budget := 8
 
 
@@ -75,25 +75,6 @@ func _build_materials() -> void:
 	_concrete = PbrMaterials.sidewalk()
 	_roof = PbrMaterials.roof()
 	_paint = _material(Color(0.82, 0.82, 0.78), 0.55, 0.0)
-	_facades = [
-		PbrMaterials.facade(0),
-		PbrMaterials.facade(1),
-		PbrMaterials.facade(2),
-	]
-	var neon_colors: Array[Color] = [
-		Color(0.95, 0.32, 0.55),
-		Color(0.30, 0.78, 1.00),
-		Color(1.00, 0.66, 0.28),
-	]
-	for color in neon_colors:
-		var neon := StandardMaterial3D.new()
-		neon.albedo_color = Color(0.05, 0.05, 0.06)
-		neon.roughness = 0.35
-		neon.emission_enabled = true
-		neon.emission = color
-		neon.emission_energy_multiplier = 3.5
-		DayNight.register_emissive(neon, 3.5, _facades.size() + _neons.size())
-		_neons.append(neon)
 
 
 func _material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
@@ -131,7 +112,8 @@ func _build_buildings(center: Vector3, col: int, row: int) -> void:
 		var size := Vector3(plan.x, height, plan.y)
 		var base := center + Building.LOT_OFFSETS[index] \
 			+ Vector3(0.0, SIDEWALK_HEIGHT + height * 0.5, 0.0)
-		var facade: StandardMaterial3D = _facades[Building.facade_slot(col, row, index)]
+		var facade := PbrMaterials.facade(Building.facade_slot(col, row, index),
+			LightWaves.cell_wave(col, row))
 		_add_static_box("Building_%d" % index, size, base, facade)
 		# Misma caja maciza que el edificio, solo para occlusion culling.
 		Occluders.add_box(self, size, base)
@@ -158,7 +140,8 @@ func _add_access(base: Vector3, size: Vector3, col: int, row: int) -> void:
 ## `lot` = (col, row, solar): el color y la luz salen del hash del solar.
 func _add_neon_band(base: Vector3, size: Vector3, lot: Vector3i) -> void:
 	var tint: float = Building.hash01(lot.x, lot.y, lot.z, Building.SALT_NEON_COLOR)
-	var neon: StandardMaterial3D = _neons[int(tint * float(_neons.size())) % _neons.size()]
+	var wave := LightWaves.cell_wave(lot.x, lot.y)
+	var neon := ChunkBuilder.neon(tint, wave)
 	var band := Vector3(size.x * 0.62, 0.24, 0.14)
 	var position3 := base + Vector3(0.0, -size.y * 0.5 + 3.4, -size.z * 0.5 - 0.09)
 	_add_box(band, position3, neon)
@@ -176,7 +159,7 @@ func _add_neon_band(base: Vector3, size: Vector3, lot: Vector3i) -> void:
 		light.distance_fade_length = 15.0
 		light.distance_fade_shadow = 15.0
 		add_child(light)
-		DayNight.register_light(light, 1.8, _facades.size() + _neons.find(neon))
+		DayNight.register_light(light, 1.8, wave)
 		_light_budget -= 1
 
 

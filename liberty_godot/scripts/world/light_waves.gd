@@ -6,6 +6,7 @@ extends RefCounted
 ## coste por cuadro es una comparación.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const ChunkBatchQueue := preload("res://scripts/world/chunk_batch_queue.gd")
 
 const WAVES := 8
 ## Segundos entre el arranque de dos olas seguidas y lo que tarda una en encender.
@@ -35,6 +36,14 @@ func _init() -> void:
 static func wave_at(position3: Vector3) -> int:
 	var block := CityConfig.chunk_at(position3)
 	return posmod(block.x + block.y, WAVES)
+
+
+## Ola de lo que se dibuja por lotes (ventanas, neones y farolas exteriores): la de su
+## celda, no la de su manzana. Así cada celda conserva un solo material por aspecto y
+## el escalonado no añade llamadas de dibujo al streaming.
+static func cell_wave(col: int, row: int) -> int:
+	var cell := ChunkBatchQueue.cell_of(Vector2i(col, row)) * ChunkBatchQueue.CELL_BLOCKS
+	return posmod(cell.x + cell.y, WAVES)
 
 
 ## Nivel 0..1 de una ola a los segundos dados del anochecer y del amanecer (negativos

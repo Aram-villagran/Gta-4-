@@ -4,6 +4,7 @@ extends Node
 ## o se avanza a mano y vuelve a su valor. Cabe en un cuadro.
 
 const Waves := preload("res://scripts/world/light_waves.gd")
+const CityConfig := preload("res://scripts/world/city_config.gd")
 # Ruta y no preload: compilarlo antes de los autoloads rompe el arranque.
 const BUILDER_PATH := "res://scripts/world/chunk_builder.gd"
 const DAY := 60.0
@@ -13,6 +14,7 @@ const FRAME := 0.1
 var _check: Callable = Callable()
 var _tree: SceneTree = null
 var _cycle: Node = null
+var _district: Node = null
 var _lamps: Array[Node] = []
 var _done := false
 
@@ -20,6 +22,7 @@ var _done := false
 func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_tree = tree
 	_check = check_cb
+	_district = district
 	_lamps = district.find_children("LampLight", "OmniLight3D", true, false)
 
 
@@ -37,6 +40,8 @@ func advance(_delta: float) -> void:
 	_check_frames()
 	_check_idle()
 	_check_outer_lamps()
+	_check_windows()
+	_check_core()
 	_cycle.set_time(hour)
 
 
@@ -132,3 +137,52 @@ func _check_outer_lamps() -> void:
 		glows.append(head.emission_energy_multiplier if batches.has(head) else -1.0)
 	_check.call(glows.min() > 0.0 and glows.max() > glows.min() * 2.0,
 		"h5 olas: las farolas exteriores encienden celda a celda, un material por celda %s" % [glows])
+
+
+## Brillo de una ola con esa energía de noche, a la hora fijada.
+func _glow(wave: int, base: float) -> float:
+	var level := Waves.wave_level(wave, _cycle.time_of_day - _cycle.LIGHTS_ON, -1.0)
+	return snappedf(base * lerpf(Waves.DAY_GLOW, 1.0, level), 0.001)
+
+
+## Ventanas y neones: el edificio enciende con su celda, no por textura ni por color.
+func _check_windows() -> void:
+	var builder: GDScript = load(BUILDER_PATH)
+	var right := true
+	var seen := {}
+	for method in ["fill_batches", "fill_low_batches"]:
+		for col in range(-3, 4, 3):
+			var batches := {}
+			for row in 3:
+				builder.call(method, col, 3 + row, batches)
+			var wave := Waves.cell_wave(col + 2, 5)
+			for material: StandardMaterial3D in batches:
+				if material.emission_enabled and _cycle._lights.has(material):
+					var base := 1.4 if material.emission_texture != null else \
+						(3.5 if material.albedo_color.r < 0.1 else 4.0)
+					var glow := snappedf(material.emission_energy_multiplier, 0.001)
+					right = right and glow == _glow(wave, base)
+					seen["%s %.1f %.3f" % [method, base, glow]] = true
+	_check.call(right and seen.size() >= 9,
+		"h5 olas: ventanas y neones exteriores encienden por celda, también a lo lejos %s" % [seen.keys()])
+
+
+## El centro son dos celdas de streaming: olas 0 y 3.
+func _check_core() -> void:
+	# Con la primera ola a medias, las tres primeras dan valores distintos.
+	_cycle.set_time(_cycle.LIGHTS_ON + Waves.WAVE_GAP * 1.2)
+	var core := {}
+	for batch: MultiMeshInstance3D in _district.find_children("StaticBatch_*", "MultiMeshInstance3D", true, false):
+		var wall := (batch.multimesh.mesh as BoxMesh).material as StandardMaterial3D
+		if wall != null and wall.emission_enabled and wall.emission_texture != null:
+			core[snappedf(wall.emission_energy_multiplier, 0.001)] = true
+	var paired := true
+	var neons := _district.find_children("NeonLight_*", "OmniLight3D", true, false)
+	for light: OmniLight3D in neons:
+		var block := CityConfig.chunk_at(light.global_position)
+		var level := Waves.wave_level(Waves.cell_wave(block.x, block.y),
+			_cycle.time_of_day - _cycle.LIGHTS_ON, -1.0)
+		paired = paired and is_equal_approx(light.light_energy, 1.8 * level)
+	_check.call(core.size() == 2 and core.has(_glow(0, 1.4)) and core.has(_glow(3, 1.4)) \
+		and paired and not neons.is_empty(),
+		"h5 olas: en el centro, ventanas y %d luces de neón van con su celda %s" % [neons.size(), core.keys()])
