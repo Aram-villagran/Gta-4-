@@ -105,7 +105,7 @@ func _store_rob() -> void:
 	_wanted.call("clear_wanted")
 	await _wait(1)
 
-## [110] El empeño paga la chatarra y vende munición; nunca cobra de más.
+## [110] El empeño paga la chatarra y vende munición. Nunca cobra de más.
 func _pawn_trade() -> void:
 	print("[110] 4D: compraventa en la casa de empeño")
 	var pawn: Node = _world.get_node_or_null("PawnShop") if _world != null else null
@@ -224,7 +224,7 @@ func _markers() -> void:
 				found += 1
 	_check.call(found == LOCALES.size(),
 		"los cuatro locales aparecen en el radar con su color (%d)" % found)
-## [115] Morir borra la búsqueda; un crimen posterior la vuelve a subir.
+## [115] Morir borra la búsqueda. Un crimen posterior la vuelve a subir.
 func _death_clears_wanted() -> void:
 	print("[115] 4D: la búsqueda se borra al morir")
 	if _wanted == null or _signals == null:

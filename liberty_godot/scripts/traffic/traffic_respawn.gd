@@ -205,7 +205,7 @@ static func _recycle_priority(candidate: Vector4, player_pos: Vector3,
 
 
 ## Rayo al suelo en el punto candidato para no colocar el coche en el aire ni
-## sobre el agua; devuelve el punto a 1 m del suelo o Vector3.ZERO si falla.
+## sobre el agua. Devuelve el punto a 1 m del suelo o Vector3.ZERO si falla.
 static func _ground_spawn(space_state: PhysicsDirectSpaceState3D, point: Vector3) -> Vector3:
 	var query := PhysicsRayQueryParameters3D.create(
 		point + Vector3(0.0, 5.0, 0.0), point + Vector3(0.0, -10.0, 0.0))

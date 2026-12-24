@@ -78,7 +78,7 @@ func _physics_process(delta: float) -> void:
 	elif _hub_text != "": hud.set_prompt(_hub_text)
 	else: hud.set_prompt("")
 
-## Barrido de candidatos a ~10 Hz; entre ticks se reutiliza lo cacheado.
+## Barrido de candidatos a ~10 Hz. Entre ticks se reutiliza lo cacheado.
 func _refresh_near() -> void:
 	_garage_text = _garage_prompt()
 	_hub_text = _interact_prompt()
@@ -239,7 +239,7 @@ func _eject_driver(vehicle) -> bool:
 	return true
 
 ## Eyección por parabrisas: el protagonista real sale despedido por delante del
-## cofre y la cámara vuelve al peatón; el ragdoll solo nace si el golpe lo mata.
+## cofre y la cámara vuelve al peatón. El ragdoll solo nace si el golpe lo mata.
 func _on_ejected(direction: Vector3, vehicle) -> void:
 	if vehicle != _vehicle:
 		return

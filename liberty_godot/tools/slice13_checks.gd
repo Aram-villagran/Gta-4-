@@ -268,8 +268,7 @@ func _silhouette() -> void:
 	_check.call(builder != null, "traffic_factory carga en runtime")
 	if builder == null:
 		return
-	var orphans_before := int(Performance.get_monitor(
-		Performance.OBJECT_ORPHAN_NODE_COUNT))
+	var orphans_before := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	var car = builder.create("corolla")
 	_check.call(car is VehicleBody3D, "la fábrica crea un corolla de catálogo")
 	if car == null:
@@ -293,8 +292,7 @@ func _silhouette() -> void:
 		"el Chassis conserva pintura %s (VehicleSilhouette %s)"
 		% [paint_name, "conectada" if paint is ShaderMaterial else "pendiente"])
 	car.free()
-	var orphans_after := int(Performance.get_monitor(
-		Performance.OBJECT_ORPHAN_NODE_COUNT))
+	var orphans_after := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	_check.call(not is_instance_valid(car) and orphans_after <= orphans_before,
 		"el coche de prueba se libera sin huérfanos (%d -> %d)"
 		% [orphans_before, orphans_after])

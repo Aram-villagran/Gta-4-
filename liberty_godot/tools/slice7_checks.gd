@@ -1,46 +1,9 @@
-extends Node
+extends "res://tools/slice7_base.gd"
 ## Rebanada 7: puerto, tren elevado, túnel, comercios, carrera nocturna, clima,
 ## parkour, frenesí y récords. Los módulos viven bajo Slice7World del distrito.
-const FACTORY := "res://scripts/vehicle/traffic_factory.gd"
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
-var _tree: SceneTree = null; var _check: Callable = Callable()
-var _signals: Node = null; var _money: Node = null; var _wanted: Node = null
-var _player = null; var _world = null; var _hub = null
-var _district = null
-var _harbor = null; var _train = null; var _tunnel = null
-var _store = null; var _safehouse = null; var _economy = null
-var _race = null; var _weather = null; var _mayhem = null
-var _records = null; var _parkour = null
-var _steps: Array = []; var _step := 0; var _wait := 0.0
-var _cars: Array = []; var _water_car = null; var _train_car = null
-var _race_car = null; var _slide_car = null
-var _driven_car = null
-var _money_before := 0; var _days_before := 0.0; var _stars_before := 0
 func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
-	_tree = tree; _check = check_cb
-	_district = district
-	_signals = tree.root.get_node_or_null("GlobalSignals")
-	_money = tree.root.get_node_or_null("GlobalMoney")
-	_wanted = tree.root.get_node_or_null("WantedManager")
-	_records = tree.root.get_node_or_null("RecordsManager")
-	_player = tree.get_first_node_in_group("player")
-	_world = district.get_node_or_null("Slice7World")
-	if _world != null:
-		_harbor = _world.get_node_or_null("HarborWater")
-		_train = _world.get_node_or_null("ElevatedTrain")
-		_tunnel = _world.get_node_or_null("Tunnel")
-		_store = _world.get_node_or_null("GunStore")
-		_safehouse = _world.get_node_or_null("Safehouse")
-		_economy = _world.get_node_or_null("StreetEconomy")
-		_race = _world.get_node_or_null("StreetRace")
-		_weather = _world.get_node_or_null("WeatherSystem")
-		_mayhem = _world.get_node_or_null("MayhemMode")
-		_hub = _world.get_node_or_null("InteractHub")
-	_parkour = _player.get_node_or_null("Parkour") if _player != null else null
-	_calm_police()
-	if _player != null:
-		_player.active = true; _player.visible = true; _player.set_collision_enabled(true)
-		_player.global_position = Vector3(0.0, 1.0, 0.0)
+	super.bind(tree, district, check_cb)
 	_steps = [
 		[_presence, 0.1], [_harbor_enter, 4.2], [_harbor_sunk, 0.1],
 		[_harbor_swim, 0.15], [_harbor_dock, 0.2],
@@ -53,33 +16,6 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 		[_parkour_slide, 0.15], [_mayhem_run, 0.1], [_records_check, 0.0],
 		[_cleanup, 0.05],
 	]
-func finished() -> bool:
-	return not _check.is_null() and _step >= _steps.size() and _wait <= 0.0
-func advance(delta: float) -> void:
-	if _check.is_null():
-		return
-	_wait -= delta
-	if _wait > 0.0:
-		return
-	while _step < _steps.size():
-		var step: Array = _steps[_step]
-		_step += 1
-		(step[0] as Callable).call()
-		_wait = step[1]
-		if _wait > 0.0:
-			return
-func _calm_police() -> void:
-	_wanted.clear_wanted()
-	for node in _tree.get_nodes_in_group("police") + _tree.get_nodes_in_group("police_officers"):
-		node.queue_free()
-	var spawner = _world.get_parent().get_node_or_null("PoliceSpawner") if _world != null else null
-	if spawner != null: spawner.set_process(false)
-func _make_car(kind: String, position3: Vector3):
-	var car = load(FACTORY).create(kind)
-	_tree.root.add_child(car)
-	car.global_position = position3
-	_cars.append(car)
-	return car
 func _presence() -> void:
 	print("[30] Módulos de la Rebanada 7 presentes")
 	_check.call(_world != null, "el distrito monta los módulos de la Rebanada 7")
@@ -150,7 +86,8 @@ func _tunnel_exit() -> void:
 	_check.call(not _tunnel.is_inside(_player.global_position), "la avenida queda fuera del túnel")
 func _store_buy() -> void:
 	print("[34] Armería clandestina")
-	_money.add(2000); _player.armor = 0.0
+	_money.add(2000)
+	_player.armor = 0.0
 	_money_before = _money.money
 	var armor_msg: String = _store.buy("armor", _player)
 	_check.call(armor_msg.contains("Chaleco") and _player.armor >= 100.0,
@@ -184,7 +121,8 @@ func _safehouse_car() -> void:
 	_check.call(not car.freeze, "al salir el coche vuelve a rodar")
 func _economy_buy() -> void:
 	print("[36] Economía callejera: perritos y cajeros")
-	_player.health = 50.0; _money.add(100)
+	_player.health = 50.0
+	_money.add(100)
 	_money_before = _money.money
 	_check.call(_economy.buy_hotdog(_player), "el carrito vende un perrito por $13")
 	_check.call(_player.health >= 74.0, "el perrito cura un 25 % de salud")
@@ -196,7 +134,8 @@ func _economy_buy() -> void:
 	_wanted.set_stars(0)
 func _race_start() -> void:
 	print("[37] Carrera nocturna de neón")
-	_race.set_night_override(true); _money.add(1000)
+	_race.set_night_override(true)
+	_money.add(1000)
 	_race_car = _make_car("sports", _race.start_position() + Vector3(0.0, 1.0, 2.0))
 	_race_car.add_to_group("player_vehicle")
 	_player.global_position = _race.start_position()
@@ -279,21 +218,27 @@ func _records_check() -> void:
 	_check.call(_records.best("cars_destroyed") == 7.0, "el récord se consulta")
 	_check.call(_records.save(), "los récords se escriben en disco")
 	_check.call(FileAccess.file_exists("user://liberty_records_test.json"), "el JSON existe")
-	_records.reset(); _records.load_records()
+	_records.reset()
+	_records.load_records()
 	_check.call(_records.best("cars_destroyed") == 0.0, "reset borra la marca")
 	_check.call(_records.summary().contains("Récords"), "la consola resume los récords")
-	_records.reset(); _records.set_path(original)
+	_records.reset()
+	_records.set_path(original)
 func _cleanup() -> void:
 	if _weather != null: _weather.set_storm(false)
 	if _mayhem != null: _mayhem.end_mayhem()
 	if _wanted != null: _wanted.set_stars(0)
 	if _signals != null:
-		_signals.k9_enabled = false; _signals.melee_mode = false
+		_signals.k9_enabled = false
+		_signals.melee_mode = false
 	if _player != null:
 		_player.global_position = Vector3(0.0, 1.0, 0.0)
-		_player.velocity = Vector3.ZERO; _player.swimming = false
+		_player.velocity = Vector3.ZERO
+		_player.swimming = false
 		if _player.is_dead():
-			_player.revive(); _player.visible = true; _player.set_collision_enabled(true)
+			_player.revive()
+			_player.visible = true
+			_player.set_collision_enabled(true)
 	for node in _cars:
 		if node != null and is_instance_valid(node): node.free()
 	Engine.time_scale = 1.0

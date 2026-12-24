@@ -62,7 +62,7 @@ func get_prompt(player = null) -> String:
 	if _outside_distance(actor) > INTERACT_RANGE:
 		return ""
 	return "E — Entrar a la casa de empeño"
-## Entra desde la calle; dentro ejecuta el puesto más cercano o sale.
+## Entra desde la calle. Dentro ejecuta el puesto más cercano o sale.
 func interact(player = null) -> String:
 	var actor = _resolve_player(player)
 	if actor == null:
@@ -75,7 +75,7 @@ func interact(player = null) -> String:
 func inside() -> bool: return _inside
 func interior() -> Node3D: return _interior
 func door_position() -> Vector3: return to_global(DOOR_OFFSET)
-## Recarga todas las armas del jugador; solo cobra si el sistema existe.
+## Recarga todas las armas del jugador. Solo cobra si el sistema existe.
 func buy_ammo(player = null) -> String:
 	var actor = _resolve_player(player)
 	if actor == null:
@@ -87,7 +87,7 @@ func buy_ammo(player = null) -> String:
 		return "No tienes dinero"
 	weapons.call("refill_ammo")
 	return "Munición recargada"
-## Chaleco pesado al máximo; se rechaza sin cobro si ya está lleno.
+## Chaleco pesado al máximo. Se rechaza sin cobro si ya está lleno.
 func buy_heavy_vest(player = null) -> String:
 	var actor = _resolve_player(player)
 	if actor == null:

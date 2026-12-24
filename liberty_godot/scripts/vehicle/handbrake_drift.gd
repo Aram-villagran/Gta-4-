@@ -27,7 +27,7 @@ var _limit_braking := false
 var _recovery_left := 0.0
 
 
-## Elige el perfil una sola vez; el tick físico solo lee números.
+## Elige el perfil una sola vez: el tick físico solo lee números.
 func configure(vehicle_class: String, own_sedan: bool) -> void:
 	var profile := MxDifferentialTuning.OWN_SEDAN if own_sedan \
 		else MxDifferentialTuning.profile_for(vehicle_class)

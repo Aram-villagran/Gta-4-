@@ -107,7 +107,7 @@ func _refresh_vehicle(delta: float):
 	return _cached_vehicle
 
 
-## Recorrido único del grupo; AiScheduler reutiliza la lista cacheada del frame.
+## Recorrido único del grupo: AiScheduler reutiliza la lista cacheada del frame.
 func _find_vehicle():
 	for node in AiScheduler.nodes(&"vehicles"):
 		if not is_instance_valid(node):

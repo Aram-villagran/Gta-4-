@@ -30,7 +30,7 @@ class HotDogCart extends StaticBody3D:
 		add_to_group("interactables")
 		_build()
 	func _build() -> void:
-		# El carrito se desplaza; UV de malla para que la textura no resbale.
+		# El carrito se desplaza: UV de malla para que la textura no resbale.
 		var metal := PbrMaterials.metal_uv(1.5)
 		var wood := PbrMaterials.wood_uv(1.5)
 		var red := metal.duplicate() as StandardMaterial3D
@@ -161,7 +161,7 @@ class CashMachine extends StaticBody3D:
 		instance.position = pos
 		add_child(instance)
 func _init() -> void: add_to_group("street_economy")
-## Coloca el módulo en el mundo; la geometría local se mueve con el nodo.
+## Coloca el módulo en el mundo: la geometría local se mueve con el nodo.
 func setup(anchor: Vector3 = Vector3.ZERO) -> void:
 	_anchor = anchor
 	position = anchor
@@ -219,7 +219,7 @@ func _on_explosion(pos: Vector3, _radius: float, damage: float) -> void:
 		if atm.global_position.distance_to(pos) <= BLAST_RANGE:
 			_hit_atm(atm, maxf(damage, 0.0))
 func _live_atms() -> Array: return _atms.filter(func(a): return is_instance_valid(a) and not a.is_destroyed())
-## Aplica daño a un cajero propio; true si queda destruido.
+## Aplica daño a un cajero propio. Devuelve true si queda destruido.
 func _hit_atm(atm, damage: float) -> bool:
 	if not is_instance_valid(atm) or not _atms.has(atm) or atm.is_destroyed():
 		return false
@@ -236,7 +236,7 @@ func _hit_atm(atm, damage: float) -> bool:
 	WantedManager.set_stars(mini(6, WantedManager.stars + 2))
 	return true
 ## Explosión solo visual: esferas incandescentes que crecen y una luz que se
-## apaga; se libera sola, sin explosión física real ni timers.
+## apaga. Se libera sola, sin explosión física real ni timers.
 func _spawn_boom(center: Vector3) -> void:
 	var effect := Node3D.new()
 	effect.position = center

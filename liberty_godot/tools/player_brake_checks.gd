@@ -111,7 +111,7 @@ func _brake(kind: String, maneuver: String) -> void:
 	await _wait(2)
 
 
-## Piso de guiñada al segundo, aún ganando ángulo; a los dos, deriva asentada. Uno más tras soltar.
+## Piso de guiñada al segundo, aún ganando ángulo. A los dos, deriva asentada. Uno más tras soltar.
 func _release(kind: String) -> void:
 	var car := await _spawn(kind)
 	var keys: Array = MANEUVERS["mano+A"]

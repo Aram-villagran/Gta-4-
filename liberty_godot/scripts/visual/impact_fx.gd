@@ -93,12 +93,7 @@ static func _emit(parent: Node, position3: Vector3, normal: Vector3, color: Colo
 	mat.gravity = Vector3(0, -9.8, 0)
 	mat.scale_min = scale_min
 	mat.scale_max = scale_max
-	var ramp := Gradient.new()
-	ramp.set_color(0, color)
-	ramp.set_color(1, Color(color.r, color.g, color.b, 0.0))
-	var texture := GradientTexture1D.new()
-	texture.gradient = ramp
-	mat.color_ramp = texture
+	mat.color_ramp = _fade_ramp(color)
 	particles.process_material = mat
 	ParticleFX.apply(particles, 0.09 * maxf(scale_max, 1.0))
 
@@ -110,6 +105,16 @@ static func _emit(parent: Node, position3: Vector3, normal: Vector3, color: Colo
 	timer.timeout.connect(particles.queue_free.bind())
 	particles.add_child(timer)
 	timer.start()
+
+
+## Rampa que va del color opaco a transparente durante la vida de la partícula.
+static func _fade_ramp(color: Color) -> GradientTexture1D:
+	var ramp := Gradient.new()
+	ramp.set_color(0, color)
+	ramp.set_color(1, Color(color.r, color.g, color.b, 0.0))
+	var texture := GradientTexture1D.new()
+	texture.gradient = ramp
+	return texture
 
 
 ## Pieza desprendida del vehículo con física temporal.
