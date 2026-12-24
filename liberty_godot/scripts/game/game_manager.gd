@@ -44,6 +44,7 @@ func _ready() -> void:
 	_club_scene = load("res://scenes/interior/nightclub.tscn")
 	GlobalSignals.vehicle_destroyed.connect(_on_vehicle_destroyed)
 	GlobalSignals.vehicle_sunk.connect(_on_vehicle_sunk)
+	GlobalSignals.player_respawned.connect(_leave_parked_vehicle)
 	_setup_systems()
 
 ## Módulos de las Rebanadas 6 y 7: policía, emergencias, testigos y expansión.
@@ -149,6 +150,7 @@ func _toggle_action() -> void:
 	elif _vehicle != null:
 		if _hub_requires_vehicle():
 			_interact()
+			_leave_parked_vehicle()
 		else:
 			_exit_vehicle()
 	elif VehicleAccess.can_board(_near):
@@ -157,6 +159,12 @@ func _toggle_action() -> void:
 		_enter_club()
 	elif _interact_prompt() != "":
 		_interact()
+
+## El piso franco, el taller y el hospital dejan al jugador a pie (active) sin saber
+## si conducía: sin soltar el coche aquí, el asiento lo arrastraba de vuelta.
+func _leave_parked_vehicle() -> void:
+	if player.active and is_instance_valid(_vehicle):
+		_release_driven_vehicle(_vehicle, VehicleAccess.PARK_BRAKE, player.global_position, Vector3.ZERO)
 
 func _nearest_vehicle():
 	var best = null

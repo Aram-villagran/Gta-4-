@@ -1,6 +1,7 @@
 extends RefCounted
-## Mobiliario de acera de las manzanas del streaming (Slice 11): bancos, pilas
-## de cajas e hidrante según PropDensitySolver. Todo cae en franjas libres de la
+## Mobiliario fijo de acera de las manzanas del streaming (Slice 11): bancos y
+## pilas de cajas según PropDensitySolver. El hidrante, la primera pila y lo
+## demás que se rompe lo monta outer_prop_bridge.gd. Todo cae en franjas libres de la
 ## acera, fuera de los solares de BuildingVarietySolver y lejos de las farolas
 ## (LAMP_INSET). Solo son cajas: la malla va a los lotes compartidos por
 ## material y la colisión son formas del cuerpo Solid de la manzana, así que no
@@ -30,7 +31,6 @@ const CRATE_PITCH := 3.0
 
 ## Hidrante pegado al bordillo, a HYDRANT_ALONG del centro del lado elegido.
 ## Los lados giran en sentido horario: 0 norte, 1 este, 2 sur, 3 oeste.
-const HYDRANT_SIZE := Vector3(0.36, 0.8, 0.36)
 const HYDRANT_INSET := HALF_BLOCK - CURB_GAP
 const HYDRANT_ALONG := 8.0
 
@@ -42,7 +42,6 @@ const PLANT_SIZE := Vector3(1.0, 0.6, 0.8)
 
 static var _bench_mat: StandardMaterial3D
 static var _crate_mat: StandardMaterial3D
-static var _hydrant_mat: StandardMaterial3D
 static var _metal_mat: StandardMaterial3D
 static var _leaf_mat: StandardMaterial3D
 
@@ -54,14 +53,11 @@ static func pieces(col: int, row: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i in Props.bench_count(col, row):
 		_append_bench(out, center, Vector3(BENCH_X[i], 0.0, BENCH_Z))
-	for i in Props.crate_cluster_count(col, row):
+	for i in range(1, Props.crate_cluster_count(col, row)):
 		_append_stack(out, center, Vector3(CRATE_X0 + CRATE_PITCH * float(i), 0.0, CRATE_Z),
 			CRATE_BASE, CRATE_TOP, crate_material(), crate_material())
 	for slot in Profile.slot_count(col, row):
 		_append_slot(out, center, slot, Profile.slot_kind(col, row, slot))
-	var spot := hydrant_local(Props.hydrant_side(col, row))
-	out.append(_piece(HYDRANT_SIZE, _on_sidewalk(center, spot, HYDRANT_SIZE),
-		hydrant_material(), true))
 	return out
 
 
@@ -129,12 +125,6 @@ static func crate_material() -> StandardMaterial3D:
 	if _crate_mat == null:
 		_crate_mat = _flat(Color(0.52, 0.40, 0.24), 0.9)
 	return _crate_mat
-
-
-static func hydrant_material() -> StandardMaterial3D:
-	if _hydrant_mat == null:
-		_hydrant_mat = _flat(Color(0.62, 0.08, 0.06), 0.45)
-	return _hydrant_mat
 
 
 static func metal_material() -> StandardMaterial3D:
