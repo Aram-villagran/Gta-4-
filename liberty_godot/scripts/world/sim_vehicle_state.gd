@@ -9,6 +9,11 @@ const UMBRAL_PARADO := 0.3
 const TIEMPO_ATASCADO := 4.0
 const RETENCION_RECUPERACION := 1.0
 const UMBRAL_APROXIMACION := 9.0
+## Cola de coches congelados: de centro a centro (el camión mide 6,4 m), medio
+## ancho del carril (m) y frenada (m/s²).
+const PASO_COLA := 7.0
+const CARRIL_COLA := 2.0
+const FRENADA_COLA := 3.5
 
 
 ## Límite de velocidad de los semáforos que afectan al coche (regulate en
@@ -49,6 +54,7 @@ static func actualizar(entidad: Node3D, est: Dictionary, rojo: bool, paso: float
 	var chocado: Object = ray.get_collider() if ray != null and ray.is_colliding() else null
 	var siguiendo: bool = chocado != null \
 		and (chocado.is_in_group("vehicles") or chocado.is_in_group("traffic"))
+	if rojo and entidad.get("freeze") == true: _guardar_cola(entidad)
 	var estado := "Driving"
 	if float(est["recover"]) > 0.0:
 		est["recover"] = maxf(0.0, float(est["recover"]) - paso)
@@ -69,6 +75,34 @@ static func actualizar(entidad: Node3D, est: Dictionary, rojo: bool, paso: float
 				estado = "RecoveringRoute"
 			else: estado = "Stuck"
 	est["state"] = estado
+
+
+## Congelado, el coche no corre su IA ni choca: sin esto toda la cola se paraba en
+## la misma línea, unos dentro de otros. Va por posiciones y no por SensorCenter,
+## que pasa por encima de los coches bajos. Los que vienen de frente no cuentan.
+## Dos que llegan en el mismo punto exacto se ordenan por id.
+static func _guardar_cola(entidad: Node3D) -> void:
+	var delante := rumbo(entidad)
+	var limite := INF
+	for nodo in AiScheduler.nodes(&"vehicles"):
+		if not is_instance_valid(nodo): continue
+		var otro := nodo as Node3D
+		var hasta := otro.global_position - entidad.global_position
+		var hueco := hasta.dot(delante)
+		var primero := hueco > 0.0 or (hueco == 0.0 and otro.get_instance_id() < entidad.get_instance_id())
+		if primero and absf(hasta.x * delante.z - hasta.z * delante.x) < CARRIL_COLA \
+				and rumbo(otro).dot(delante) > 0.5:
+			limite = minf(limite, sqrt(2.0 * FRENADA_COLA * maxf(hueco - PASO_COLA, 0.0)))
+	entidad.set("ai_target_speed", minf(limite, float(entidad.get("ai_target_speed"))))
+	imponer_limite(entidad, limite)
+
+
+## PhysicsBubble frena a los congelados a 4 m/s², tarde para un rojo recién puesto
+## o una cola: se les baja la velocidad sin esperar. A los rígidos no les afecta.
+static func imponer_limite(entidad: Node3D, limite: float) -> void:
+	if entidad.get_meta(PhysicsBubble.META_KIN, false):
+		entidad.set_meta(PhysicsBubble.META_SPEED,
+			minf(float(entidad.get_meta(PhysicsBubble.META_SPEED, 0.0)), limite))
 
 
 ## SensorCenter cacheado en `est`: un get_node_or_null por entidad, no por visita.

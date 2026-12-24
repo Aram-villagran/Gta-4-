@@ -9,6 +9,7 @@ const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
 const BRIDGE_PATH := "res://scripts/world/outer_prop_bridge.gd"
 const BUILDER_PATH := "res://scripts/world/chunk_builder.gd"
 const FURNITURE_PATH := "res://scripts/world/block_furniture.gd"
+const FACTORY_PATH := "res://scripts/vehicle/traffic_factory.gd"
 const EPS := 0.001
 ## Las pruebas de rotura flotan sobre la ciudad: nada las toca ni las tapa.
 const SKY := Vector3(0.0, 300.0, 0.0)
@@ -180,11 +181,25 @@ func _break_props() -> void:
 			&"lamp":
 				_ram(body)
 			&"barrel":
+				_tow_barrel(body)
 				body.call("take_damage", 100.0)
 				armed += int(body.call("is_armed"))
 				body.free()  # antes de que estalle: la onda alteraría lo demás
 	_check.call(armed == 1, "hito 4c: el barril exterior se arma con los disparos")
 	_next()
+
+
+## La grúa se lleva el barril: si siguiera colgando de su manzana, el streaming lo
+## borraría a medio remolque.
+func _tow_barrel(barrel: Node3D) -> void:
+	var tow: Node3D = load(FACTORY_PATH).create("tow")
+	tow.position = barrel.global_position + Vector3(0.0, 0.0, -5.0)
+	_tree.root.add_child(tow)
+	var hook: Node = tow.get_node("TowHook")
+	hook.call("try_hook")
+	_check.call(hook.call("hooked_target") == barrel and barrel.get_parent() == tow.get_parent(),
+		"hito 4c: el barril remolcado deja de depender de su manzana")
+	tow.free()
 
 
 ## Un cuerpo de vehículo lanzado contra la farola: la derriba el sensor real.

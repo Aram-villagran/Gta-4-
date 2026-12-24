@@ -107,6 +107,10 @@ func _behind(world_position: Vector3) -> bool:
 
 func _attach(target) -> void:
 	_target = target
+	# Un barril exterior cuelga de su manzana y se liberaría con ella al alejarse.
+	# Armado no se toca: sacarlo del árbol anularía la cuenta atrás.
+	if target.is_in_group("explosives") and not target.is_armed():
+		(target as Node).reparent(vehicle.get_parent())
 	_joint = PinJoint3D.new()
 	_joint.name = "TowJoint"
 	get_tree().root.add_child(_joint)

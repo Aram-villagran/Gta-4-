@@ -43,6 +43,7 @@ const LIST := [
 	preload("res://tools/hito4_arch_checks.gd"),
 	preload("res://tools/hito4_outer_props_checks.gd"),
 	preload("res://tools/outer_traffic_light_checks.gd"),
+	preload("res://tools/outer_light_queue_checks.gd"),
 	preload("res://tools/dispatch_response_checks.gd"),
 ]
 

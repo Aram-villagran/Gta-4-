@@ -6,6 +6,7 @@ extends "res://scripts/world/traffic_light.gd"
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
+const VehicleState := preload("res://scripts/world/sim_vehicle_state.gd")
 
 ## El poste va en la acera, a 7,4 m del centro del cruce en cada eje.
 const CORNER := 7.4
@@ -14,7 +15,7 @@ const CORNER := 7.4
 const BRAKE_START := 40.0
 const STOP_LINE := 11.0
 const NO_RETURN := 8.0
-## Frenada (m/s²) de la curva: la sigue también el tráfico cinemático lejano.
+## Frenada (m/s²) de la curva: la sigue también el tráfico congelado lejano.
 const BRAKE_DECEL := 3.5
 ## Media calzada: los coches de las calles paralelas no cuentan.
 const LANE_REACH := 7.0
@@ -77,7 +78,9 @@ func regulate(car: Node3D, heading: Vector3) -> float:
 	if ahead < NO_RETURN or not is_red_for(heading):
 		return INF
 	var limit := sqrt(2.0 * BRAKE_DECEL * maxf(ahead - STOP_LINE, 0.0))
-	return limit if limit > 1.0 else 0.0
+	limit = limit if limit > 1.0 else 0.0
+	VehicleState.imponer_limite(car, limit)
+	return limit
 
 
 ## Con semáforo sobra la parada a ciegas de 1,5 s que traffic_vehicle.gd hace en

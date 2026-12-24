@@ -61,10 +61,7 @@ func _next() -> void:
 
 func _start() -> void:
 	_traffic.freeze(_tree)
-	_player = _tree.get_first_node_in_group("player") as Node3D
-	for node in _district.get_node("WorldSpawner").get_children():
-		if node.get_script() != null and node.get_script().resource_path == LIGHTS_PATH:
-			_grid = node
+	_find_scene()
 	_check.call(_grid != null and _player != null,
 		"hito 4c: el distrito monta los semáforos exteriores")
 	if _grid == null or _player == null:
@@ -75,6 +72,13 @@ func _start() -> void:
 	_check_phases()
 	_check_wave()
 	_next()
+
+
+func _find_scene() -> void:
+	_player = _tree.get_first_node_in_group("player") as Node3D
+	for node in _district.get_node("WorldSpawner").get_children():
+		if node.get_script() != null and node.get_script().resource_path == LIGHTS_PATH:
+			_grid = node
 
 
 func _lights() -> Array:
@@ -183,26 +187,37 @@ func _set_cycle(light: Node3D, second: float) -> void:
 
 ## Jugador junto al cruce y un coche de verdad que llega con su calle en rojo.
 func _drive_to_red() -> void:
-	_tree.root.get_node("WantedManager").call("clear_wanted")
-	_home = _player.global_transform
-	_player.global_position = CROSSING + Vector3(12.0, 1.0, -12.0)
-	for i in 40:  # un segundo escaso de revisiones por su vía normal
-		_grid.call("_process", 1.0)
-	for light in _lights():
-		if light.call("crossing") == CROSSING:
-			_light = light
+	_take_crossing(Vector3(12.0, 1.0, -12.0))
 	_check.call(_light != null, "hito 4c: el cruce del jugador tiene semáforo")
 	if _light == null:
 		_step = 5
 		return
 	_isolate(_light)
-	_car = load(FACTORY_PATH).create("sedan")
-	_car.position = CROSSING + Vector3(-APPROACH, 0.5, 0.0)
-	_car.rotation = Vector3(0.0, -PI * 0.5, 0.0)
-	_district.add_child(_car)
-	_car.set("ai_target_speed", CRUISE)
-	_car.set("_target_waypoint", CROSSING + Vector3(CityConfig.PITCH, 0.0, 0.0))
+	_car = _spawn_car(APPROACH)
 	_next()
+
+
+## Lleva al jugador cerca del cruce y busca el semáforo que lo atiende.
+func _take_crossing(player_offset: Vector3) -> void:
+	_tree.root.get_node("WantedManager").call("clear_wanted")
+	_home = _player.global_transform
+	_player.global_position = CROSSING + player_offset
+	for i in 40:  # un segundo escaso de revisiones por su vía normal
+		_grid.call("_process", 1.0)
+	for light in _lights():
+		if light.call("crossing") == CROSSING:
+			_light = light
+
+
+## Coche que llega hacia el este desde `distance` metros antes del centro.
+func _spawn_car(distance: float) -> Node3D:
+	var car: Node3D = load(FACTORY_PATH).create("sedan")
+	car.position = CROSSING + Vector3(-distance, 0.5, 0.0)
+	car.rotation = Vector3(0.0, -PI * 0.5, 0.0)
+	_district.add_child(car)
+	car.set("ai_target_speed", CRUISE)
+	car.set("_target_waypoint", CROSSING + Vector3(CityConfig.PITCH, 0.0, 0.0))
+	return car
 
 
 func _ahead() -> float:
