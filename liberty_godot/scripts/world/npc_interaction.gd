@@ -14,6 +14,7 @@ const NpcTalk := preload("res://scripts/pedestrian/npc_talk.gd")
 const MeleeReactions := preload("res://scripts/combat/melee_reactions.gd")
 
 const GROUP := &"pedestrians"
+const FIGURANTS := &"npc_figurants"  # los de banqueta (npc_street_life.gd)
 const RANGE := 2.2
 const MAX_RISE := 1.5
 const PROMPT_TALK := "E — Hablar"
@@ -80,10 +81,10 @@ func nearest(player) -> Node3D:
 	if not player_free(player):
 		return null
 	var tree := get_tree()
-	var count := tree.get_node_count_in_group(GROUP)
+	var count := tree.get_node_count_in_group(GROUP) + tree.get_node_count_in_group(FIGURANTS)
 	if count != _count:
 		_count = count
-		_peds = tree.get_nodes_in_group(GROUP)
+		_peds = tree.get_nodes_in_group(GROUP) + tree.get_nodes_in_group(FIGURANTS)
 	var origin: Vector3 = player.global_position
 	var best: Node3D = null
 	var best_d := RANGE * RANGE
