@@ -88,6 +88,7 @@ func _check_levels() -> void:
 	if not _has_api() or _player == null:
 		_check.call(false, "hay director y jugador para medir niveles")
 		return
+	_bring_one_near()
 	_director.refresh_now()
 	await _tree.process_frame
 	var nearest = null
@@ -116,6 +117,15 @@ func _check_levels() -> void:
 	if nearest != null and farthest != null:
 		_check.call(nivel_near <= nivel_far,
 			"nivel cercano %d ≤ nivel lejano %d" % [nivel_near, nivel_far])
+
+
+## La población es aleatoria: a veces no había nadie a menos de 80 m y la entidad
+## "cercana" medida estaba, con razón, en un nivel lejano.
+func _bring_one_near() -> void:
+	for ped in _entities("pedestrians"):
+		if int(_director.level_of(ped)) >= 0:
+			(ped as Node3D).global_position = _player.global_position + Vector3(12.0, 0.0, 0.0)
+			return
 
 
 func _check_transitions() -> void:

@@ -16,7 +16,7 @@ const RANGE_SQ := RANGE * RANGE
 const NIGHT_MIN := WantedSystem.NIGHT_MIN
 const PROMPT_HINT := "E - Un triangulo grabado en la puerta de servicio"
 const PROMPT_OPEN := "E - Entrar por la puerta de servicio de The Triangle"
-const PROMPT_LOCKED := "Servicio: vuelve de noche, sin estrellas y desarmado"
+const PROMPT_LOCKED := "Servicio: vuelve de noche, sin reporte policial y desarmado"
 const LINE_HINT := "Bajo el polvo hay un triangulo. La puerta cede por dentro."
 const LINE_LOCKED := "La puerta no se mueve. Le han dicho quien puede pasar."
 

@@ -4,14 +4,14 @@ extends Node3D
 ## jugador puede llamar al interfono de la vivienda o del local.
 ##
 ## Coste: O(1) por consulta y cero asignaciones por cuadro. get_prompt() solo
-## compara una distancia al cuadrado y devuelve una constante; el estado es un
+## compara una distancia al cuadrado y devuelve una constante, y el estado es un
 ## unico entero escalar. La malla se crea una vez al construir la fachada.
 
 const RANGE := 2.8
 const RANGE_SQ := RANGE * RANGE
 const PROMPT_HOME := "E - Llamar al interfono"
 const PROMPT_SHOP := "E - Tocar el timbre del local"
-const REPLY_HOME := "Nadie responde; dentro suena una television."
+const REPLY_HOME := "Nadie responde. Dentro suena una television."
 const REPLY_SHOP := "El local esta cerrado, pero el timbre enciende el neon."
 const REPLY_AGAIN := "Ya has llamado. Mejor no insistir."
 
@@ -21,11 +21,13 @@ var _used := 0
 
 
 ## Coloca el marcador, lo une al grupo de interactuables y construye su puerta.
-func setup(kind: int, facing := 0.0) -> void:
+## Las manzanas de streaming ya dibujan el portal en su lote: van sin puerta.
+func setup(kind: int, facing := 0.0, with_door := true) -> void:
 	_kind = kind if kind == 1 else 0
 	rotation.y = facing
 	add_to_group(&"interactables")
-	_build_door()
+	if with_door:
+		_build_door()
 
 
 ## Texto del HUD: vacio si el jugador esta lejos o no es valido.
@@ -50,6 +52,7 @@ func interact(player) -> String:
 
 
 ## Puerta empotrada de una sola malla, sin sombra (no cuesta un pase extra).
+## El marcador ya está a media altura de la hoja (1,05 m sobre la acera).
 func _build_door() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.9, 2.1, 0.1)
@@ -61,6 +64,5 @@ func _build_door() -> void:
 	var door := MeshInstance3D.new()
 	door.name = "AccessDoor"
 	door.mesh = mesh
-	door.position = Vector3(0.0, 1.05, 0.0)
 	door.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(door)

@@ -191,6 +191,8 @@ patrulla 50→0: tiempo=1.13s distancia=8.19m up_min=1.00
 - **Tráfico civil**: 10 coches con IA por waypoints, sensores frontales `RayCast3D`
   (mundo, vehículos y peatones), parada en intersecciones, modo pánico al oír disparos
   cercanos y reciclado a 180 m del jugador. Se pueden robar con `E` (delito: 1 estrella).
+  Fuera del núcleo, 16 semáforos acompañan al jugador y regulan los cruces a menos de
+  100 m, con onda verde hacia el este y el sur.
 - **Peatones**: 24 paseantes con animación de caminar/correr, huida en pánico, dinero
   al morir, ragdoll físico de 80 kg autolimpiante, atropello con salida despedida y
   reciclado a 160 m.
@@ -219,6 +221,10 @@ patrulla 50→0: tiempo=1.13s distancia=8.19m up_min=1.00
   mientras `is_player_dead` bloquea disparo, movimiento, armas y entrada a vehículos.
   A los 3 s reaparece vivo en un punto seguro, con 100 % de salud, 0 estrellas y $100
   de gastos médicos.
+- **Códigos de Despacho**: el jugador ve el nivel de búsqueda como «CÓDIGO 1-6» junto al
+  minimapa, CONFIRMADO si la policía le ve o BÚSQUEDA si no; «estrellas» es el nombre
+  interno del mismo nivel. Conducir sin que le vean un coche que la policía no le conoce
+  baja la amenaza 18 puntos, una vez por avistamiento.
 - **Policía**: crímenes suman estrellas (0-6); hasta una patrulla por estrella (máx. 4)
   aparece a 40-80 m, persigue, intenta PIT y despliega dos oficiales a pie que disparan.
 - **Escalada policial**: con 3 estrellas aparecen puestos de control 70 m por delante
@@ -263,7 +269,7 @@ patrulla 50→0: tiempo=1.13s distancia=8.19m up_min=1.00
   ventanales rompibles y clavos en la calzada.
 - **Tiempo bala, nitro y trucos**: `Q` ralentiza el mundo a 0,35 con filtro desaturado
   y barra de carga en el HUD; `Shift` al acelerar da nitro con llamas azules; `F1`
-  abre una consola para invocar coches y patrullas, rellenar munición, mover estrellas,
+  abre una consola para invocar coches y patrullas, rellenar munición, cambiar el código,
   alternar gravedad baja y activar o desactivar las unidades K-9 con `k9` (o la casilla
   «Unidades K-9 activas»). La Rebanada 7 suma `weather` (tormenta), `mayhem` (frenesí)
   y `records` (récords de la sesión).
