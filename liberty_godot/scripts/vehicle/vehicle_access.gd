@@ -12,10 +12,16 @@ extends RefCounted
 
 ## Freno con el que queda un coche al bajarse el jugador.
 const PARK_BRAKE := 800.0
+## Meta de los coches de atrezo (parrilla de carrera, control policial): los mueve
+## o libera su dueño, así que un jugador al volante quedaría colgado.
+const SCENERY := &"scenery"
 ## Meta con la posición donde se aparcó un coche civil robado.
 const PARKED := &"parked"
 ## Si el coche aparece lejos de donde se aparcó (reciclado), vuelve al tráfico.
 const PARK_DRIFT := 30.0
+## Por debajo de esta rapidez el freno de VehicleBody3D no detiene el coche: la
+## velocidad cambia de signo en cada tick y el coche repta hasta 19 m por minuto.
+const PARK_HOLD := 1.5
 ## Puerta del conductor (izquierda) a ras de suelo, en coordenadas del coche.
 const DOOR_PROBE := Vector3(-1.58, 1.0, 0.42)
 const DOOR_RADIUS := 0.35
@@ -32,6 +38,8 @@ static func can_board(vehicle) -> bool:
 	if not is_instance_valid(vehicle) or not (vehicle is VehicleBody3D) or not vehicle.is_inside_tree():
 		return false
 	if vehicle.is_in_group(&"wrecks") or vehicle.is_in_group(&"player_vehicle"):
+		return false
+	if vehicle.has_meta(SCENERY):
 		return false
 	var salud = vehicle.get_node_or_null(^"VehicleHealth")
 	if vehicle.get(&"controlled") == null and salud == null and not vehicle.has_method(&"speed_kmh"):
@@ -84,12 +92,17 @@ static func parked(car: VehicleBody3D, player: Node3D, release_distance: float) 
 	if not car.is_in_group(&"traffic"):
 		return true  # guardado con store(): no se recicla
 	var spot: Vector3 = car.get_meta(PARKED, car.global_position)
-	if car.global_position.distance_to(spot) > PARK_DRIFT \
-			or (player != null and car.global_position.distance_to(player.global_position) > release_distance):
+	# En planta: los interiores están 200 m por debajo de su fachada, y entrar en
+	# uno no es alejarse del coche.
+	var gap := player.global_position - car.global_position if player != null else Vector3.ZERO
+	gap.y = 0.0
+	if car.global_position.distance_to(spot) > PARK_DRIFT or gap.length() > release_distance:
 		car.remove_meta(PARKED)
 		return false
 	car.engine_force = 0.0
 	car.brake = PARK_BRAKE
+	if car.linear_velocity.length() < PARK_HOLD:
+		car.linear_velocity = Vector3(0.0, car.linear_velocity.y, 0.0)
 	return true
 
 

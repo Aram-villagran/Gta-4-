@@ -1,9 +1,10 @@
 extends Node3D
 ## Taller Pay 'n' Spray: garaje abierto con cartel luminoso. Al aparcar dentro
-## un vehículo dañado durante 2 s cobra $150, lo repara al 100 %, lo repinta de
-## un color aleatorio y rebaja hasta 3 estrellas de búsqueda.
+## un vehículo dañado durante 2 s cobra $150 (según el barrio), lo repara al 100 %,
+## lo repinta de un color aleatorio y rebaja hasta 3 estrellas de búsqueda.
 
 const VehiclePaint := preload("res://scripts/visual/vehicle_paint.gd")
+const MxDistrictEconomy := preload("res://scripts/world/mx_district_economy.gd")
 
 const COST := 150
 const SERVICE_TIME := 2.0
@@ -82,7 +83,12 @@ func get_prompt(_player = null) -> String:
 		return "Pay 'n' Spray — reparando… %.1f s" % maxf(_timer, 0.0)
 	if _retry_cooldown > 0.0 or not health.is_damaged():
 		return ""
-	return "Pay 'n' Spray — aparca 2 s para reparar por $%d" % COST
+	return "Pay 'n' Spray — aparca 2 s para reparar por $%d" % price()
+
+
+## Tarifa del barrio donde está el taller.
+func price() -> int:
+	return MxDistrictEconomy.price_at(COST, global_position, MxDistrictEconomy.WORKSHOP)
 
 
 ## El hub exige interact(): aquí el servicio es aparcar y E solo repite el aviso.
@@ -107,7 +113,7 @@ func _refresh_vehicle(delta: float):
 	return _cached_vehicle
 
 
-## Recorrido único del grupo; AiScheduler reutiliza la lista cacheada del frame.
+## Recorrido único del grupo: AiScheduler reutiliza la lista cacheada del frame.
 func _find_vehicle():
 	for node in AiScheduler.nodes(&"vehicles"):
 		if not is_instance_valid(node):
@@ -143,9 +149,9 @@ func _finish_service(vehicle) -> void:
 	if health == null or not vehicle.is_in_group(&"player_vehicle") \
 			or not health.has_method("is_damaged") or not health.is_damaged():
 		return
-	if not GlobalMoney.spend(COST):
+	if not GlobalMoney.spend(price()):
 		_retry_cooldown = RETRY_DELAY
-		_set_message("Pay 'n' Spray — sin dinero (necesitas $%d)" % COST)
+		_set_message("Pay 'n' Spray — sin dinero (necesitas $%d)" % price())
 		_update_status("Sin dinero")
 		return
 
@@ -154,7 +160,7 @@ func _finish_service(vehicle) -> void:
 	VehiclePaint.repaint(vehicle, VehiclePaint.random_color())
 	WantedManager.set_stars(maxi(WantedManager.stars - STAR_RELIEF, 0))
 	_retry_cooldown = 2.0
-	_set_message("Pay 'n' Spray — reparado y repintado · -$%d" % COST)
+	_set_message("Pay 'n' Spray — reparado y repintado · -$%d" % price())
 	_update_status("¡Listo!")
 	SfxManager.play_money(global_position)
 

@@ -33,18 +33,21 @@ const MODULES := [
 	["LibertyDiner", "res://scripts/world/liberty_diner.gd", Vector3(-25.0, 0.18, 67.0)],
 	["PawnShop", "res://scripts/world/pawn_shop.gd", Vector3(75.0, 0.18, 67.0)],
 	["Wardrobe", "res://scripts/world/wardrobe.gd", Vector3(-12.0, 0.18, 17.0)],
+	# Patio libre al suroeste de la manzana (0, 6), en Industrial: entrada por el oeste.
+	["ChopYard", "res://scripts/world/chop_yard.gd", Vector3(-85.0, 0.18, 258.0)],
 	["MarketPlaza", "res://scripts/world/urban_market_plaza.gd", Vector3(-31.0, 0.18, -42.0)],
 	["FountainPlaza", "res://scripts/world/urban_fountain_plaza.gd", Vector3(19.0, 0.18, 58.0)],
 	["CheckpointPlaza", "res://scripts/world/urban_checkpoint_plaza.gd", Vector3(83.5, 0.18, -56.5)],
 	["PoolParty", "res://scripts/world/pool_party_zone.gd", Vector3(312.0, 0.4, 0.0)],
+	["StreetContracts", "res://scripts/world/contract_world_runtime.gd", Vector3.ZERO],
 	["OuterPois", "res://scripts/world/poi_world_spawner.gd", Vector3.ZERO],
 ]
 
 ## Ajuste de los locales a la fachada real de su solar: [contacto, alcance]
 ## (ver FacadeAnchors.snap). El 24/7 y el taller miran al edificio, con el
-## umbral detrás del ancla (1,6 m + medio fondo de 3,4 m); el diner y la casa de
+## umbral detrás del ancla (1,6 m + medio fondo de 3,4 m). El diner y la casa de
 ## empeño miran a la calle con media fachada (0,6 m) de contacto y su losa
-## (1,4 m + medio fondo de 2,8 m) de alcance; el vestuario apoya su plinto
+## (1,4 m + medio fondo de 2,8 m) de alcance. El vestuario apoya su plinto
 ## (0,66 m) y su losa (1,0 m + medio fondo de 2,2 m). El club va a su entrada.
 const THRESHOLD_REACH := 1.6 + 3.4 * 0.5
 const HALF_FACADE := 0.6 * 0.5
@@ -67,6 +70,7 @@ const MARKERS := {
 	"LibertyDiner": Color(1.0, 0.45, 0.3),
 	"PawnShop": Color(1.0, 0.8, 0.25),
 	"Wardrobe": Color(0.9, 0.4, 1.0),
+	"ChopYard": Color(1.0, 0.58, 0.16),
 	"MarketPlaza": Color(1.0, 0.62, 0.2),
 	"FountainPlaza": Color(0.35, 0.75, 1.0),
 	"CheckpointPlaza": Color(0.95, 0.3, 0.35),
@@ -74,6 +78,7 @@ const MARKERS := {
 }
 ## Nombre de la marca (meta "map_label"): se fija una vez al montar, no por frame.
 const MARKER_LABELS := {
+	"ChopYard": "Deshuesadero",
 	"MarketPlaza": "Mercado Norte",
 	"FountainPlaza": "Plaza Sur",
 	"CheckpointPlaza": "Retén Noreste",

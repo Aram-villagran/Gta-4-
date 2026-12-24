@@ -110,7 +110,7 @@ func spray_once() -> int:
 			away = -global_transform.basis.z
 		var push: Vector3 = away.normalized() * SPRAY_PUSH + Vector3.UP * 3.0
 		if body is RigidBody3D:
-			body.apply_central_impulse(push * body.mass)
+			body.apply_central_impulse(push * minf(body.mass, 250.0))  # más empuje cuenta como choque y destruye el coche
 		else:
 			body.velocity = push
 		pushed += 1

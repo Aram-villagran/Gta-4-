@@ -3,6 +3,7 @@ extends Node3D
 ## con salida en (0, 0, 25) mirando a +X. Tres deportivos rivales esperan en
 ## parrilla y avanzan por transform (freeze = true), nunca por física, para no
 ## desintegrarse en headless. Grupos "street_race" e "interactables".
+const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
 const RaceProps := preload("res://scripts/world/street_race_props.gd")
 
@@ -239,8 +240,12 @@ func _build_racers() -> void:
 		# Congelados siempre: se mueven por transform, no por física, así que
 		# no necesitan gravedad ni fuerzas y no pueden desintegrarse.
 		racer.freeze = true
-		racer.set_physics_process(false)
+		racer.set_meta(VehicleAccess.SCENERY, true)
 		add_child(racer)
+		# Después de add_child: Godot reactiva el proceso al entrar en el árbol y su
+		# _ready lo apunta al tráfico, que lo descongelaba y sacaba de la parrilla.
+		racer.set_physics_process(false)
+		racer.remove_from_group("traffic")
 		RaceProps.paint_racer(racer, livery[i])
 		_racers.append(racer)
 		_rival_distance.append(-GRID_SPACING * float(i))

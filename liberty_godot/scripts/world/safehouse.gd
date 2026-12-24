@@ -16,7 +16,7 @@ const FOOT_OFFSET := Vector3(1.6, 0.92, 0.9)
 const BED_SCRIPT := preload("res://scripts/world/safehouse_bed.gd")
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const BED_OFFSET := Vector3(5.8, 0.12, -0.45)
-const ENTER_MESSAGE := "Piso franco: salud al 100 % y sin estrellas"
+const ENTER_MESSAGE := "Piso franco: salud al 100 % y sin reporte policial"
 
 var _anchor := Vector3(-25.0, 0.18, 50.0)
 var _built := false
