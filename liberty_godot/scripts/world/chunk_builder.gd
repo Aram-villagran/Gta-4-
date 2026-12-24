@@ -10,6 +10,7 @@ const Economy := preload("res://scripts/world/district_economy_solver.gd")
 const Building := preload("res://scripts/world/building_variety_solver.gd")
 const Furniture := preload("res://scripts/world/block_furniture.gd")
 const Profile := preload("res://scripts/world/chunk_district_profile.gd")
+const Details := preload("res://scripts/world/building_detail_composer.gd")
 
 const SIDEWALK_SIZE := 36.0
 const SIDEWALK_Y := 0.18
@@ -124,6 +125,7 @@ static func fill_batches(col: int, row: int, batches: Dictionary) -> void:
 	# Mobiliario por barrio de PropDensitySolver (mismos lotes por material).
 	for piece in Furniture.pieces(col, row):
 		_append(batches, piece["mat"], piece["size"], piece["pos"])
+	Details.fill(col, row, batches, block_lots)
 
 
 ## Un edificio: fachada, azotea, cornisa (trim.x vuelo, trim.y alto), banda de
@@ -155,7 +157,7 @@ static func _append_lot(batches: Dictionary, lot: Dictionary, center: Vector3,
 
 ## Sombra de la manzana para el segundo anillo: una caja por edificio, sin
 ## colisión ni mobiliario. La caja arranca en el asfalto (y = 0) y crece los
-## 18 cm de la acera para que su techo coincida con el del detalle; se encoge
+## 18 cm de la acera para que su techo coincida con el del detalle, y se encoge
 ## un 3 % en planta para no solaparse con las fachadas ni hacer z-fighting.
 static func fill_low_batches(col: int, row: int, batches: Dictionary) -> void:
 	var center := CityConfig.block_center(col, row)
@@ -202,6 +204,7 @@ static func build_collision(col: int, row: int, parent: Node3D) -> Node3D:
 	for piece in Furniture.pieces(col, row):
 		if piece["solid"]:
 			_add_shape(body, piece["size"], piece["pos"])
+	Details.mount(root, col, row)
 	return root
 
 

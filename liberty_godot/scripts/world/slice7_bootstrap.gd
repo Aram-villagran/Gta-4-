@@ -37,13 +37,14 @@ const MODULES := [
 	["FountainPlaza", "res://scripts/world/urban_fountain_plaza.gd", Vector3(19.0, 0.18, 58.0)],
 	["CheckpointPlaza", "res://scripts/world/urban_checkpoint_plaza.gd", Vector3(83.5, 0.18, -56.5)],
 	["PoolParty", "res://scripts/world/pool_party_zone.gd", Vector3(312.0, 0.4, 0.0)],
+	["BuildingDetails", "res://scripts/world/building_detail_composer.gd", Vector3.ZERO],
 ]
 
 ## Ajuste de los locales a la fachada real de su solar: [contacto, alcance]
 ## (ver FacadeAnchors.snap). El 24/7 y el taller miran al edificio, con el
-## umbral detrás del ancla (1,6 m + medio fondo de 3,4 m); el diner y la casa de
+## umbral detrás del ancla (1,6 m + medio fondo de 3,4 m). El diner y la casa de
 ## empeño miran a la calle con media fachada (0,6 m) de contacto y su losa
-## (1,4 m + medio fondo de 2,8 m) de alcance; el vestuario apoya su plinto
+## (1,4 m + medio fondo de 2,8 m) de alcance. El vestuario apoya su plinto
 ## (0,66 m) y su losa (1,0 m + medio fondo de 2,2 m). El club va a su entrada.
 const THRESHOLD_REACH := 1.6 + 3.4 * 0.5
 const HALF_FACADE := 0.6 * 0.5
