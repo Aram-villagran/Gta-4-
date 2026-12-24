@@ -10,6 +10,7 @@ const MIN_SPEED := 0.2
 const MAX_SPEED := 7.0
 const LOW_PROBE := 0.07
 const FACE_PROBE := 0.75
+const FACE_LIMIT := -0.55
 const TOP_AHEAD := 0.24
 const LIFT_ACCEL := 14.0
 const PUSH_ACCEL := 3.0
@@ -17,8 +18,10 @@ const MAX_LIFT_SPEED := 1.25
 const MAX_ASSIST_TIME := 0.9
 const ASSIST_FADE := 4.0
 # Morro más bajo que el bordillo: topa 1.2 m antes que la rueda y deja el coche
-# clavado, así que se mira más lejos y se ayuda también desde parado.
-const LOW_NOSE_PROBE := 1.3
+# clavado, así que se mira más lejos y se ayuda también desde parado. En diagonal
+# topa la esquina antes todavía, por eso acepta caras hasta unos 70°.
+const LOW_NOSE_PROBE := 1.8
+const LOW_NOSE_FACE := -0.35
 const LOW_NOSE_GROUND := 1.2
 const LOW_NOSE_SPEED := -0.5
 
@@ -28,6 +31,7 @@ var _excluded := RID()
 var _active_time := 0.0
 var _strength := 1.0
 var _face_probe := FACE_PROBE
+var _face_limit := FACE_LIMIT
 var _ground_reach := 0.8
 var _min_speed := MIN_SPEED
 
@@ -41,6 +45,7 @@ func configure(vehicle_class) -> void:
 	if strength > 0.0:
 		_strength = strength
 		_face_probe = LOW_NOSE_PROBE
+		_face_limit = LOW_NOSE_FACE
 		_ground_reach = LOW_NOSE_GROUND
 		_min_speed = LOW_NOSE_SPEED
 
@@ -108,7 +113,7 @@ func _face_top(vehicle: VehicleBody3D, face: Dictionary, forward: Vector3,
 	if face.is_empty() or not (face["collider"] is StaticBody3D):
 		return ground_y
 	var normal: Vector3 = face["normal"]
-	if normal.dot(forward) > -0.55:
+	if normal.dot(forward) > _face_limit:
 		return ground_y
 	var hit: Vector3 = face["position"]
 	var ahead := hit + forward * TOP_AHEAD

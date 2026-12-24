@@ -4,7 +4,7 @@ extends SceneTree
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const SliceRegistry := preload("res://tools/slice_registry.gd")
 ## Total exacto esperado: si falta una (un "return" temprano), debe fallar.
-const EXPECTED_CHECKS := 1376
+const EXPECTED_CHECKS := 1377
 ## Etapa sin avanzar en este tiempo (await colgado) falla en vez de colgar CI.
 const STAGE_TIMEOUT_SEC := 30.0
 var _district: Node = null
