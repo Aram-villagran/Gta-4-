@@ -209,6 +209,9 @@ func _arrived() -> void:
 func _abandon() -> void:
 	_start(Kind.TIMED_COURIER)
 	var before: int = _money.money
+	_press_e()
+	_check.call(_runtime.is_busy(), "contratos: una segunda E nada más aceptar no abandona")
+	_runtime._physics_process(1.0)
 	var prompt := _prompt_at(_runtime.boards[0].global_position + NEAR)
 	_press_e()
 	_check.call(prompt.contains("Abandonar") and not _runtime.is_busy() and _money.money == before \

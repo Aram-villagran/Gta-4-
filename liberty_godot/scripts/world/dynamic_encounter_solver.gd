@@ -95,5 +95,5 @@ static func evaluate_encounter(district: StringName, player_pos: Vector3,
 		"triggered": true,
 		"kind": kind,
 		"anchor_pos": anchor,
-		"reward": 280 + kind * 95
+		"reward": 40 + kind * 20
 	}

@@ -151,7 +151,7 @@ static func generate_contract(district: StringName, origin_pos: Vector3,
 	var origin := CityConfig.chunk_at(origin_pos)
 	var kind := _pick_kind_for_district(district, seed_roll)
 	return _contract(kind, district, yard_point(origin), _stops_for(kind, origin, seed_roll),
-		650 + kind * 220)
+		180 + kind * 60)
 
 
 ## Reto de sprint del encuentro: a pie hasta el patio de una manzana vecina.

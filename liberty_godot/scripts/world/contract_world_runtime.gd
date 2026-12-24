@@ -26,6 +26,8 @@ const MAP_COLOR := Color(1.0, 1.0, 1.0)
 const BEACON_HEIGHT := 60.0
 ## Tiempo que queda en pantalla el resultado de un contrato.
 const RESULT_S := 6.0
+## El de un encuentro es más corto: puede tapar el reloj de un contrato en curso.
+const NOTICE_S := 3.0
 ## Primo con 100: recorre todas las clases del reparto de cada barrio.
 const ROLL_STEP := 37
 
@@ -84,12 +86,20 @@ func abandon() -> String:
 	return _fail(&"abandoned")
 
 
+## Aviso suelto, el de un encuentro resuelto. Al acabar vuelve el objetivo.
+func announce(text: String) -> void:
+	label.text = text
+	label.visible = true
+	_result_left = NOTICE_S
+	_shown_second = -1
+
+
 func _physics_process(delta: float) -> void:
-	if is_busy():
-		_step(delta)
-	elif _result_left > 0.0:
+	if _result_left > 0.0:
 		_result_left -= delta
 		label.visible = _result_left > 0.0
+	if is_busy():
+		_step(delta)
 
 
 func _step(delta: float) -> void:
@@ -176,7 +186,7 @@ func _goal() -> String:
 ## Objetivo y tiempo restante. El texto se rehace una vez por segundo.
 func _show_progress(driving: bool, health: float) -> void:
 	var second := ceili(director.remaining_time_s)
-	if second == _shown_second:
+	if second == _shown_second or _result_left > 0.0:
 		return
 	_shown_second = second
 	var text := "%s: %s · %d:%02d" % [

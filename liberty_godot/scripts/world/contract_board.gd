@@ -8,6 +8,8 @@ const Props := preload("res://scripts/world/street_race_props.gd")
 
 const RANGE_SQ := 3.0 * 3.0
 const MAP_COLOR := Color(0.75, 1.0, 0.3)
+## Margen tras aceptar: una segunda E seguida no abandona el contrato.
+const QUIT_AFTER_S := 1.0
 const PROMPT_QUIT := "E — Abandonar el contrato en curso"
 
 var runtime = null
@@ -38,7 +40,10 @@ func get_prompt(player) -> String:
 	if not NpcInteraction.player_free(player) \
 			or player.global_position.distance_squared_to(global_position) > RANGE_SQ:
 		return ""
-	return PROMPT_QUIT if runtime.is_busy() else prompt
+	if not runtime.is_busy():
+		return prompt
+	var session = runtime.director
+	return PROMPT_QUIT if session.par_time_s - session.remaining_time_s >= QUIT_AFTER_S else ""
 
 
 func interact(player) -> String:

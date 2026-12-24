@@ -13,6 +13,7 @@ const ContractsLive := preload("res://tools/street_contracts_live.gd")
 const EncountersLive := preload("res://tools/street_encounters_live.gd")
 # Ruta y no preload: compilarlo antes de los autoloads rompe el arranque.
 const FURNITURE_PATH := "res://scripts/world/block_furniture.gd"
+const STORE_PATH := "res://scripts/world/store_247.gd"
 const ROADS_PATH := "res://scripts/world/road_graph.gd"
 const Kind := Solver.ContractKind
 const State := Director.SessionState
@@ -46,6 +47,7 @@ func advance(_delta: float) -> void:
 	_check_offers()
 	_check_routes()
 	_check_payout()
+	_check_economy()
 	_check_encounter_rules()
 	_check_encounter_anchors()
 	_check_vehicle_delivery()
@@ -174,6 +176,20 @@ func _check_payout() -> void:
 			clean, chased, slow, dented])
 	_check.call(Solver.compute_contract_payout(1000, &"industrial", NAN, INF, NAN, 0) == 1140,
 		"contratos: NAN e INF no contaminan el pago")
+
+
+## Robar el 24/7 cuesta dos estrellas: una E sin riesgo no puede pagar lo mismo.
+func _check_economy() -> void:
+	var hauls: Array = load(STORE_PATH).HAULS
+	var favour := 0
+	var job := 0
+	for zone in CityConfig.NEIGHBORHOODS.size():
+		for roll in ROLLS:
+			job = maxi(job, _offer(zone, roll)["base_payout"])
+			favour = maxi(favour, Encounters.evaluate_encounter(CityConfig.NEIGHBORHOODS[zone],
+				Vector3.UP, 75.0, 180.0, 0, false, roll)["reward"])
+	_check.call(favour * 2 < hauls.min() and job < hauls.max(),
+		"economía: ni un encuentro ($%d) ni la base de un contrato ($%d) superan al robo" % [favour, job])
 
 
 func _check_encounter_rules() -> void:

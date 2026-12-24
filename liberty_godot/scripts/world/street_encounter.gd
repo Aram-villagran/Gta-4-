@@ -15,17 +15,22 @@ const TICK_S := 1.0
 const ROLL_STEP := 37
 const RANGE_SQ := 3.5 * 3.5
 const LEAVE_M := 180.0
+## Los interiores están enterrados a -200 m: por debajo de esto no hay calle.
+const UNDERGROUND_Y := -50.0
+## Hueco que necesita el decorado más grande y capa de los vehículos.
+const CLEARANCE := Vector3(3.0, 2.0, 4.4)
+const VEHICLE_LAYER := 2
 const MAP_COLOR := Color(1.0, 1.0, 0.2)
 const PROMPTS := {
-	Kind.BROKEN_DOWN_MOTORIST: "E — Ayudar al conductor averiado ($%d)",
-	Kind.STREET_FOOD_RUSH: "E — Echar una mano en el puesto ($%d)",
+	Kind.BROKEN_DOWN_MOTORIST: "E — Arrancar el coche averiado ($%d)",
+	Kind.STREET_FOOD_RUSH: "E — Reponer el puesto de comida ($%d)",
 	Kind.IMPROVISED_SPRINT_CHALLENGE: "E — Aceptar el reto de sprint (base $%d)",
 	Kind.LOST_CARGO_CRATE: "E — Recoger la caja perdida ($%d)",
 }
 const THANKS := {
-	Kind.BROKEN_DOWN_MOTORIST: "El motor arranca: el conductor te da $%d",
-	Kind.STREET_FOOD_RUSH: "Cola despachada: el puesto te paga $%d",
-	Kind.LOST_CARGO_CRATE: "Caja devuelta a su dueño: +$%d",
+	Kind.BROKEN_DOWN_MOTORIST: "El motor arranca: +$%d",
+	Kind.STREET_FOOD_RUSH: "Puesto abastecido: +$%d",
+	Kind.LOST_CARGO_CRATE: "Caja recuperada: +$%d",
 }
 
 var runtime = null
@@ -36,8 +41,9 @@ var reward := 0
 var _prompt := ""
 var _roll := 0
 var _elapsed := 0.0
-## Sitio del último encuentro, el primero se mide desde el centro del distrito.
-var _last_spot := Vector3.ZERO
+## Sitio del último encuentro. Nace lejos para que el primero solo espere el tiempo
+## y finito porque el solver trata INF como distancia cero.
+var _last_spot := Vector3(0.0, 0.0, 1.0e6)
 var _scenes := {}
 var _shape: CollisionShape3D = null
 
@@ -62,12 +68,15 @@ func _ready() -> void:
 	GlobalSignals.player_respawned.connect(clear)
 
 
-## Un latido por segundo: retira el encuentro lejano o decide si sale otro.
+## Un latido por segundo: retira el encuentro lejano o decide si sale otro. Dentro
+## de un interior enterrado espera: la calle sigue como el jugador la dejó.
 func tick() -> void:
 	var player := get_tree().get_first_node_in_group(&"player") as Node3D
 	if player == null or GlobalSignals.is_player_dead:
 		return
 	var here := player.global_position
+	if here.y < UNDERGROUND_Y:
+		return
 	if kind != Kind.NONE:
 		if here.distance_to(global_position) > LEAVE_M:
 			clear()
@@ -81,8 +90,18 @@ func tick() -> void:
 	_roll += ROLL_STEP
 	var found := Solver.evaluate_encounter(CityConfig.neighborhood_at(here), here,
 		_elapsed, gone, stars, busy, _roll)
-	if found["triggered"]:
+	if found["triggered"] and _free_of_vehicles(found["anchor_pos"]):
 		open(found["kind"], found["anchor_pos"], found["reward"])
+
+
+## Un cuerpo sólido que aparece dentro de un coche aparcado lo vuelca.
+func _free_of_vehicles(at: Vector3) -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = BoxShape3D.new()
+	(query.shape as BoxShape3D).size = CLEARANCE
+	query.transform.origin = at + Vector3(0.0, CLEARANCE.y * 0.5, 0.0)
+	query.collision_mask = VEHICLE_LAYER
+	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
 func _racing() -> bool:
@@ -132,19 +151,22 @@ func get_prompt(player) -> String:
 			or not NpcInteraction.player_free(player) \
 			or player.global_position.distance_squared_to(global_position) > RANGE_SQ:
 		return ""
+	if kind == Kind.IMPROVISED_SPRINT_CHALLENGE and runtime.is_busy():
+		return ""
 	return _prompt
 
 
+## El premio se anuncia en la etiqueta de los contratos y no en el texto devuelto,
+## porque a pie el HUD lo pisa en el tick siguiente.
 func interact(player) -> String:
 	if get_prompt(player) == "":
 		return ""
-	if kind == Kind.IMPROVISED_SPRINT_CHALLENGE:
-		if not runtime.is_busy():
-			_settle()
-		return runtime.start(Contracts.sprint_contract(position, reward, _roll))
 	_settle()
+	if kind == Kind.IMPROVISED_SPRINT_CHALLENGE:
+		return runtime.start(Contracts.sprint_contract(position, reward, _roll))
 	if kind == Kind.LOST_CARGO_CRATE:
 		_show_scene(false)
 	SfxManager.play_money(global_position)
 	GlobalMoney.add(reward)
-	return THANKS[kind] % reward
+	runtime.announce(THANKS[kind] % reward)
+	return ""
