@@ -25,7 +25,7 @@ const TAIL_COLOR := Color(0.9, 0.05, 0.04)
 const REVERSE_COLOR := Color(0.94, 0.95, 0.9)
 const INDICATOR_COLOR := Color(1.0, 0.52, 0.06)
 const HEADLIGHT_ENERGY := 2.4
-const TAILLIGHT_ENERGY := 0.6
+const TAILLIGHT_ENERGY := VehicleVisuals.SignalLights.TAIL_IDLE
 const SPOT_RANGE := 22.0
 const SPOT_ANGLE := 34.0
 const SPOT_ENERGY := 2.0
@@ -110,7 +110,7 @@ static func _build_front(body: VehicleBody3D, profile: Dictionary,
 			Vector3(size.x * 0.33 * side, top - size.y * 0.2, front - 0.08))
 
 
-## Cajuela, defensa trasera, pilotos, intermitentes y doble escape.
+## Cajuela, defensa trasera, pilotos, doble escape y los cuatro intermitentes.
 static func _build_rear(body: VehicleBody3D, profile: Dictionary,
 		mats: Dictionary) -> void:
 	var size: Vector3 = profile["size"]
@@ -133,21 +133,25 @@ static func _build_rear(body: VehicleBody3D, profile: Dictionary,
 		MeshKit.box(body, "ReverseLight" + suffix,
 			Vector3(size.x * 0.13 * side, top - size.y * 0.22, rear + 0.045),
 			Vector3(size.x * 0.11, size.y * 0.11, 0.05), mats["reverse"])
-		MeshKit.box(body, "Indicator" + suffix,
-			Vector3(size.x * 0.48 * side, top - size.y * 0.2, rear + 0.05),
-			Vector3(size.x * 0.035, size.y * 0.12, 0.05),
-			mats["indicator_right" if side > 0.0 else "indicator_left"])
+		for z: float in [-rear - 0.05, rear + 0.05]:
+			MeshKit.box(body, "Indicator" + suffix,
+				Vector3(size.x * 0.49 * side, top - size.y * 0.2, z),
+				Vector3(size.x * 0.07, size.y * 0.16, 0.05),
+				mats["indicator_right" if side > 0.0 else "indicator_left"])
 		MeshKit.cylinder(body, "Exhaust" + suffix,
 			Vector3(size.x * 0.29 * side, bottom + size.y * 0.1, rear + 0.1),
 			exhaust_radius, 0.2, mats["chrome"], PI * 0.5)
-	var cls := str(body.get("vehicle_class"))
-	if cls == "sports" or cls == "super_exotic" or cls == "aston_gt":
-		MeshKit.box(body, "Spoiler", Vector3(0.0, top + size.y * 0.16, rear - 0.28),
-			Vector3(size.x * 0.82, 0.045, 0.22), mats["trim"])
-		for side in [-1.0, 1.0]:
-			MeshKit.box(body, "SpoilerStrut" + _suffix(side),
-				Vector3(size.x * 0.34 * side, top + size.y * 0.08, rear - 0.28),
-				Vector3(0.05, size.y * 0.16, 0.08), mats["trim"])
+	if str(body.get("vehicle_class")) in ["sports", "super_exotic", "aston_gt"]:
+		_build_spoiler(body, size, Vector3(0.0, top, rear - 0.28), mats["trim"])
+
+
+static func _build_spoiler(body: VehicleBody3D, size: Vector3, at: Vector3, trim: Material) -> void:
+	MeshKit.box(body, "Spoiler", at + Vector3(0.0, size.y * 0.16, 0.0),
+		Vector3(size.x * 0.82, 0.045, 0.22), trim)
+	for side in [-1.0, 1.0]:
+		MeshKit.box(body, "SpoilerStrut" + _suffix(side),
+			at + Vector3(size.x * 0.34 * side, size.y * 0.08, 0.0),
+			Vector3(0.05, size.y * 0.16, 0.08), trim)
 
 
 ## Faldones, moldura cromada de cintura y retrovisores.
@@ -227,10 +231,10 @@ static func _materials(profile: Dictionary, vehicle_class: String) -> Dictionary
 	return {
 		"paint": paint, "glass": glass, "trim": trim, "chrome": chrome,
 		"head": _emissive(HEADLIGHT_COLOR, HEADLIGHT_ENERGY),
-		"tail": _emissive(TAIL_COLOR, TAILLIGHT_ENERGY),
-		"reverse": _emissive(REVERSE_COLOR, 0.0),
-		"indicator_left": _emissive(INDICATOR_COLOR, 0.0),
-		"indicator_right": _emissive(INDICATOR_COLOR, 0.0),
+		"tail": _emissive(TAIL_COLOR, TAILLIGHT_ENERGY, 0.6),
+		"reverse": _emissive(REVERSE_COLOR, 0.0, 0.6),
+		"indicator_left": _emissive(INDICATOR_COLOR, 0.0, 0.6),
+		"indicator_right": _emissive(INDICATOR_COLOR, 0.0, 0.6),
 	}
 
 
@@ -243,8 +247,9 @@ static func _try_set(object: Object, property_name: String, value) -> bool:
 	return false
 
 
-static func _emissive(color: Color, energy: float) -> StandardMaterial3D:
-	var material := _metal(color, 0.2, 0.24)
+## `dark` oscurece la lente para que, apagada, no parezca encendida.
+static func _emissive(color: Color, energy: float, dark := 0.0) -> StandardMaterial3D:
+	var material := _metal(color.darkened(dark), 0.2, 0.24)
 	material.emission_enabled = true
 	material.emission = color
 	material.emission_energy_multiplier = energy

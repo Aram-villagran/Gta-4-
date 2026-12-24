@@ -10,7 +10,6 @@ const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
 const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 const DriveControls := preload("res://scripts/vehicle/drive_controls.gd")
 const VehicleExtras := preload("res://scripts/vehicle/vehicle_extras.gd")
-const VehicleRadio := preload("res://scripts/vehicle/vehicle_radio.gd")
 const CarHandling := preload("res://scripts/vehicle/car_handling.gd")
 const TirePhysics := preload("res://scripts/vehicle/tire_physics.gd")
 const SteerAssist := preload("res://scripts/vehicle/steer_assist.gd")
@@ -54,8 +53,6 @@ var _nitro_flames: GPUParticles3D = null
 var _nitro_light: OmniLight3D = null
 var _skid_smoke: GPUParticles3D = null
 var _extras: Node = null
-var _radio: Node = null
-var _radio_active := false
 var _last_upshifts := 0
 var _kick_timer := 0.0
 var _tire_physics = TirePhysics.new()
@@ -77,9 +74,6 @@ var _wheels: Array = []
 func _ready() -> void:
 	VehicleFX.attach(self)
 	_extras = VehicleExtras.attach(self)
-	_radio = VehicleRadio.new()
-	_radio.name = "VehicleRadio"
-	add_child(_radio)
 	_build_nitro_effect()
 	_skid_smoke = VehicleFX.attach_skid_smoke(self)
 	_wheels = [_front_left, _front_right, _rear_left, _rear_right]
@@ -96,9 +90,6 @@ func _physics_process(delta: float) -> void:
 		_kick_timer = CarHandling.KICK_TIME
 		SfxManager.play_gear_shift(global_position)
 	_last_upshifts = drivetrain.upshifts
-	if _radio != null and controlled != _radio_active:
-		_radio_active = controlled
-		_radio.set_driving(controlled)
 
 	if not controlled:
 		engine_force = 0.0

@@ -7,9 +7,9 @@ const Drivetrain := preload("res://scripts/vehicle/drivetrain.gd")
 const VehicleMotion := preload("res://scripts/vehicle/vehicle_motion.gd")
 const VehicleFX := preload("res://scripts/visual/vehicle_fx.gd")
 const VehicleExtras := preload("res://scripts/vehicle/vehicle_extras.gd")
-const VehicleRadio := preload("res://scripts/vehicle/vehicle_radio.gd")
 const DriveControls := preload("res://scripts/vehicle/drive_controls.gd")
 const TrafficAI := preload("res://scripts/traffic/traffic_ai.gd")
+const TurnPlanner := preload("res://scripts/traffic/turn_planner.gd")
 const TrafficRespawn := preload("res://scripts/traffic/traffic_respawn.gd")
 const SteerAssist := preload("res://scripts/vehicle/steer_assist.gd")
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
@@ -57,13 +57,14 @@ var _steer_input := 0.0
 var _state := "drive"  # drive, stop_at_intersection, panic, reverse_maneuver
 var _state_timer := 0.0
 var _target_waypoint: Vector3 = Vector3.ZERO
+## Rumbo ya decidido para el cruce que viene, o INF (ver turn_planner.gd).
+var _next_waypoint := Vector3.INF
+var _next_crossing := Vector3.INF
 var _current_lane := 0  # -1 left, 0 center, 1 right
 var _panic_timer := 0.0
 var _player_reference = null
 var _extras: Node = null
 var _assist = SteerAssist.new()
-var _radio: Node = null
-var _radio_active := false
 
 @onready var _front_left: VehicleWheel3D = $WheelFrontLeft
 @onready var _front_right: VehicleWheel3D = $WheelFrontRight
@@ -88,18 +89,13 @@ func _ready() -> void:
 	VehicleFX.attach(self)
 	_assist.configure(vehicle_class)
 	_extras = VehicleExtras.attach(self)
-	_radio = VehicleRadio.new()
-	_radio.name = "VehicleRadio"
-	add_child(_radio)
 
 func _physics_process(delta: float) -> void:
 	var forward_speed := linear_velocity.dot(-global_transform.basis.z)
 	if controlled:
 		_drive_player(forward_speed, delta)
 		VehicleMotion.spin_tires(_tires, forward_speed, wheel_radius, delta)
-		_update_radio(true)
 		return
-	_update_radio(false)
 	if not is_instance_valid(_player_reference):
 		_player_reference = get_tree().get_first_node_in_group("player")
 		if _player_reference == null:
@@ -108,6 +104,7 @@ func _physics_process(delta: float) -> void:
 	drivetrain.update(_throttle, forward_speed, delta)
 	_check_recycle()
 	var kin: bool = PhysicsBubble.tick(self, delta)
+	TurnPlanner.update(self, kin)
 	_sync_sensor()
 	if kin: return
 	_update_state(delta)
@@ -124,11 +121,6 @@ func _sync_sensor() -> void:
 	if on == _sensor_center.enabled: return
 	_sensor_center.enabled = on
 	if on: _sensor_center.force_raycast_update()
-
-func _update_radio(active: bool) -> void:
-	if _radio != null and active != _radio_active:
-		_radio_active = active
-		_radio.set_driving(active)
 
 func _drive_player(forward_speed: float, delta: float) -> void:
 	var throttle := DriveControls.throttle()
@@ -170,11 +162,13 @@ func _check_recycle() -> void:
 
 func _recycle() -> void:
 	if TrafficRespawn.recycle(self, _target_waypoint):
+		_next_waypoint = Vector3.INF  # era para el cruce de donde se fue
 		_pick_random_waypoint()
 	# Sin candidato válido se cancela el reciclado y el coche sigue donde está.
 
 func _pick_random_waypoint() -> void:
-	_target_waypoint = TrafficAI.pick_waypoint(global_position)
+	_target_waypoint = _next_waypoint if _next_waypoint != Vector3.INF else TrafficAI.pick_waypoint(global_position)
+	_next_waypoint = Vector3.INF
 
 func _update_state(delta: float) -> void:
 	_state_timer += delta
@@ -198,7 +192,7 @@ func _update_state(delta: float) -> void:
 			return
 
 	var at_intersection := TrafficAI.near_intersection(global_position)
-	if at_intersection and _state == "drive" and _state_timer > 3.0:
+	if at_intersection and _state == "drive" and _next_waypoint != Vector3.INF:
 		_state = "stop_at_intersection"
 		_state_timer = 0.0
 		_braking = true
