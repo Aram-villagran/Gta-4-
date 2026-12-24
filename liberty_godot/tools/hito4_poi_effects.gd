@@ -27,7 +27,7 @@ func _init(suite: Node, check_cb: Callable, tree: SceneTree, world: Node, car: V
 
 
 func steps() -> Array[Callable]:
-	return [_dedupe, _store, _store_memory, _garage, _pawn, _pawn_memory, _safehouse, _spray,
+	return [_dedupe, _store, _store_memory, _store_refill, _garage, _pawn, _pawn_memory, _safehouse, _spray,
 		_cart, _atm, _atm_memory]
 
 
@@ -41,6 +41,11 @@ func _enter(kind: String) -> Node3D:
 func _press(spot: Vector3) -> String:
 	_suite.call("prompt_at", spot)
 	return _suite.call("press_e")
+
+
+## Precio que lleva escrito un aviso del local: las tarifas cambian con el barrio.
+func _price(text: String) -> int:
+	return text.get_slice("$", 1).to_int() if text.contains("$") else -1
 
 
 func _inside(node: Node3D) -> bool:
@@ -91,6 +96,17 @@ func _store_memory() -> void:
 		"hito 4c: alejarse y volver no rellena la caja del 24/7")
 
 
+## El reloj de la caja sigue con el local suelto, como el del 24/7 del núcleo.
+func _store_refill() -> void:
+	var spawner: Node = _suite.get("spawner")
+	for _i in ceili(61.0 / float(spawner.get("REFRESH_SEC"))):
+		spawner.call("_on_timer")
+	var store := _enter("Store247")
+	var room := (store.call("interior") as Node3D).global_position
+	var offer: String = _suite.call("prompt_at", room + store.get("REGISTER_OFFSET") + EYES)
+	_check.call(offer.contains("caja"), "hito 4c: la caja del 24/7 se repone en 60 s aunque el jugador esté lejos")
+
+
 func _garage() -> void:
 	var garage := _enter("ModGarage")
 	var entered := _inside(garage)
@@ -99,11 +115,11 @@ func _garage() -> void:
 		"hito 4c: el taller clandestino exterior deja entrar y salir")
 	_money.set("money", 1000)
 	_car.add_to_group(&"player_vehicle")
-	garage.call("apply_upgrade", "motor", _player)
-	var paid: int = _money.get("money")
+	var price := _price(garage.call("apply_upgrade", "motor", _player))
+	var paid := 1000 - int(_money.get("money"))
 	var again: String = (_suite.call("mount", "ModGarage", 1) as Node3D).call("apply_upgrade", "motor", _player)
 	_car.remove_from_group(&"player_vehicle")
-	_check.call(paid == 800 and int(_money.get("money")) == 800,
+	_check.call(price > 0 and paid == price and int(_money.get("money")) == 1000 - price,
 		"hito 4c: una mejora no se apila yendo a otro taller (%s)" % again)
 
 
@@ -115,13 +131,15 @@ func _pawn() -> void:
 	var entered := _inside(shop)
 	var room := (shop.call("interior") as Node3D).global_position + EYES
 	var stations: Dictionary = shop.get("STATIONS")
-	_press(room + stations["vest"])
-	_check.call(entered and float(_player.get("armor")) == 100.0 and int(_money.get("money")) == 916,
-		"hito 4c: la casa de empeño exterior vende el chaleco por $84")
+	var vest := _price(_suite.call("prompt_at", room + stations["vest"]))
+	_suite.call("press_e")
+	_check.call(entered and float(_player.get("armor")) == 100.0 and vest > 0 and int(_money.get("money")) == 1000 - vest,
+		"hito 4c: la casa de empeño exterior vende el chaleco al precio de su aviso ($%d)" % vest)
 	_press(room + stations["scrap"])
-	_press(room + stations["scrap"])
+	var scrap := _price(_suite.call("prompt_at", room + stations["scrap"]))
+	_suite.call("press_e")
 	_press(room + stations["exit"])
-	_check.call(int(_money.get("money")) == 976 and not shop.call("inside"),
+	_check.call(scrap > 0 and int(_money.get("money")) == 1000 - vest + scrap and not shop.call("inside"),
 		"hito 4c: la casa de empeño exterior compra la chatarra y deja salir")
 
 
@@ -168,17 +186,19 @@ func _spray() -> void:
 	_car.remove_from_group(&"player_vehicle")
 	_check.call(working.contains("reparando") and ready.contains("reparado"),
 		"hito 4c: el Pay 'n' Spray exterior avisa en el HUD mientras repara y al acabar")
-	_check.call(damaged and not health.call("is_damaged") and int(_money.get("money")) == 850 \
-		and int(_wanted.call("get_stars")) == 0,
-		"hito 4c: el Pay 'n' Spray exterior repara el coche por $150 y borra 3 estrellas")
+	_check.call(damaged and not health.call("is_damaged") and _price(ready) > 0 \
+		and int(_money.get("money")) == 1000 - _price(ready) and int(_wanted.call("get_stars")) == 0,
+		"hito 4c: el Pay 'n' Spray exterior repara el coche por lo que anuncia ($%d) y borra 3 estrellas" % _price(ready))
 
 
 func _cart() -> void:
 	_money.set("money", 100)
 	_player.set("health", 50.0)
-	_enter("HotDogCart")
-	_check.call(float(_player.get("health")) == 75.0 and int(_money.get("money")) == 90,
-		"hito 4c: el carrito exterior vende un perrito por $10 y cura 25")
+	var cart: Node3D = _suite.call("mount", "HotDogCart")
+	var price := _price(_suite.call("prompt_at", _suite.call("front", "HotDogCart", cart)))
+	_suite.call("press_e")
+	_check.call(float(_player.get("health")) == 75.0 and price > 0 and int(_money.get("money")) == 100 - price,
+		"hito 4c: el carrito exterior vende un perrito al precio de su aviso ($%d) y cura 25" % price)
 
 
 ## Tres tiros junto al cajero, por la señal real de disparo. Devuelve los billetes.

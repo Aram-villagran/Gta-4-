@@ -53,6 +53,10 @@ func _taken(spot: Vector3) -> bool:
 
 
 func _on_timer() -> void:
+	# El reloj de la caja lo avanza su 24/7: con el local suelto le toca a este nodo.
+	for entry in _entries:
+		if entry["node"] == null and entry["saved"].has(&"_sim_clock"):
+			entry["saved"][&"_sim_clock"].tick(REFRESH_SEC)
 	var player := get_tree().get_first_node_in_group(&"player") as Node3D
 	if player != null:
 		refresh(player.global_position)

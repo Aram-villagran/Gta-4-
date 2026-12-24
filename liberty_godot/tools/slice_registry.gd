@@ -42,6 +42,7 @@ const LIST := [
 	preload("res://tools/hito4_base_checks.gd"),
 	preload("res://tools/hito4_arch_checks.gd"),
 	preload("res://tools/hito4_poi_checks.gd"),
+	preload("res://tools/hito4_garage_checks.gd"),
 ]
 
 
