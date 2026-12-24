@@ -106,6 +106,8 @@ func _turns() -> void:
 
 
 func _stations() -> void:
+	var rim: Vector2i = _stage.rim_arrivals()
+	_check.call(rim.x > 0 and rim.y == 0, "tráfico: en el borde nunca elige el cruce donde ya está %s" % rim)
 	var names := {}
 	var songs := {}
 	var good := true

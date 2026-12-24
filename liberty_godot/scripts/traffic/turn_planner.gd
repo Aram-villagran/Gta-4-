@@ -29,8 +29,12 @@ static func update(car, kinematic: bool) -> void:
 		car._next_waypoint = Vector3.INF
 		if (kinematic or car._state_timer > MIN_DRIVE_TIME) \
 				and gap.dot(-car.global_transform.basis.z) > 0.0:
-			car._next_crossing = crossing
-			car._next_waypoint = TrafficAI.pick_waypoint(pos)
+			var next := TrafficAI.pick_waypoint(pos)
+			# En el borde de la rejilla el sorteo puede dar este mismo cruce, y el coche
+			# le daría vueltas sin salir: se repite en el tick siguiente, desde otra posición.
+			if maxf(absf(next.x - crossing.x), absf(next.z - crossing.z)) > PLAN_DISTANCE:
+				car._next_crossing = crossing
+				car._next_waypoint = next
 
 
 ## Cruce de la rejilla más próximo, sin recorrerlos todos ni reservar memoria.

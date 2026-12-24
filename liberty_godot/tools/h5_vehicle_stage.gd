@@ -4,6 +4,7 @@ extends RefCounted
 ## giran (qué direccional encienden, a qué distancia y hacia dónde giran de verdad).
 
 const Signals := preload("res://scripts/vehicle/vehicle_signal_lights.gd")
+const TrafficAI := preload("res://scripts/traffic/traffic_ai.gd")
 # Ruta y no preload: compilarla antes de los autoloads rompe el arranque.
 const FACTORY := "res://scripts/vehicle/traffic_factory.gd"
 const LEFT := Signals.Blink.LEFT
@@ -78,6 +79,28 @@ func approach(label: String, x: float, z: float, yaw: float, gap: float, want: i
 	runs.append({"car": car, "label": label, "crossing": crossing, "way": way, "want": want,
 		"ticks": -1, "warned": 0.0, "wrong": false, "turned": 0.0, "glow": Vector2.ZERO,
 		"frozen": false, "done": false})
+
+
+## Llegadas al cruce del borde (-450, -475), donde el sorteo da a veces ese mismo cruce y
+## el coche se quedaría dando vueltas: (sorteos así, coches que no logran otro rumbo).
+func rim_arrivals() -> Vector2i:
+	var car := spawn(Vector3(25.0, CAR_Y, 60.0))
+	car.set_physics_process(false)
+	car._state_timer = 4.0
+	var seen := Vector2i.ZERO
+	for i in 200:
+		var at := Vector3(-447.0, CAR_Y, -452.0 - float(i) * 0.05)
+		if absf(TrafficAI.pick_waypoint(at).x + 450.0) + absf(TrafficAI.pick_waypoint(at).z + 475.0) > 1.0:
+			continue
+		car._next_crossing = Vector3.INF
+		for tick in 20:
+			car.global_position = at + Vector3(0.0, 0.0, -0.1 * tick)
+			car.TurnPlanner.update(car, false)
+		var next: Vector3 = car._next_waypoint
+		seen += Vector2i(1, int(next == Vector3.INF or Vector2(next.x + 450.0, next.z + 475.0).length() < 1.0))
+	car.free()
+	_props.pop_back()
+	return seen
 
 
 ## Un tick de todos; devuelve true cuando ya pasaron el cruce y van rectos.
