@@ -4,7 +4,7 @@ extends SceneTree
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const SliceRegistry := preload("res://tools/slice_registry.gd")
 ## Total exacto esperado: si falta una (un "return" temprano), debe fallar.
-const EXPECTED_CHECKS := 1554
+const EXPECTED_CHECKS := 1575
 ## Etapa sin avanzar en este tiempo (await colgado) falla en vez de colgar CI.
 const STAGE_TIMEOUT_SEC := 30.0
 var _district: Node = null
@@ -214,8 +214,8 @@ func _stage_garage_setup() -> void:
 	if _garage == null: return
 	_money.add(400)
 	_wanted.set_stars(3)
-	var scene: PackedScene = load("res://scenes/vehicle/sedan.tscn")
-	_garage_car = scene.instantiate()
+	_garage_car = load("res://scenes/vehicle/sedan.tscn").instantiate()
+	_garage_car.add_child(preload("res://tools/ped_truce.gd").new())  # si un pandillero mata al jugador, el hospital altera el cobro
 	_district.add_child(_garage_car)
 	_garage_car.global_position = _garage.global_position + Vector3(0.0, 1.0, 0.0)
 	_garage_car.freeze = true

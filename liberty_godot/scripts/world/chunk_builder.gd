@@ -12,6 +12,7 @@ const Furniture := preload("res://scripts/world/block_furniture.gd")
 const FacadeAccess := preload("res://scripts/world/facade_access.gd")
 const Profile := preload("res://scripts/world/chunk_district_profile.gd")
 const LightWaves := preload("res://scripts/world/light_waves.gd")
+const Details := preload("res://scripts/world/building_detail_composer.gd")
 
 const SIDEWALK_SIZE := 36.0
 const SIDEWALK_Y := 0.18
@@ -135,6 +136,7 @@ static func fill_batches(col: int, row: int, batches: Dictionary) -> void:
 	# Mobiliario por barrio de PropDensitySolver (mismos lotes por material).
 	for piece in Furniture.pieces(col, row):
 		_append(batches, piece["mat"], piece["size"], piece["pos"])
+	Details.fill(col, row, batches, block_lots)
 
 
 ## Un edificio: fachada, azotea, cornisa (trim.x vuelo, trim.y alto), banda de
@@ -217,6 +219,7 @@ static func build_collision(col: int, row: int, parent: Node3D) -> Node3D:
 	for piece in Furniture.pieces(col, row):
 		if piece["solid"]:
 			_add_shape(body, piece["size"], piece["pos"])
+	Details.mount(root, col, row)
 	return root
 
 

@@ -148,6 +148,7 @@ func _glow(wave: int, base: float) -> float:
 ## Ventanas y neones: el edificio enciende con su celda, no por textura ni por color.
 func _check_windows() -> void:
 	var builder: GDScript = load(BUILDER_PATH)
+	var showcase: Material = load("res://scripts/world/shop_materials.gd").call("showcase")
 	var right := true
 	var seen := {}
 	for method in ["fill_batches", "fill_low_batches"]:
@@ -156,8 +157,10 @@ func _check_windows() -> void:
 			for row in 3:
 				builder.call(method, col, 3 + row, batches)
 			var wave := Waves.cell_wave(col + 2, 5)
-			for material: StandardMaterial3D in batches:
-				if material.emission_enabled and _cycle._lights.has(material):
+			# Los lotes también llevan mallas (tambores) y la vitrina, que es de toda la ciudad.
+			for key: Resource in batches:
+				var material := key as StandardMaterial3D
+				if material != null and material != showcase and _cycle._lights.has(material):
 					var base := 1.4 if material.emission_texture != null else \
 						(3.5 if material.albedo_color.r < 0.1 else 4.0)
 					var glow := snappedf(material.emission_energy_multiplier, 0.001)

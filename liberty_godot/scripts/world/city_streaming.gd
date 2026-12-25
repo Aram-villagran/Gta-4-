@@ -1,11 +1,11 @@
 extends Node3D
 ## Streaming de la ciudad grande alrededor de la cámara.
-## - Anillo cercano: manzanas deterministas con colisión y occluders; la
+## - Anillo cercano: manzanas deterministas con colisión y occluders. La
 ##   geometría se funde en un MultiMesh por material y celda (chunk_batch_queue.gd).
 ## - Segundo anillo: solo siluetas fundidas, sin colisión, desde dentro del
 ##   radio de detalle (tapa la ventana de carga) hasta el fondo de la cámara
 ##   lejana.
-## - Descarga con histéresis; una manzana con jugador, coche o policía dentro
+## - Descarga con histéresis. Una manzana con jugador, coche o policía dentro
 ##   nunca se libera mientras quede al alcance del anillo. El núcleo 4 × 3 lo
 ##   sigue construyendo district_builder.
 
@@ -14,12 +14,13 @@ const ChunkBuilder := preload("res://scripts/world/chunk_builder.gd")
 const ChunkBatchQueue := preload("res://scripts/world/chunk_batch_queue.gd")
 const OuterPropBridge := preload("res://scripts/world/outer_prop_bridge.gd")
 const CityGround := preload("res://scripts/world/city_ground.gd")
+const SpeedBumpGrid := preload("res://scripts/world/speed_bump_grid.gd")
 const StreetMarkings := preload("res://scripts/world/street_markings.gd")
 const OuterPortals := preload("res://scripts/world/outer_portal_registry.gd")
 
 ## Tiempo por cuadro para colisiones y lotes juntos, al menos una manzana. La
-## última pieza puede pasarse unos 300 µs (800 si la manzana lleva barril).
-const BUILD_BUDGET_US := 1700
+## última pieza puede pasarse unos 800 µs: así el tope real queda en 2 ms.
+const BUILD_BUDGET_US := 1200
 ## Distancia (m) por delante de la cámara que se prioriza al precargar.
 const PREFETCH_AHEAD := 35.0
 
@@ -35,6 +36,7 @@ var _actor_positions: Array[Vector3] = []
 func _ready() -> void:
 	CityGround.build(self)
 	StreetMarkings.build(self)
+	SpeedBumpGrid.build(self)
 	_detail = ChunkBatchQueue.new(_make_root("Detail"), "Detail", true, ChunkBuilder.fill_batches)
 	_low = ChunkBatchQueue.new(_make_root("Ring2"), "Low", false, ChunkBuilder.fill_low_batches)
 	_camera = get_viewport().get_camera_3d()

@@ -42,6 +42,7 @@ const MODULES := [
 	["StreetContracts", "res://scripts/world/contract_world_runtime.gd", Vector3.ZERO],
 	["OuterPois", "res://scripts/world/poi_world_spawner.gd", Vector3.ZERO],
 	["DistrictAtmosphere", "res://scripts/world/district_atmosphere_director.gd", Vector3.ZERO],
+	["BuildingDetails", "res://scripts/world/building_detail_composer.gd", Vector3.ZERO],
 ]
 
 ## Ajuste de los locales a la fachada real de su solar: [contacto, alcance]
