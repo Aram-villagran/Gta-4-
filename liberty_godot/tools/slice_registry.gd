@@ -59,6 +59,7 @@ const LIST := [
 	preload("res://tools/h5_speed_bump_checks.gd"),
 	preload("res://tools/h5_npc_life_checks.gd"),
 	preload("res://tools/h5_vehicle_details_checks.gd"),
+	preload("res://tools/h5_contact_arcs_checks.gd"),
 ]
 
 
