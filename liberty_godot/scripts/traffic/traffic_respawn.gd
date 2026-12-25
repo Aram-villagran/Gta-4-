@@ -121,6 +121,7 @@ static func _place_vehicle(vehicle, spawn: Vector4) -> void:
 	# leía como impacto y se perdían capó y puertas al reaparecer.
 	if vehicle._extras != null and vehicle._extras.has_method("reset_impact"):
 		vehicle._extras.reset_impact()
+		vehicle._extras.repair_body()
 
 
 ## ¿El punto cae en el anillo de reciclado y fuera del cono frontal cuando el

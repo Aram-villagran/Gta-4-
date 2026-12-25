@@ -9,6 +9,7 @@ signal ejected(direction: Vector3)
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
 const CurbAssist := preload("res://scripts/vehicle/curb_assist.gd")
 const CrashDamage := preload("res://scripts/vehicle/crash_damage.gd")
+const BodyDamage := preload("res://scripts/vehicle/vehicle_body_damage.gd")
 
 const IMPACT_LOSS := 7.0
 const PART_LOSS := 12.0
@@ -30,6 +31,7 @@ var _overspeed_time := 0.0
 var _prev_speed := 0.0
 var _prev_velocity := Vector3.ZERO
 var _crash = CrashDamage.new()
+var body := BodyDamage.new()
 var _air_time := 0.0
 var _part_cooldown := 0.0
 var _ejected := false
@@ -51,6 +53,7 @@ func _ready() -> void:
 		return
 	_curb.configure(vehicle.get(&"vehicle_class"))
 	_collect_wheels()
+	body.configure(vehicle, _chassis_size())
 	_build_parts()
 
 func _collect_wheels() -> void:
@@ -135,6 +138,7 @@ func sample_crash(velocity: Vector3, delta: float) -> void:
 	var damage: float = _crash.step(velocity, delta)
 	if damage <= 0.0:
 		return
+	body.hit(vehicle, _crash.last_change)
 	var signals := get_node_or_null(^"/root/GlobalSignals")
 	if signals != null and is_instance_valid(_driver):
 		signals.call("emit_vehicle_crash", vehicle, _crash.last_delta_v)
@@ -271,7 +275,10 @@ func steer_bias() -> float:
 	for i in _wheels.size():
 		if _blown[i]:
 			bias += 0.32 if _wheels[i].position.x < 0.0 else -0.32
-	return clampf(bias, -0.6, 0.6)
+	return clampf(bias - body.steer_pull, -0.6, 0.6)
+
+func repair_body() -> void:
+	body.repair(vehicle)
 
 func blown_count() -> int:
 	var count := 0

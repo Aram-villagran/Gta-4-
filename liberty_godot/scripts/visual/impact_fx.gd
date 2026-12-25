@@ -22,6 +22,11 @@ static func sparks(parent: Node, position3: Vector3, normal: Vector3) -> void:
 	_emit(parent, position3, normal, Color(1.0, 0.72, 0.22), 16, 6.0, 0.06, 0.12, 0.25)
 
 
+## Esquirlas de una luna que revienta.
+static func glass(parent: Node, position3: Vector3, normal: Vector3) -> void:
+	_emit(parent, position3, normal, Color(0.72, 0.88, 0.95), 24, 4.0, 0.05, 0.1, 0.5)
+
+
 ## Marca de derrape plana sobre el suelo, con desvanecido.
 static func skid_mark(tree: SceneTree, position3: Vector3, yaw: float) -> void:
 	if tree == null or (DisplayServer.get_name() == "headless" and not headless_test_mode):
