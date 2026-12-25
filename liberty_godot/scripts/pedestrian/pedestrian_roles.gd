@@ -194,7 +194,7 @@ func _fire_at_player(parent, player) -> bool:
 	var result = parent.get_world_3d().direct_space_state.intersect_ray(query)
 	if not result.is_empty() and result.collider != player:
 		return false
-	player.take_damage(GANG_DAMAGE, (to - from).normalized(), false)
+	preload("res://scripts/combat/player_cover.gd").shoot(player, GANG_DAMAGE, (to - from).normalized(), from)
 	return true
 
 

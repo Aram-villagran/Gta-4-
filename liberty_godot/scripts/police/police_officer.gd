@@ -4,6 +4,8 @@ extends CharacterBody3D
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 const MeleeReactions := preload("res://scripts/combat/melee_reactions.gd")
+const PlayerCover := preload("res://scripts/combat/player_cover.gd")
+const SquadCover := preload("res://scripts/police/squad_cover.gd")
 
 ## Velocidad de carrera persiguiendo y de ronda con cero estrellas.
 const SPEED := 5.8
@@ -23,6 +25,7 @@ const CORPSE_TIME := 12.0  # segundos que el cuerpo queda en escena antes de lib
 # Material del trazador compartido por todos los disparos (antes uno nuevo por tiro).
 static var _tracer_material: StandardMaterial3D
 var _player_target = null
+var _squad := SquadCover.new()
 var _health := HEALTH
 var _shoot_timer := 0.0
 var _aim_timer := 0.0
@@ -156,6 +159,9 @@ func _physics_process(delta: float) -> void:
 
 ## Movimiento: mantener distancia media de tiro, apartándose de obstáculos.
 func _chase_velocity(to_target: Vector3, dist: float, delta: float) -> Vector3:
+	var seen = _player_target if _has_los else null
+	if _squad.step(self, seen, WantedManager.stars, SHOOT_RANGE, SPEED, delta):
+		return _squad.velocity
 	var direction := to_target.normalized() if dist > 0.01 else Vector3.ZERO
 	var speed := WALK_SPEED if WantedManager.stars <= 0 else SPEED
 	var target_vel := Vector3.ZERO
@@ -203,6 +209,8 @@ func _shoot_at_target() -> void:
 	var from := global_position + Vector3(0, 1.2, 0)
 	var to: Vector3 = _player_target.global_position + Vector3(0, 1.0, 0)
 	var dir: Vector3 = (to - from).normalized()
+	if WantedManager.stars >= 4 and not _squad.line_clear(self, from, to):
+		return  # Un compañero cruza la línea de tiro
 
 	# Verificar línea de visión
 	var result := _cast(from, to, _no_exclude)
@@ -213,7 +221,7 @@ func _shoot_at_target() -> void:
 	# Aplicar daño al jugador (si tiene método). El disparo es de la policía:
 	# marcar `from_player` convertiría el impacto en un delito del propio jugador.
 	if _player_target.has_method("take_damage"):
-		_player_target.take_damage(DAMAGE, dir * 4.0, false)
+		PlayerCover.shoot(_player_target, DAMAGE, dir * 4.0, from)
 
 	# Efecto de disparo
 	SfxManager.play_gunshot(0, from)

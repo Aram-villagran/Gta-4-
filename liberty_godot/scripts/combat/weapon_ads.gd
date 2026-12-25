@@ -12,6 +12,8 @@ const ZOOM_MAX := 14.0
 const BLEND_STEPS := 4.6
 
 var blend := 0.0
+## Lo fija player_cover.gd: menos de 1 con el arma apoyada en el parapeto.
+var cover_mult := 1.0
 var _wants := false
 var _zoom_weapon := false
 var _ads_fov := 68.0
@@ -46,8 +48,8 @@ func update(delta: float, data: Dictionary, aim_requested: bool,
 func effective_spread(data: Dictionary) -> float:
 	var hip: float = float(data.get("spread", 0.0))
 	if not data.has("ads"):
-		return hip
-	return lerpf(hip, float(data.get("ads_spread", hip)), blend)
+		return hip * cover_mult
+	return lerpf(hip, float(data.get("ads_spread", hip)), blend) * cover_mult
 
 
 ## FOV pedido a la cámara. Con el francotirador, el zoom manda.
