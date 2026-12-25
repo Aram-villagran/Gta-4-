@@ -109,6 +109,10 @@ func _ready() -> void:
 	npc.name = "NpcInteraction"
 	npc.set_script(load("res://scripts/world/npc_interaction.gd"))
 	add_child(npc)
+	var slots := SaveSlotManager.new()
+	slots.name = "SaveSlotManager"
+	slots.add_to_group(&"save_slots")
+	add_child(slots)
 
 
 func _spawn(node_name: String, path: String, anchor: Vector3) -> Node3D:

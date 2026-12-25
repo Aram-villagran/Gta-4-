@@ -131,6 +131,7 @@ func _pay() -> void:
 	SfxManager.play_money(director.stops.back())
 	_close(text)
 	GlobalMoney.add(amount)
+	preload("res://scripts/world/save_session.gd").contract_paid(self)
 
 
 func _fail(reason: StringName) -> String:
