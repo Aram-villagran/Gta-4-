@@ -144,7 +144,8 @@ func _procesar(nodo: Variant, grupo: String, refresco: bool) -> void:
 ## No se tocan los peatones muertos o en el suelo, el rehén (cuelga del jugador,
 ## sin física ni colisión) ni los coches que el jugador conduce o dejó aparcados.
 func _omitir(nodo: Node, grupo: String) -> bool:
-	if grupo != "pedestrians": return bool(nodo.get("controlled")) or nodo.has_meta(VehicleAccess.PARKED)
+	if grupo != "pedestrians":
+		return bool(nodo.get("controlled")) or nodo.has_meta(VehicleAccess.PARKED) or nodo.has_meta(&"force_rigid")
 	if _es_rehen(nodo): return true
 	if nodo.has_method("get_state"):
 		var estado := String(nodo.call("get_state"))

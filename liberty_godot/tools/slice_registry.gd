@@ -62,6 +62,7 @@ const LIST := [
 	preload("res://tools/h5_contact_arcs_checks.gd"),
 	preload("res://tools/h6_persistence_live.gd"),
 	preload("res://tools/h6_deformation_live.gd"),
+	preload("res://tools/h6_water_live.gd"),
 ]
 
 

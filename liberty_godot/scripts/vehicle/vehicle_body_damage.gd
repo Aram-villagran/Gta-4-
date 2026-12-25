@@ -27,10 +27,13 @@ static var _rest_cache: Dictionary = {}
 var zones: PackedFloat32Array = VehicleZoneDamage.create_zone_array()
 var glass: PackedFloat32Array = VehicleGlassState.create_glass_stress()
 var steer_pull := 0.0
+## Potencia que deja el agua: 1 en seco, 0 con el motor inundado.
+var water_power := 1.0
 var _half := Vector3(0.95, HALF_HEIGHT, 2.25)
 var _shells: Array[Dictionary] = []
 var _engine_property := &""
 var _engine_base := 0.0
+var _damage_power := 1.0
 
 
 func configure(vehicle: Node3D, size: Vector3) -> void:
@@ -67,9 +70,9 @@ func repair(vehicle: Node3D) -> void:
 	VehicleZoneDamage.reset_zones(zones)
 	VehicleGlassState.reset_glass(glass)
 	steer_pull = 0.0
-	if _engine_base > 0.0:
-		vehicle.set(_engine_property, _engine_base)
-		_engine_base = 0.0
+	_damage_power = 1.0
+	water_power = 1.0
+	_apply_engine(vehicle)
 	for shell in _shells:
 		if is_instance_valid(shell["node"]):
 			shell["node"].mesh = shell["original"]
@@ -89,13 +92,35 @@ func _contact(push: Vector3, excess: float) -> Vector3:
 func _apply_penalties(vehicle: Node3D) -> void:
 	var penalties: Dictionary = VehicleZoneDamage.compute_mechanical_penalties(zones)
 	steer_pull = penalties["steer_pull"]
-	if _engine_property != &"":
-		if _engine_base <= 0.0:
-			_engine_base = vehicle.get(_engine_property)
-		vehicle.set(_engine_property, _engine_base * float(penalties["engine_power_mult"]))
+	_damage_power = penalties["engine_power_mult"]
+	_apply_engine(vehicle)
 	if penalties["radiator_leaking"]:
 		var nose := vehicle.to_global(Vector3(0.0, 0.5, -_half.z * 0.85))
 		ImpactFX.steam(vehicle.get_tree().root, nose)
+
+
+func half_extents() -> Vector3:
+	return _half
+
+
+func set_water_power(vehicle: Node3D, value: float) -> void:
+	if is_equal_approx(value, water_power):
+		return
+	water_power = value
+	_apply_engine(vehicle)
+
+
+## Golpes y agua se multiplican sobre la potencia de serie, que se olvida al recuperarla
+## entera para que las mejoras del taller partan del valor vigente.
+func _apply_engine(vehicle: Node3D) -> void:
+	var power := _damage_power * water_power
+	if _engine_property == &"" or (_engine_base <= 0.0 and power >= 1.0):
+		return
+	if _engine_base <= 0.0:
+		_engine_base = vehicle.get(_engine_property)
+	vehicle.set(_engine_property, _engine_base * power)
+	if power >= 1.0:
+		_engine_base = 0.0
 
 
 func _shatter_fx(vehicle: Node3D, shattered: int, push: Vector3) -> void:
