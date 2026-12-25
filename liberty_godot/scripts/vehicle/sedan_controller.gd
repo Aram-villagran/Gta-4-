@@ -154,9 +154,9 @@ func _apply_pedals(forward_speed: float, delta: float) -> float:
 	elif _braking and forward_speed > 0.6:
 		brake_force = max_brake_force
 	elif _braking:
-		reversing = forward_speed > -REVERSE_SPEED_LIMIT
-		if reversing:
-			# Jolt aplica engine_force positivo hacia +Z; la reversa es positiva.
+		reversing = true
+		if forward_speed > -REVERSE_SPEED_LIMIT:
+			# Jolt aplica engine_force positivo hacia +Z. La reversa es positiva.
 			engine_force = REVERSE_FORCE
 		else:
 			brake_force = PARK_BRAKE

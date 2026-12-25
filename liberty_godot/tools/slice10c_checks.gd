@@ -33,10 +33,10 @@ func advance(_delta: float) -> void:
 
 
 func _run() -> void:
+	add_child(preload("res://tools/ped_truce.gd").new())
 	await _check_ik()
 	_done = _ik() == null
-	if _done:
-		return
+	if _done: return
 	await _check_wheel()
 	await _check_feet()
 	await _check_tilt()
@@ -100,7 +100,7 @@ func _check_wheel() -> void:
 	await _esperar_hasta(func(): return not bool(_player.call("is_boarding")), TICKS_MAX)
 
 
-## [89] A pie, los tobillos bajan al suelo sin desplazarse de lado.
+## [89] A pie, los tobillos bajan al suelo sin desplazarse de lado (medidos en el mismo cuadro del IK).
 func _check_feet() -> void:
 	print("[89] Los pies se apoyan en el suelo")
 	await _esperar_hasta(func(): return bool(_player.call("is_on_floor")), TICKS_MAX)
@@ -108,10 +108,10 @@ func _check_feet() -> void:
 	var ik = _ik()
 	await _esperar_hasta(func(): return _pies_asentados(ik), 90)
 	_check.call(float(ik.call("influjo_pies")) > 0.9, "el IK de piernas está activo en el suelo")
+	await ik.call("modificador_brazos").modification_processed
 	var objetivos: Array = ik.call("objetivos_pies")
-	var esqueleto := _buscar_esqueleto(_player)
 	for i in 2:
-		var tobillo := _mundo(esqueleto, "foot_l" if i == 0 else "foot_r")
+		var tobillo := _mundo(_buscar_esqueleto(_player), "foot_l" if i == 0 else "foot_r")
 		var destino: Vector3 = objetivos[i]
 		var lateral := Vector2(destino.x - tobillo.x, destino.z - tobillo.z).length()
 		_check.call(lateral < 0.02 and absf(destino.y - tobillo.y) <= 0.32,

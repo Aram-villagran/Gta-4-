@@ -49,10 +49,13 @@ static func class_of(car) -> String:
 
 
 ## Coche vivo de esa clase más cercano al punto, o null.
+## Lee el grupo vivo: la caché por cuadro de AiScheduler no ve el coche de reserva
+## que el director acaba de sacar.
 static func nearest_of(wanted: String, from: Vector3) -> Node3D:
 	var best: Node3D = null
 	var best_gap := INF
-	for node in AiScheduler.nodes(&"vehicles"):
+	var tree := Engine.get_main_loop() as SceneTree
+	for node in tree.get_nodes_in_group(&"vehicles"):
 		if not is_instance_valid(node) or node.is_in_group(&"wrecks") or class_of(node) != wanted:
 			continue
 		var gap: float = node.global_position.distance_squared_to(from)

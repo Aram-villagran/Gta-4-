@@ -71,6 +71,12 @@ func advance(delta: float) -> void:
 			if _time >= 0.9:
 				_stage_explosion_result()
 				_next()
+		_:
+			_advance_orientation()
+
+
+func _advance_orientation() -> void:
+	match _stage:
 		5:
 			_stage_orientation_start()
 			_next()
@@ -232,6 +238,8 @@ func _stage_reverse_result() -> void:
 	_check.call(_car.reversing, "la transmisión marca marcha atrás")
 	var lights = _car.get_node_or_null("VehicleLights")
 	_check.call(_has_reverse_lights(lights), "las luces blancas de reversa se encienden")
+	_car._apply_pedals(-9.0, 0.0)
+	_check.call(_car.reversing, "pasado el límite de reversa la marcha sigue siendo atrás")
 	_car.clear_input_override()
 	_car.controlled = false
 	_car.queue_free()
