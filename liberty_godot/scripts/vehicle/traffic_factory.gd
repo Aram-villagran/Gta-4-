@@ -65,6 +65,9 @@ const PROFILES := {
 	},
 }
 
+# Radio -> [nombre, malla, transformación] de cada pieza visual de la rueda.
+static var _wheel_parts := {}
+
 
 static func profile_names() -> Array:
 	return PROFILES.keys()
@@ -198,9 +201,6 @@ static func _add_collision(parent: Node3D, size: Vector3, position3: Vector3) ->
 
 
 static func _add_wheels(body: VehicleBody3D, profile: Dictionary) -> void:
-	var tire_material := StandardMaterial3D.new()
-	tire_material.albedo_color = Color(0.035, 0.035, 0.04)
-	tire_material.roughness = 0.92
 	# Las clases con tracción total mueven también el eje delantero.
 	var front_drive: bool = VehicleProfiles.wheels_drive(
 		body, str(body.get("vehicle_class")))
@@ -228,10 +228,23 @@ static func _add_wheels(body: VehicleBody3D, profile: Dictionary) -> void:
 		wheel.use_as_steering = spec[3]
 		wheel.use_as_traction = spec[4] or (spec[3] and front_drive)
 		body.add_child(wheel)
-		_add_tire(wheel, radius, tire_material)
+		_add_tire(wheel, radius)
 
 
-static func _add_tire(wheel: VehicleWheel3D, radius: float, material: Material) -> void:
+## La rueda visual solo depende del radio: se monta una vez por medida y las
+## demás comparten mallas y materiales (montarla costaba ~0,4 ms por rueda).
+static func _add_tire(wheel: VehicleWheel3D, radius: float) -> void:
+	if _wheel_parts.has(radius):
+		for part: Array in _wheel_parts[radius]:
+			var copy := MeshInstance3D.new()
+			copy.name = part[0]
+			copy.mesh = part[1]
+			copy.transform = part[2]
+			wheel.add_child(copy)
+		return
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.035, 0.035, 0.04)
+	material.roughness = 0.92
 	var cylinder := CylinderMesh.new()
 	cylinder.top_radius = radius
 	cylinder.bottom_radius = radius
@@ -245,6 +258,8 @@ static func _add_tire(wheel: VehicleWheel3D, radius: float, material: Material) 
 	tire.rotation = Vector3(0, 0, PI * 0.5)
 	wheel.add_child(tire)
 	VehicleBodyBuilder.build_wheel(wheel, radius)
+	_wheel_parts[radius] = wheel.get_children().map(
+		func(node: MeshInstance3D) -> Array: return [node.name, node.mesh, node.transform])
 
 
 static func _add_sensors(body: VehicleBody3D, profile: Dictionary) -> void:

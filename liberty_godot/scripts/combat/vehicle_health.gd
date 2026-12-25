@@ -49,12 +49,11 @@ func _create_effects() -> void:
 	_smoke_particles.lifetime = 2.5
 	_smoke_particles.explosiveness = 0.0
 	_smoke_particles.position = Vector3(0, 0.6, -1.0)
-	_smoke_particles.process_material = _make_material(
-		Vector3.UP, 30.0, 1.5, Vector3(0, 1.5, 0), 1.2)
 	var smoke_ramp := Gradient.new()
 	smoke_ramp.set_color(0, Color(0.1, 0.1, 0.1, 0.8))
 	smoke_ramp.set_color(1, Color(0.2, 0.2, 0.2, 0.0))
-	(_smoke_particles.process_material as ParticleProcessMaterial).color_ramp = _ramp_texture(smoke_ramp)
+	_smoke_particles.process_material = _make_material(
+		Vector3.UP, 30.0, 1.5, Vector3(0, 1.5, 0), 1.2, smoke_ramp)
 	ParticleFX.apply(_smoke_particles, 0.8)
 	add_child(_smoke_particles)
 
@@ -66,18 +65,17 @@ func _create_effects() -> void:
 	_fire_particles.lifetime = 0.8
 	_fire_particles.explosiveness = 0.0
 	_fire_particles.position = Vector3(0, 0.6, -1.0)
-	_fire_particles.process_material = _make_material(
-		Vector3.UP, 25.0, 2.5, Vector3(0, 3.0, 0), 0.6)
 	var fire_ramp := Gradient.new()
 	fire_ramp.set_color(0, Color(1.0, 0.8, 0.2, 1.0))
 	fire_ramp.set_color(0.5, Color(1.0, 0.4, 0.1, 1.0))
 	fire_ramp.set_color(1, Color(0.3, 0.1, 0.05, 0.0))
-	(_fire_particles.process_material as ParticleProcessMaterial).color_ramp = _ramp_texture(fire_ramp)
+	_fire_particles.process_material = _make_material(
+		Vector3.UP, 25.0, 2.5, Vector3(0, 3.0, 0), 0.6, fire_ramp)
 	ParticleFX.apply(_fire_particles, 0.65)
 	add_child(_fire_particles)
 
 func _make_material(direction: Vector3, spread_deg: float, speed: float,
-		gravity: Vector3, scale_factor: float) -> ParticleProcessMaterial:
+		gravity: Vector3, scale_factor: float, ramp: Gradient) -> ParticleProcessMaterial:
 	var mat := ParticleProcessMaterial.new()
 	mat.direction = direction
 	mat.spread = spread_deg
@@ -86,6 +84,8 @@ func _make_material(direction: Vector3, spread_deg: float, speed: float,
 	mat.gravity = gravity
 	mat.scale_min = scale_factor * 0.7
 	mat.scale_max = scale_factor * 1.3
+	# Con la rampa ya puesta: añadirla tras asignarlo al emisor costaba ~4 ms por coche.
+	mat.color_ramp = _ramp_texture(ramp)
 	return mat
 
 func _toggle_effects() -> void:
@@ -223,13 +223,12 @@ func _spawn_explosion_visual(position3: Vector3) -> void:
 	particles.lifetime = 1.5
 	particles.explosiveness = 1.0
 	particles.amount = 100
-	particles.process_material = _make_material(
-		Vector3.UP, 180.0, 30.0, Vector3(0, -6, 0), 2.0)
 	var ramp := Gradient.new()
 	ramp.set_color(0, Color(1.0, 0.9, 0.3, 1.0))
 	ramp.set_color(0.3, Color(1.0, 0.5, 0.1, 1.0))
 	ramp.set_color(1, Color(0.1, 0.1, 0.1, 0.0))
-	(particles.process_material as ParticleProcessMaterial).color_ramp = _ramp_texture(ramp)
+	particles.process_material = _make_material(
+		Vector3.UP, 180.0, 30.0, Vector3(0, -6, 0), 2.0, ramp)
 	ParticleFX.apply(particles, 1.3)
 	get_tree().root.add_child(particles)
 	particles.global_position = position3
