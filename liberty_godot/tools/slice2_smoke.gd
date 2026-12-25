@@ -4,7 +4,7 @@ extends SceneTree
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const SliceRegistry := preload("res://tools/slice_registry.gd")
 ## Total exacto esperado: si falta una (un "return" temprano), debe fallar.
-const EXPECTED_CHECKS := 1373
+const EXPECTED_CHECKS := 1644
 ## Etapa sin avanzar en este tiempo (await colgado) falla en vez de colgar CI.
 const STAGE_TIMEOUT_SEC := 30.0
 var _district: Node = null
@@ -230,7 +230,7 @@ func _stage_garage_result() -> void:
 		_check(false, "el vehículo reparado sigue en la escena")
 		return
 	_check(not _garage_health.is_damaged(), "la salud vuelve al 100 %% (%d)" % _garage_health.health)
-	_check(_money.money == _money_before - 150, "el taller cobra $150")
+	_check(_money.money == _money_before - 188 and _garage.price() == 188, "el taller del centro cobra $188")
 	_check(_wanted.stars == 0, "el taller borra hasta 3 estrellas (%d)" % _wanted.stars)
 	_check(_garage.get_prompt().contains("reparado"), "el taller anuncia la reparación")
 	# Limpieza: el coche deja de ser del jugador para no arrastrar estado.

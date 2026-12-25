@@ -58,6 +58,7 @@ func _check_director() -> void:
 	_check.call(ok, "el nodo expone la API pública de niveles y estados")
 	if not ok:
 		return
+	_director.refresh_now()  # un coche recién sustituido sigue anotado hasta que cierra el ciclo
 	var tracked: int = int(_director.tracked_count())
 	_check.call(tracked >= 20, "sigue a %d entidades (mínimo 20)" % tracked)
 	var counts: Dictionary = _director.states_summary()
@@ -88,6 +89,7 @@ func _check_levels() -> void:
 	if not _has_api() or _player == null:
 		_check.call(false, "hay director y jugador para medir niveles")
 		return
+	_bring_one_near()
 	_director.refresh_now()
 	await _tree.process_frame
 	var nearest = null
@@ -118,6 +120,15 @@ func _check_levels() -> void:
 			"nivel cercano %d ≤ nivel lejano %d" % [nivel_near, nivel_far])
 
 
+## La población es aleatoria: a veces no había nadie a menos de 80 m y la entidad
+## "cercana" medida estaba, con razón, en un nivel lejano.
+func _bring_one_near() -> void:
+	for ped in _entities("pedestrians"):
+		if int(_director.level_of(ped)) >= 0:
+			(ped as Node3D).global_position = _player.global_position + Vector3(12.0, 0.0, 0.0)
+			return
+
+
 func _check_transitions() -> void:
 	print("[62] Cambiar de nivel no teletransporta a nadie")
 	if not _has_api():
@@ -125,7 +136,9 @@ func _check_transitions() -> void:
 		return
 	var samples: Array = []
 	for node in _entities("pedestrians") + _entities("traffic"):
-		if node.get("controlled") == true:
+		# force_level fija el nivel para siempre: quien ya estaba en OUT (4) seguiría
+		# oculto aunque después se reciclara junto al jugador.
+		if node.get("controlled") == true or int(_director.level_of(node)) == 4:
 			continue
 		samples.append(node)
 		if samples.size() >= 4:

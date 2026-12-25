@@ -1,19 +1,10 @@
 extends RefCounted
-## Deriva con freno de mano por clase. Perfil corto: ángulo contenido y preciso.
-## Perfil largo, «el tacón»: más ángulo y conserva la inercia. La guiñada
-## persigue el ángulo objetivo mientras se mantienen freno de mano y giro, y
-## se amortigua al soltar. Convención: volante, guiñada y deriva positivos = izquierda.
+## Deriva con freno de mano. El ángulo, el piso de guiñada y la inercia salen del
+## perfil del arquetipo (mx_differential_tuning.gd). La guiñada persigue el ángulo
+## objetivo mientras se mantienen freno de mano y giro, y se amortigua al soltar.
+## Convención: volante, guiñada y deriva positivos = izquierda.
 
-## Clases de perfil largo; las demás usan el corto. El sedán propio lo pide aparte.
-const LONG_CLASSES := ["sports", "aston_gt", "super_exotic"]
-const SHORT_SLIP := 0.60
-const SHORT_YAW := 0.38
-const SHORT_RECOVERY := 3.0
-const LONG_SLIP := 0.80
-const LONG_YAW := 0.52
-const LONG_RECOVERY := 2.0
-## Freno trasero que queda girando a tope en el perfil largo.
-const LONG_REAR_BRAKE := 0.85
+const MxDifferentialTuning := preload("res://scripts/vehicle/mx_differential_tuning.gd")
 ## Guiñada extra (rad/s) por cada radián que falta para el ángulo objetivo.
 const SLIP_GAIN := 6.0
 const YAW_MAX := 1.0
@@ -28,21 +19,22 @@ const SPEED_MIN := 3.0
 const SPEED_FULL := 8.0
 const RECOVERY_TIME := 1.0
 
-var _slip := SHORT_SLIP
-var _yaw := SHORT_YAW
-var _recovery := SHORT_RECOVERY
+var _slip := 0.0
+var _yaw := 0.0
+var _recovery := 0.0
 var _rear_brake := 1.0
 var _limit_braking := false
 var _recovery_left := 0.0
 
 
-## Elige el perfil una sola vez; el tick físico solo lee números.
+## Elige el perfil una sola vez: el tick físico solo lee números.
 func configure(vehicle_class: String, own_sedan: bool) -> void:
-	var long := own_sedan or vehicle_class in LONG_CLASSES
-	_slip = LONG_SLIP if long else SHORT_SLIP
-	_yaw = LONG_YAW if long else SHORT_YAW
-	_recovery = LONG_RECOVERY if long else SHORT_RECOVERY
-	_rear_brake = LONG_REAR_BRAKE if long else 1.0
+	var profile := MxDifferentialTuning.OWN_SEDAN if own_sedan \
+		else MxDifferentialTuning.profile_for(vehicle_class)
+	_slip = profile["slip"]
+	_yaw = profile["yaw"]
+	_recovery = profile["recovery"]
+	_rear_brake = profile["rear_brake"]
 	_limit_braking = own_sedan
 
 

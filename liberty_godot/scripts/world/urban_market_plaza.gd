@@ -71,6 +71,7 @@ func _build() -> void:
 	_stall.collision_layer = 1
 	_stall.collision_mask = 0
 	_stall.add_to_group(&"interactables")
+	_stall.add_to_group(&"food_stands")
 	add_child(_stall)
 	_npc(Vector3(0.2, 0.0, 4.5), PI, 7101)
 	_npc(Vector3(-2.0, 0.0, 1.0), 0.6, 7102)

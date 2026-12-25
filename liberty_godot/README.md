@@ -86,7 +86,7 @@ liberty_godot/
 │   └── world/
 │       ├── district_builder.gd       # Asfalto, aceras, edificios, rampas
 │       ├── district_props.gd         # Mobiliario físico
-│       ├── pay_n_spray.gd            # Taller: reparación y repintado por $150
+│       ├── pay_n_spray.gd            # Taller: reparación y repintado (tarifa del barrio)
 │       ├── harbor_water.gd           # Puerto: flotación 4 s, hundimiento y natación
 │       ├── elevated_train.gd         # Tren elevado cada 45 s con tejados transitables
 │       ├── tunnel_reverb.gd          # Túnel ámbar con eco en el bus Master
@@ -191,6 +191,8 @@ patrulla 50→0: tiempo=1.13s distancia=8.19m up_min=1.00
 - **Tráfico civil**: 10 coches con IA por waypoints, sensores frontales `RayCast3D`
   (mundo, vehículos y peatones), parada en intersecciones, modo pánico al oír disparos
   cercanos y reciclado a 180 m del jugador. Se pueden robar con `E` (delito: 1 estrella).
+  Fuera del núcleo, 16 semáforos acompañan al jugador y regulan los cruces a menos de
+  100 m, con onda verde hacia el este y el sur.
 - **Peatones**: 24 paseantes con animación de caminar/correr, huida en pánico, dinero
   al morir, ragdoll físico de 80 kg autolimpiante, atropello con salida despedida y
   reciclado a 160 m.
@@ -219,6 +221,10 @@ patrulla 50→0: tiempo=1.13s distancia=8.19m up_min=1.00
   mientras `is_player_dead` bloquea disparo, movimiento, armas y entrada a vehículos.
   A los 3 s reaparece vivo en un punto seguro, con 100 % de salud, 0 estrellas y $100
   de gastos médicos.
+- **Códigos de Despacho**: el jugador ve el nivel de búsqueda como «CÓDIGO 1-6» junto al
+  minimapa, CONFIRMADO si la policía le ve o BÚSQUEDA si no; «estrellas» es el nombre
+  interno del mismo nivel. Conducir sin que le vean un coche que la policía no le conoce
+  baja la amenaza 18 puntos, una vez por avistamiento.
 - **Policía**: crímenes suman estrellas (0-6); hasta una patrulla por estrella (máx. 4)
   aparece a 40-80 m, persigue, intenta PIT y despliega dos oficiales a pie que disparan.
 - **Escalada policial**: con 3 estrellas aparecen puestos de control 70 m por delante
@@ -248,7 +254,7 @@ patrulla 50→0: tiempo=1.13s distancia=8.19m up_min=1.00
   rol, faros y pilotos funcionales, torretas rojas/azules, chispas en choques,
   impactos de bala con polvo y marcas de derrape que se desvanecen.
 - **Taller Pay 'n' Spray**: garaje con cartel luminoso en la manzana (-32, 10). Aparcar
-  un vehículo dañado durante 2 s cuesta $150, repara al 100 %, lo repinta de un color
+  un vehículo dañado durante 2 s cuesta $188 en el centro, repara al 100 %, lo repinta de un color
   aleatorio y quita hasta 3 estrellas.
 - **Vehículos**: sedán, SUV, deportivo, camión ligero y grúa con masa,
   suspensión y motor propios; caja automática 1ª→4ª visible en el HUD, radio con
@@ -264,7 +270,7 @@ patrulla 50→0: tiempo=1.13s distancia=8.19m up_min=1.00
   ventanales rompibles y clavos en la calzada.
 - **Tiempo bala, nitro y trucos**: `Q` ralentiza el mundo a 0,35 con filtro desaturado
   y barra de carga en el HUD; `Shift` al acelerar da nitro con llamas azules; `F1`
-  abre una consola para invocar coches y patrullas, rellenar munición, mover estrellas,
+  abre una consola para invocar coches y patrullas, rellenar munición, cambiar el código,
   alternar gravedad baja y activar o desactivar las unidades K-9 con `k9` (o la casilla
   «Unidades K-9 activas»). La Rebanada 7 suma `weather` (tormenta), `mayhem` (frenesí)
   y `records` (récords de la sesión).
@@ -278,8 +284,12 @@ patrulla 50→0: tiempo=1.13s distancia=8.19m up_min=1.00
 - **Comercios y servicios**: la armería clandestina vende munición, chaleco, granadas,
   Molotovs, escopeta recortada y francotirador desde su mostrador `E`; el piso franco
   guarda el vehículo en el garaje, cura al 100 %, adelanta 6 h el ciclo y borra las
-  estrellas; los carritos dan un perrito por $10 (+25 % salud) y los cajeros ATM
+  estrellas; los carritos dan un perrito por $13 en el centro (+25 % salud) y los cajeros ATM
   revientan con disparos o explosiones y sueltan billetes a cambio de 2 estrellas.
+- **Identidad por barrio**: cada barrio tiene su mezcla de cinco arquetipos de coche, que
+  derrapan distinto y se nombran al subirse. Los precios dependen del barrio del local
+  (`mx_district_economy.gd`). El deshuesadero de Industrial, en (-85, 258), compra coches
+  de la calle: entra conduciendo y pulsa `E`. Paga menos si están dañados o te buscan.
 - **Carrera nocturna**: en la salida de (0, 25) se apuesta $100 contra tres deportivos
   de neón; dos vueltas de 300 m y el ganador cobra $200.
 - **Clima y parkour**: tormentas periódicas o forzadas con `weather`: lluvia, asfalto

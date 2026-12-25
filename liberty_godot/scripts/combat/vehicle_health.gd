@@ -243,7 +243,8 @@ func _spawn_explosion_light(position3: Vector3, particles: GPUParticles3D) -> vo
 	light.shadow_enabled = false
 	get_tree().root.add_child(light)
 	light.global_position = position3
-	var tween := create_tween()
+	# Tween de la luz, no del coche: si lo liberan antes, la luz se borra igual.
+	var tween := light.create_tween()
 	tween.tween_property(light, "light_energy", 0.0, 0.5)
 	tween.tween_callback(light.queue_free)
 

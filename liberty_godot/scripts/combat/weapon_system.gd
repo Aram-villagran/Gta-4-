@@ -111,7 +111,9 @@ func _switch_weapon(index: int) -> void:
 func select_slot(slot: int) -> void:
 	if slot != WeaponSlots.UNARMED: _switch_weapon(slot)
 	elif not _holstered:
-		_holstered = true; _reloading = false; _aiming = false
+		_holstered = true
+		_reloading = false
+		_aiming = false
 		_emit_weapon()
 
 ## Ranura activa: UNARMED con las manos libres o el índice del arma empuñada.
@@ -207,15 +209,13 @@ func _hit_target(collider, hit_pos: Vector3, normal: Vector3,
 	ImpactFX.bullet_impact(get_tree().root, hit_pos, normal)
 	var damage: float = data["damage"]
 	var head_target: bool = collider.is_in_group("pedestrians") \
-		or collider.is_in_group("police_officers")
-	var headshot: bool = head_target \
-		and hit_pos.y > collider.global_position.y + 0.72
+		or collider.is_in_group("npc_figurants") or collider.is_in_group("police_officers")
+	var headshot: bool = head_target and hit_pos.y > collider.global_position.y + 0.72
 	if headshot:
 		damage *= HEADSHOT_MULT
 	var impulse: Vector3 = direction * float(data.get("impulse", 12.0))
 	if collider is RigidBody3D:
-		(collider as RigidBody3D).apply_impulse(impulse,
-			hit_pos - collider.global_position)
+		(collider as RigidBody3D).apply_impulse(impulse, hit_pos - collider.global_position)
 	if DamageUtil.apply(collider, damage, impulse, true):
 		var killed: bool = collider.has_method("get_state") \
 			and collider.call("get_state") == "dead"

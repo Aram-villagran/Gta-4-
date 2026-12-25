@@ -220,6 +220,7 @@ func _stage_club_setup() -> void:
 	print("[19] Club: escenario, pole y cabinas VIP")
 	_club = load("res://scenes/interior/nightclub.tscn").instantiate()
 	_tree.root.add_child(_club)
+	_club.add_child(preload("res://tools/ped_truce.gd").new())  # 25 de salud en la calle: un pandillero lo mataba a mitad del baile
 	_club.setup(_player)
 	var stage = _club.get_stage()
 	_vip = _club.get_vip()
