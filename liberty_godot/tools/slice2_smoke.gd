@@ -214,8 +214,8 @@ func _stage_garage_setup() -> void:
 	if _garage == null: return
 	_money.add(400)
 	_wanted.set_stars(3)
-	var scene: PackedScene = load("res://scenes/vehicle/sedan.tscn")
-	_garage_car = scene.instantiate()
+	_garage_car = load("res://scenes/vehicle/sedan.tscn").instantiate()
+	_garage_car.add_child(preload("res://tools/ped_truce.gd").new())  # si un pandillero mata al jugador, el hospital altera el cobro
 	_district.add_child(_garage_car)
 	_garage_car.global_position = _garage.global_position + Vector3(0.0, 1.0, 0.0)
 	_garage_car.freeze = true
