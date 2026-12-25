@@ -113,6 +113,11 @@ func _ready() -> void:
 	slots.name = "SaveSlotManager"
 	slots.add_to_group(&"save_slots")
 	add_child(slots)
+	# Apagado salvo con --bot-qa. Va después de los guardados porque los redirige.
+	var bot := Node.new()
+	bot.name = "AutoPlaytesterBot"
+	bot.set_script(load("res://tools/playtester/auto_playtester_bot.gd"))
+	add_child(bot)
 
 
 func _spawn(node_name: String, path: String, anchor: Vector3) -> Node3D:
