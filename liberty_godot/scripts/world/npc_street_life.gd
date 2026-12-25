@@ -150,7 +150,8 @@ func _build_crew(index: int) -> Crew:
 	return crew
 
 
-## Lleva la pareja más lejana al mejor punto libre, si compensa.
+## Lleva la pareja más lejana al mejor punto libre, si compensa. En la llegada basta con
+## acercarse y prueban todas: la que ocupa el sitio puede ser justo la que cabe.
 func _move_one(here: Vector3, focus: Vector3, camera: Camera3D, any: bool) -> void:
 	var spot := {}
 	var gap := INF
@@ -160,16 +161,15 @@ func _move_one(here: Vector3, focus: Vector3, camera: Camera3D, any: bool) -> vo
 				and (any or _hidden(option["at"], here, camera)):
 			spot = option
 			gap = d
-	var crew: Crew = null
-	var far := gap + BETTER
-	for candidate in _crews:
-		var d := focus.distance_to(candidate.at) if _settled(candidate) else INF
-		if d > far and _movable(candidate, here, camera, any):
-			crew = candidate
-			far = d
-	if spot.is_empty() or crew == null:
-		return
-	if not _seat(crew, spot, here, camera, any):
+	var far := func(crew: Crew) -> float:
+		return focus.distance_to(crew.spot["at"]) if _settled(crew) else INF
+	var movers := _crews.filter(func(crew: Crew) -> bool:
+		return far.call(crew) > gap + (0.0 if any else BETTER) and _movable(crew, here, camera, any))
+	movers.sort_custom(func(a: Crew, b: Crew) -> bool: return far.call(a) > far.call(b))
+	for crew: Crew in movers.slice(0, CREWS if any else 1):
+		if _seat(crew, spot, here, camera, any):
+			return
+	if not movers.is_empty():
 		_blocked[spot["id"]] = _tick + RETRY
 
 
@@ -203,8 +203,8 @@ func _hidden(at: Vector3, here: Vector3, camera: Camera3D) -> bool:
 func _seat(crew: Crew, spot: Dictionary, here: Vector3, camera: Camera3D, any: bool) -> bool:
 	var kind: int = spot["kind"]
 	for option: Transform3D in spot["options"]:
-		if not (any or _hidden(option.origin, here, camera)) or not _fits(option, kind) \
-				or _crowded(option.origin, crew):
+		if not (any or _hidden(option.origin, here, camera)) or _crowded(option.origin, crew) \
+				or not _fits(option, kind):
 			continue
 		for i in CREW_SIZE:
 			var post: Array = Spots.POSTS[kind][i]
