@@ -58,6 +58,7 @@ func _check_director() -> void:
 	_check.call(ok, "el nodo expone la API pública de niveles y estados")
 	if not ok:
 		return
+	_director.refresh_now()  # un coche recién sustituido sigue anotado hasta que cierra el ciclo
 	var tracked: int = int(_director.tracked_count())
 	_check.call(tracked >= 20, "sigue a %d entidades (mínimo 20)" % tracked)
 	var counts: Dictionary = _director.states_summary()
@@ -135,7 +136,9 @@ func _check_transitions() -> void:
 		return
 	var samples: Array = []
 	for node in _entities("pedestrians") + _entities("traffic"):
-		if node.get("controlled") == true:
+		# force_level fija el nivel para siempre: quien ya estaba en OUT (4) seguiría
+		# oculto aunque después se reciclara junto al jugador.
+		if node.get("controlled") == true or int(_director.level_of(node)) == 4:
 			continue
 		samples.append(node)
 		if samples.size() >= 4:

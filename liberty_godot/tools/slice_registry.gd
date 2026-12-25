@@ -48,6 +48,9 @@ const LIST := [
 	preload("res://tools/outer_light_queue_checks.gd"),
 	preload("res://tools/dispatch_response_checks.gd"),
 	preload("res://tools/street_contracts_checks.gd"),
+	preload("res://tools/mx_identity_checks.gd"),
+	preload("res://tools/mx_yard_checks.gd"),
+	preload("res://tools/mx_handling_checks.gd"),
 ]
 
 

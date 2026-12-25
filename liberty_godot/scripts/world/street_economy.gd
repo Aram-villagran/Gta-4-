@@ -2,8 +2,8 @@ extends Node3D
 ## Economía callejera: dos carritos de perritos calientes y dos cajeros
 ## automáticos destructibles. Geometría local, sin temporizadores.
 const MoneyPickupScene := preload("res://scenes/combat/money_pickup.tscn")
+const MxDistrictEconomy := preload("res://scripts/world/mx_district_economy.gd")
 const SIDEWALK_Y := 0.18
-const HOTDOG_RANGE := 2.5
 const SHOT_RANGE := 6.0
 const SHOT_DAMAGE := 25.0
 const BLAST_RANGE := 8.0
@@ -23,14 +23,14 @@ class HotDogCart extends StaticBody3D:
 	const RANGE := 2.5
 	const PRICE := 10
 	const HEAL := 25.0
-	const PROMPT := "E — Perrito caliente ($10)"
+	func price() -> int: return MxDistrictEconomy.price_at(PRICE, global_position, MxDistrictEconomy.FOOD)
 	func _ready() -> void:
 		collision_layer = 1
 		collision_mask = 0
 		add_to_group("interactables")
 		_build()
 	func _build() -> void:
-		# El carrito se desplaza; UV de malla para que la textura no resbale.
+		# El carrito se desplaza: UV de malla para que la textura no resbale.
 		var metal := PbrMaterials.metal_uv(1.5)
 		var wood := PbrMaterials.wood_uv(1.5)
 		var red := metal.duplicate() as StandardMaterial3D
@@ -49,7 +49,7 @@ class HotDogCart extends StaticBody3D:
 		_cyl(0.035, 1.6, Vector3(0.0, 1.8, 0.0), metal)
 		_cyl(1.1, 0.45, Vector3(0.0, 2.45, 0.0), yellow, 0.02)
 		var label := Label3D.new()
-		label.text = "HOT DOGS $10"
+		label.text = "HOT DOGS $%d" % price()
 		label.font_size = 40
 		label.pixel_size = 0.009
 		label.modulate = Color(1.0, 0.86, 0.2)
@@ -59,14 +59,14 @@ class HotDogCart extends StaticBody3D:
 	# Distancia 3D (T17): un interior subterráneo bajo el carrito no está a tiro.
 	func distance_to(pos: Vector3) -> float: return global_position.distance_to(pos)
 	func in_range(player) -> bool: return is_instance_valid(player) and distance_to(player.global_position) <= RANGE
-	func get_prompt(player = null) -> String: return PROMPT if in_range(player) else ""
+	func get_prompt(player = null) -> String: return "E — Perrito caliente ($%d)" % price() if in_range(player) else ""
 	func interact(player = null) -> String:
 		if not in_range(player):
 			return "Acércate al carrito"
-		return "Perrito caliente · -$%d" % PRICE if buy(player) else "Sin dinero"
+		return "Perrito caliente · -$%d" % price() if buy(player) else "Sin dinero"
 	func buy(player) -> bool:
 		if player == null or not is_instance_valid(player) \
-				or not player.has_method("heal") or not GlobalMoney.spend(PRICE):
+				or not player.has_method("heal") or not GlobalMoney.spend(price()):
 			return false
 		player.heal(HEAL)
 		return true
@@ -161,7 +161,7 @@ class CashMachine extends StaticBody3D:
 		instance.position = pos
 		add_child(instance)
 func _init() -> void: add_to_group("street_economy")
-## Coloca el módulo en el mundo; la geometría local se mueve con el nodo.
+## Coloca el módulo en el mundo: la geometría local se mueve con el nodo.
 func setup(anchor: Vector3 = Vector3.ZERO) -> void:
 	_anchor = anchor
 	position = anchor
@@ -219,7 +219,7 @@ func _on_explosion(pos: Vector3, _radius: float, damage: float) -> void:
 		if atm.global_position.distance_to(pos) <= BLAST_RANGE:
 			_hit_atm(atm, maxf(damage, 0.0))
 func _live_atms() -> Array: return _atms.filter(func(a): return is_instance_valid(a) and not a.is_destroyed())
-## Aplica daño a un cajero propio; true si queda destruido.
+## Aplica daño a un cajero propio. Devuelve true si queda destruido.
 func _hit_atm(atm, damage: float) -> bool:
 	if not is_instance_valid(atm) or not _atms.has(atm) or atm.is_destroyed():
 		return false
@@ -228,7 +228,7 @@ func _hit_atm(atm, damage: float) -> bool:
 	_spawn_boom(atm.global_position + Vector3.UP)
 	for _i in _rng.randi_range(BILLS_MIN, BILLS_MAX):
 		var pickup := MoneyPickupScene.instantiate()
-		pickup.initialize(_rng.randi_range(BILL_VALUE_MIN, BILL_VALUE_MAX))
+		pickup.initialize(MxDistrictEconomy.price_at(_rng.randi_range(BILL_VALUE_MIN, BILL_VALUE_MAX), atm.global_position))
 		pickup.position = atm.position + Vector3(_rng.randf_range(-1.4, 1.4),
 			0.25, _rng.randf_range(-1.4, 1.4))
 		add_child(pickup)
@@ -236,7 +236,7 @@ func _hit_atm(atm, damage: float) -> bool:
 	WantedManager.set_stars(mini(6, WantedManager.stars + 2))
 	return true
 ## Explosión solo visual: esferas incandescentes que crecen y una luz que se
-## apaga; se libera sola, sin explosión física real ni timers.
+## apaga. Se libera sola, sin explosión física real ni timers.
 func _spawn_boom(center: Vector3) -> void:
 	var effect := Node3D.new()
 	effect.position = center
@@ -263,15 +263,15 @@ func _spawn_boom(center: Vector3) -> void:
 	effect.add_child(light)
 	_effects.append({"node": effect, "life": EFFECT_TIME, "light": light})
 func carts() -> Array: return _carts.filter(func(cart): return is_instance_valid(cart))
-func prices() -> Dictionary: return {"hotdog": 10}
+func prices() -> Dictionary: return {"hotdog": _carts[0].price()}
 ## Carrito más cercano a `pos` a 2.5 m o menos, por nombre.
 func nearest_cart(pos: Vector3) -> String:
-	var cart = _nearest_cart_node(pos, HOTDOG_RANGE)
+	var cart = _nearest_cart_node(pos, HotDogCart.RANGE)
 	return "" if cart == null else str(cart.name)
 func hotdog_prompt(player) -> String:
 	if player == null or not is_instance_valid(player):
 		return ""
-	var cart = _nearest_cart_node(player.global_position, HOTDOG_RANGE)
+	var cart = _nearest_cart_node(player.global_position, HotDogCart.RANGE)
 	return "" if cart == null else cart.get_prompt(player)
 ## Compra en el carrito más cercano (sin límite de distancia para pruebas).
 func buy_hotdog(player) -> bool:

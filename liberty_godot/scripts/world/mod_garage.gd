@@ -1,6 +1,6 @@
 extends Node3D
-## Taller clandestino: fachada de neón, interior oculto bajo el mundo y tres
-## mejoras de $200 por coche (motor, goma y blindaje) sobre el player_vehicle.
+## Taller clandestino: fachada de neón, interior oculto bajo el mundo y tres mejoras
+## de $200 (según el barrio) por coche: motor, goma y blindaje del player_vehicle.
 const PROMPT_RANGE := 3.0
 const COST := 200
 const INTERIOR_Y := -200.0
@@ -11,6 +11,7 @@ const GRIP_BOOST := 1.10
 const ARMOR_HEALTH := 200.0
 const DOOR_OFFSET := Vector3(0.0, 1.0, 1.2)
 const ENTRY_OFFSET := Vector3(0.0, 1.0, 5.0)
+const MxDistrictEconomy := preload("res://scripts/world/mx_district_economy.gd")
 const NEON := Color(0.2, 1.0, 0.45)
 const LAMP := Color(1.0, 0.9, 0.72)
 const NAMES := {"motor": "motor reforzado", "goma": "gomas de competición",
@@ -71,13 +72,14 @@ func interior() -> Node3D:
 	return _interior
 func door_position() -> Vector3:
 	return _anchor + DOOR_OFFSET
+func price() -> int: return MxDistrictEconomy.price_at(COST, _anchor, MxDistrictEconomy.WORKSHOP)
 ## Mejoras aplicadas al coche actual, por tipo. Vacío si no hay coche.
 func upgrades() -> Dictionary:
 	_apply_pending_armor()
 	var car = _current_vehicle()
 	var car_id: int = car.get_instance_id() if car != null else 0
 	return (_upgrades.get(car_id, {}) as Dictionary).duplicate()
-## Instala una mejora ("motor", "goma" o "blindaje"): $200 una vez por coche.
+## Instala una mejora ("motor", "goma" o "blindaje"): price() una vez por coche.
 func apply_upgrade(kind: String, player = null) -> String:
 	_apply_pending_armor()
 	if not NAMES.has(kind):
@@ -95,8 +97,8 @@ func apply_upgrade(kind: String, player = null) -> String:
 			wheels.append(child as VehicleWheel3D)
 	if kind == "goma" and wheels.is_empty():
 		return "Ese coche no tiene ruedas que mejorar"
-	if not GlobalMoney.spend(COST):
-		return "Sin dinero: %s cuesta $%d" % [NAMES[kind], COST]
+	if not GlobalMoney.spend(price()):
+		return "Sin dinero: %s cuesta $%d" % [NAMES[kind], price()]
 	if kind == "motor":
 		_install_motor(car, applied)
 	elif kind == "goma":
@@ -107,7 +109,7 @@ func apply_upgrade(kind: String, player = null) -> String:
 	_upgrades[car_id] = applied
 	var at: Vector3 = player.global_position if player is Node3D else car.global_position
 	SfxManager.play_money(at)
-	return "Mejora instalada: %s · -$%d" % [NAMES[kind], COST]
+	return "Mejora instalada: %s · -$%d" % [NAMES[kind], price()]
 func _enter(actor) -> String:
 	if not _built:
 		return "El taller aún no está listo"
@@ -255,7 +257,7 @@ func _build_interior() -> void:
 			Vector3(x, 0.45, -6.1), _metal, _interior)
 		_add_static("StationTop%d" % i, Vector3(1.4, 0.06, 1.2),
 			Vector3(x, 0.93, -6.1), _neon, _interior)
-		_add_label(stations[i], Vector3(x, 1.7, -5.45), 44, _interior)
+		_add_label("%s\n$%d" % [stations[i], price()], Vector3(x, 1.7, -5.45), 44, _interior)
 	_add_label("SALIDA", Vector3(0.0, 2.8, 6.5), 56, _interior)
 	for lamp in [Vector3(-3.5, 3.6, -3.0), Vector3(3.5, 3.6, -3.0),
 			Vector3(0.0, 3.6, 3.5)]:
@@ -278,8 +280,7 @@ func _add_static(box_name: String, size: Vector3, position3: Vector3,
 	shape.size = size
 	collision.shape = shape
 	body.add_child(collision)
-func _add_label(text: String, position3: Vector3, size: int,
-		parent: Node3D) -> void:
+func _add_label(text: String, position3: Vector3, size: int, parent: Node3D) -> void:
 	var label := Label3D.new()
 	label.text = text
 	label.font_size = size
@@ -289,8 +290,7 @@ func _add_label(text: String, position3: Vector3, size: int,
 	label.outline_modulate = Color(0.0, 0.05, 0.02, 1.0)
 	label.position = position3
 	parent.add_child(label)
-func _add_light(parent: Node3D, position3: Vector3, color: Color,
-		energy: float) -> void:
+func _add_light(parent: Node3D, position3: Vector3, color: Color, energy: float) -> void:
 	var light := OmniLight3D.new()
 	light.light_color = color
 	light.light_energy = energy
