@@ -61,10 +61,7 @@ static func vertex_count(mesh: Mesh) -> int:
 	if mesh == null:
 		return total
 	for surface in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(surface)
-		if arrays.size() > Mesh.ARRAY_VERTEX and arrays[Mesh.ARRAY_VERTEX] != null:
-			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			total += verts.size()
+		total += (mesh as ArrayMesh).surface_get_array_len(surface)
 	return total
 
 
@@ -89,24 +86,20 @@ static func merge_into(target: MeshInstance3D) -> void:
 
 
 ## Pone en target la malla fundida de parts. Si otra pieza con la misma firma ya
-## se fundió, reutiliza sus arrays (sin releerlos del RenderingServer) y solo
-## crea una ArrayMesh propia con los materiales de este vehículo.
+## se fundió, comparte su ArrayMesh y pone encima los materiales de este vehículo.
 static func _assign_merged(target: MeshInstance3D, parts: Array,
 		space: Node3D) -> void:
 	var materials: Array = []
 	var key := _signature(parts, space, materials)
-	var cached: Array = _shared.get(key, []) if not key.is_empty() else []
-	if not cached.is_empty() and cached.size() == materials.size():
-		var mesh := ArrayMesh.new()
-		for surface in cached.size():
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, cached[surface])
-			mesh.surface_set_material(surface, materials[surface] as Material)
-		target.mesh = mesh
+	var cached := _shared.get(key) as ArrayMesh
+	if cached != null and cached.get_surface_count() == materials.size():
+		target.mesh = cached
+		for surface in materials.size():
+			target.set_surface_override_material(surface, materials[surface] as Material)
 		return
-	var arrays: Array = []
-	target.mesh = _build_mesh(parts, space, arrays)
+	target.mesh = _build_mesh(parts, space)
 	if not key.is_empty():
-		_shared[key] = arrays
+		_shared[key] = target.mesh
 
 
 ## Forma, hueco de material y transformación de cada pieza, en el orden en que
@@ -153,7 +146,7 @@ static func _on_wheel(node: Node, root: Node3D) -> bool:
 
 
 ## Una superficie por material, en el orden en que aparecen las piezas.
-static func _build_mesh(parts: Array, space: Node3D, out_arrays: Array) -> ArrayMesh:
+static func _build_mesh(parts: Array, space: Node3D) -> ArrayMesh:
 	var buckets := {}
 	for node in parts:
 		var part := node as MeshInstance3D
@@ -175,8 +168,7 @@ static func _build_mesh(parts: Array, space: Node3D, out_arrays: Array) -> Array
 		for entry in bucket["entries"]:
 			tool.append_from(entry[0] as Mesh, int(entry[1]), entry[2] as Transform3D)
 		var surface := merged.get_surface_count()
-		out_arrays.append(tool.commit_to_arrays())
-		merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out_arrays[surface])
+		merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tool.commit_to_arrays())
 		merged.surface_set_material(surface, bucket["material"] as Material)
 	return merged
 
