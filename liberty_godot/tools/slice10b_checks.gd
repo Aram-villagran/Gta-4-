@@ -38,6 +38,11 @@ func advance(_delta: float) -> void:
 
 
 func _run() -> void:
+	add_child(preload("res://tools/ped_truce.gd").new())
+	# Un pandillero pudo matar al jugador en una rebanada anterior.
+	if _player.is_dead():
+		_player.call("_respawn")
+	_check_dead_player()
 	await _check_stance()
 	await _check_separation()
 	await _check_ceiling()
@@ -46,6 +51,21 @@ func _run() -> void:
 	await _check_moving()
 	_check_rig()
 	_done = true
+
+
+## Un muerto no aborda y revivir no deja la cámara lenta puesta.
+func _check_dead_player() -> void:
+	var coche = _coche()
+	_player.set("_dead", true)
+	if coche != null:
+		_district.call("_enter_vehicle", coche)
+	_check.call(coche != null and not bool(_player.call("is_boarding")),
+		"un jugador muerto no puede subir al coche")
+	_player.set("_dead", false)
+	_tree.root.get_node("BulletTime").call("set_death_slowmo", true)
+	_player.call("_end_death_slowmo")
+	_check.call(is_equal_approx(Engine.time_scale, 1.0),
+		"la cámara lenta termina aunque el jugador ya haya revivido")
 
 
 ## [80] Ctrl agacha, reduce la velocidad al 45 % y no permite correr.

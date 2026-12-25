@@ -38,6 +38,7 @@ func advance(_delta: float) -> void:
 	_run()
 
 func _run() -> void:
+	add_child(preload("res://tools/ped_truce.gd").new())
 	await _check_vehicle()
 	await _check_reload()
 	await _check_locomotion()
@@ -49,8 +50,7 @@ func _check_vehicle() -> void:
 	print("[93] Entrar y salir del coche cinco veces sin atravesar geometría")
 	var coche = _coche()
 	_check.call(coche != null, "hay un vehículo libre para la prueba")
-	if coche == null:
-		return
+	if coche == null: return
 	await _bajar()
 	var boarding = _player.get("_boarding")
 	if boarding == null:

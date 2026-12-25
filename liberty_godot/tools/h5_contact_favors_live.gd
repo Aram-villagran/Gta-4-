@@ -3,6 +3,8 @@ extends "res://tools/h5_contact_arcs_stage.gd"
 ## de cada uno con coches, puerto, policía y carrera reales, y el efecto medido
 ## del favor que abre cada arco.
 
+const Reader := preload("res://scripts/world/contact_game_reader.gd")
+
 var _car: VehicleBody3D = null
 
 
@@ -18,9 +20,17 @@ func _test_car(kind: String, id: StringName) -> VehicleBody3D:
 
 # --- Nacho -------------------------------------------------------------------
 
+## Sin berlinas en la calle, para que el encargo dependa siempre de la de reserva
+## y no de lo que haya sorteado el tráfico.
 func _wanted_car() -> void:
+	var street := _tree.get_nodes_in_group(&"vehicles").filter(
+		func(car: Node) -> bool: return Reader.class_of(car) == "ls400")
+	for car: Node in street:
+		car.remove_from_group(&"vehicles")
 	_accept(NACHO, 0)
 	_go_home(NACHO)
+	for car: Node in street:
+		car.add_to_group(&"vehicles")
 	_check.call(_arcs.pending.size() == 1 and _arcs.view.marks() == 1 \
 		and _arcs.view._beacons[0].get_node(^"Tag").text == "Este sirve",
 		"arcos: Nacho señala en la calle el coche que pide y a pie no cuenta")

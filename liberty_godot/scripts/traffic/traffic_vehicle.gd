@@ -137,8 +137,8 @@ func _drive_player(forward_speed: float, delta: float) -> void:
 	elif braking and forward_speed > 0.6:
 		brake_force = mass * PLAYER_BRAKE
 	elif braking:
-		reversing = forward_speed > -REVERSE_SPEED_LIMIT
-		if reversing:
+		reversing = true
+		if forward_speed > -REVERSE_SPEED_LIMIT:
 			engine_force = REVERSE_FORCE
 		else:
 			brake_force = PARK_BRAKE
@@ -216,8 +216,8 @@ func _drive_normal(forward_speed: float, delta: float) -> void:
 	if _braking and forward_speed > 0.6:
 		brake_force = max_brake_force
 	elif _braking:
-		reversing = forward_speed > -REVERSE_SPEED_LIMIT
-		if reversing:
+		reversing = true
+		if forward_speed > -REVERSE_SPEED_LIMIT:
 			engine_force = REVERSE_FORCE
 		else:
 			brake_force = PARK_BRAKE

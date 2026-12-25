@@ -41,9 +41,8 @@ static func spawn_ragdoll(player: CharacterBody3D, impulse: Vector3) -> void:
 		rig.set_target(player._ragdoll, false)
 
 
+## También se aplica si ya revivió: de lo contrario la cámara lenta quedaría fija.
 static func end_slowmo(player: CharacterBody3D) -> void:
-	if not player._dead:
-		return
 	var bullet: Node = player.get_node_or_null("/root/BulletTime")
 	if bullet != null and bullet.has_method("set_death_slowmo"):
 		bullet.set_death_slowmo(false)

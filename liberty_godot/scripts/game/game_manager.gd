@@ -183,7 +183,7 @@ func _is_near_club() -> bool:
 	return player.global_position.distance_to(club_entrance.global_position) < CLUB_RANGE
 
 func _enter_vehicle(vehicle) -> void:
-	if not VehicleAccess.can_board(vehicle):
+	if player.is_dead() or not VehicleAccess.can_board(vehicle):
 		return
 	var notice := MxFleetIdentity.label_of(vehicle)
 	# El conductor civil puede reaccionar al robo antes de ceder el coche.
