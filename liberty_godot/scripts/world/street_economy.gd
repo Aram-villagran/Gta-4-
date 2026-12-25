@@ -27,7 +27,7 @@ class HotDogCart extends StaticBody3D:
 	func _ready() -> void:
 		collision_layer = 1
 		collision_mask = 0
-		add_to_group("interactables")
+		for group in [&"interactables", &"food_stands"]: add_to_group(group)
 		_build()
 	func _build() -> void:
 		# El carrito se desplaza: UV de malla para que la textura no resbale.

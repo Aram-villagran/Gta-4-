@@ -6,11 +6,17 @@ extends Node
 
 signal phase_changed(night: bool)
 
+const LightWaves := preload("res://scripts/world/light_waves.gd")
+
 const DAY_LENGTH := 480.0
 const DUSK_START := 210.0
 const NIGHT_START := 270.0
 const DAWN_START := 420.0
 const DAWN_END := 470.0
+## Mitad de cada crepúsculo, cuando cambia is_night(): ahí arranca la primera ola
+## de luces (light_waves.gd).
+const LIGHTS_ON := (DUSK_START + NIGHT_START) * 0.5
+const LIGHTS_OFF := (DAWN_START + DAWN_END) * 0.5
 ## Cambio mínimo del factor solar para reescribir cielo, entorno y luces. Cada
 ## escritura al ProceduralSkyMaterial recalcula su radiancia en GPU (~2,4 ms en
 ## la iGPU), así que de día y de noche (factor fijo) no se escribe nada.
@@ -44,9 +50,11 @@ var _sun: DirectionalLight3D = null
 var _moon: DirectionalLight3D = null
 var _environment: Environment = null
 var _sky: ProceduralSkyMaterial = null
-## Luces nocturnas por instance_id: {"node": WeakRef, "base": float}.
-var _lights: Dictionary = {}
-var _emissives: Array[Dictionary] = []
+var _lights := LightWaves.new()
+## Carácter del barrio: ver set_mood().
+var _mood_fog := 1.0
+var _mood_light := 1.0
+var _mood_tone := Color.WHITE
 ## Factor solar aplicado por última vez; -1 obliga a aplicar en el próximo ciclo.
 var _applied_sun := -1.0
 
@@ -80,34 +88,34 @@ func is_night() -> bool:
 
 ## Registra una luz que debe encenderse de noche con su energía base. Una luz
 ## ya registrada (por grupo o por otra llamada) solo actualiza su energía.
-func register_light(light: Light3D, base_energy: float) -> void:
-	_add_light(light, base_energy)
-	_apply_night_sources()
+func register_light(light: Light3D, base_energy: float, wave: int = -1) -> void:
+	_lights.add_light(light, base_energy, wave)
 
 
 ## Luces vivas registradas (diagnóstico y pruebas).
 func light_count() -> int:
-	return _lights.size()
+	return _lights.light_count()
 
 
-func _add_light(light: Light3D, base_energy: float) -> void:
-	var id := light.get_instance_id()
-	if not _lights.has(id):
-		light.tree_exiting.connect(_on_light_exiting.bind(id), CONNECT_ONE_SHOT)
-	_lights[id] = {"node": weakref(light), "base": base_energy}
+## Registra un material emisivo (farola, neón, cartel) que se atenúa de día.
+func register_emissive(material: StandardMaterial3D, base_energy: float, wave: int = -1) -> void:
+	_lights.add_material(material, base_energy, wave)
 
 
-## Al salir del árbol se olvida la luz, y si vuelve por el grupo se registra otra vez.
-func _on_light_exiting(id: int) -> void:
-	_lights.erase(id)
+## Ola de encendido de un punto: el rótulo que la pasa enciende a la vez que su luz.
+func wave_at(position3: Vector3) -> int:
+	return LightWaves.wave_at(position3)
 
 
-## Registra un material emisivo (farola, neón, cartel) que se atenúa de día. De paso
-## olvida los ya liberados: los locales exteriores se montan y se sueltan sin parar.
-func register_emissive(material: StandardMaterial3D, base_energy: float) -> void:
-	_emissives = _emissives.filter(func(entry: Dictionary) -> bool: return entry["material"].get_ref() != null)
-	_emissives.append({"material": weakref(material), "base": base_energy})
-	_apply_night_sources()
+## Factores del barrio (district_atmosphere_director.gd) sobre la niebla, la luz
+## ambiental y el color de ambas. El ciclo sigue siendo el único que escribe el
+## entorno: con 1, 1 y blanco queda como si el barrio no existiera.
+func set_mood(fog: float, light: float, tone: Color) -> void:
+	_mood_fog = fog
+	_mood_light = light
+	_mood_tone = tone
+	if _applied_sun >= 0.0:
+		_apply_environment(1.0 - _applied_sun)
 
 
 func _update_cycle() -> void:
@@ -118,12 +126,13 @@ func _update_cycle() -> void:
 	if night_now != night:
 		night = night_now
 		phase_changed.emit(night)
+	_lights.advance(time_of_day - LIGHTS_ON, time_of_day - LIGHTS_OFF)
 	if not _needs_apply(sun):
 		return
 	_applied_sun = sun
 	_apply_sky(sun)
+	_apply_environment(1.0 - sun)
 	_apply_sun_and_moon(sun)
-	_apply_night_sources()
 
 
 ## Solo se reescribe si el factor solar se movió lo bastante o si llegó a un
@@ -176,10 +185,9 @@ func _bind_scene() -> void:
 func _on_node_added(node: Node) -> void:
 	if not node is Light3D or not node.is_in_group(&"night_lights"):
 		return
-	if _lights.has(node.get_instance_id()):
+	if _lights.has(node):
 		return
-	_add_light(node as Light3D, (node as Light3D).light_energy)
-	_applied_sun = -1.0
+	register_light(node as Light3D, (node as Light3D).light_energy)
 
 
 func _apply_sky(sun: float) -> void:
@@ -193,14 +201,17 @@ func _apply_sky(sun: float) -> void:
 		_sky.ground_horizon_color = DAY_GROUND_HORIZON.lerp(NIGHT_GROUND_HORIZON, night_amount)
 		_sky.sky_energy_multiplier = lerpf(1.0, 0.7, night_amount)
 		_sky.ground_energy_multiplier = lerpf(0.9, 0.5, night_amount)
+
+
+func _apply_environment(night_amount: float) -> void:
 	if _environment == null:
 		return
-	_environment.ambient_light_color = DAY_AMBIENT.lerp(NIGHT_AMBIENT, night_amount)
-	_environment.ambient_light_energy = lerpf(0.45, 1.05, night_amount)
-	_environment.fog_light_color = DAY_FOG.lerp(NIGHT_FOG, night_amount)
+	_environment.ambient_light_color = DAY_AMBIENT.lerp(NIGHT_AMBIENT, night_amount) * _mood_tone
+	_environment.ambient_light_energy = lerpf(0.45, 1.05, night_amount) * _mood_light
+	_environment.fog_light_color = DAY_FOG.lerp(NIGHT_FOG, night_amount) * _mood_tone
 	_environment.fog_light_energy = lerpf(0.35, 0.7, night_amount)
-	_environment.fog_density = lerpf(0.0025, 0.0055, night_amount)
-	_environment.volumetric_fog_density = lerpf(0.006, 0.015, night_amount)
+	_environment.fog_density = lerpf(0.0025, 0.0055, night_amount) * _mood_fog
+	_environment.volumetric_fog_density = lerpf(0.006, 0.015, night_amount) * _mood_fog
 
 
 func _apply_sun_and_moon(sun: float) -> void:
@@ -216,19 +227,3 @@ func _apply_sun_and_moon(sun: float) -> void:
 		_moon.light_energy = 0.9 * night_amount
 		# Excluyente con el sol: nunca dos pases de sombra direccional en el crepúsculo.
 		_moon.shadow_enabled = sun <= 0.05 and night_amount > 0.05
-
-
-func _apply_night_sources() -> void:
-	for id in _lights.keys():
-		var entry: Dictionary = _lights[id]
-		var light: Light3D = entry["node"].get_ref()
-		if light == null:
-			_lights.erase(id)
-			continue
-		light.visible = night_factor > 0.02
-		light.light_energy = entry["base"] * night_factor
-	for entry in _emissives:
-		var material: StandardMaterial3D = entry["material"].get_ref()
-		if material == null:
-			continue
-		material.emission_energy_multiplier = entry["base"] * lerpf(0.22, 1.0, night_factor)

@@ -23,7 +23,7 @@ const WET_SPECULAR_GAIN := 0.3
 const NIGHT_SPECULAR_GAIN := 0.12
 
 ## Claves: "asphalt", "sidewalk", "concrete", "brick", "block_wall", "plaster",
-## "metal", "wood", "roof" y "facade_0", "facade_1", "facade_2".
+## "metal", "wood", "roof" y "facade_<fachada>_<ola>".
 static var _cache: Dictionary = {}
 static var _wet_amount := 0.0
 static var _night_amount := 0.0
@@ -118,10 +118,10 @@ static func roof() -> StandardMaterial3D:
 
 
 ## Fachada con ventanas emisivas; 0 = Facade009, 1 = Facade012, 2 = Facade014.
-## La emisión se registra en DayNight para que suba al anochecer.
-static func facade(index: int) -> StandardMaterial3D:
+## La emisión se registra en DayNight para que suba al anochecer, en la ola `wave`.
+static func facade(index: int, wave: int) -> StandardMaterial3D:
 	var slot := clampi(index, 0, FACADE_IDS.size() - 1)
-	var key := "facade_%d" % slot
+	var key := "facade_%d_%d" % [slot, wave]
 	if not _cache.has(key):
 		var id: String = FACADE_IDS[slot]
 		var dir := _AMBIENT + "Facade%s/Facade%s_1K-JPG_" % [id, id]
@@ -143,7 +143,7 @@ static func facade(index: int) -> StandardMaterial3D:
 		if tree != null:
 			var day_night := tree.root.get_node_or_null("DayNight")
 			if day_night != null and day_night.has_method("register_emissive"):
-				day_night.call("register_emissive", material, FACADE_EMISSION)
+				day_night.call("register_emissive", material, FACADE_EMISSION, wave)
 		_cache[key] = material
 	return _cache[key]
 

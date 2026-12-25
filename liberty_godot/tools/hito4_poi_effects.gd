@@ -171,8 +171,11 @@ func _spray() -> void:
 	_money.set("money", 1000)
 	_wanted.call("set_stars", 3)
 	var garage: Node3D = _suite.call("mount", "PayNSpray")
-	var neons: Array[Dictionary] = garage.get_node(^"/root/DayNight").get("_emissives")
-	_check.call(neons.all(func(entry: Dictionary) -> bool: return entry["material"].get_ref() != null),
+	var day_night := garage.get_node(^"/root/DayNight")
+	var wave: int = day_night.call("wave_at", garage.global_position)
+	var neons: Dictionary = day_night.get("_lights").get("_waves")[wave]
+	_check.call(not neons.is_empty() \
+		and neons.values().all(func(entry: Dictionary) -> bool: return entry["ref"].get_ref() != null),
 		"hito 4c: montar y soltar locales no acumula neones muertos en el ciclo de día")
 	_car.global_position = garage.global_position + Vector3.UP
 	_car.add_to_group(&"player_vehicle")

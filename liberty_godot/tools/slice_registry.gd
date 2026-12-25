@@ -53,6 +53,8 @@ const LIST := [
 	preload("res://tools/mx_handling_checks.gd"),
 	preload("res://tools/hito4_poi_checks.gd"),
 	preload("res://tools/hito4_garage_checks.gd"),
+	preload("res://tools/h5_light_waves_checks.gd"),
+	preload("res://tools/h5_atmosphere_checks.gd"),
 ]
 
 
