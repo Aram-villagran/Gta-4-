@@ -105,7 +105,7 @@ func _store_rob() -> void:
 	_wanted.call("clear_wanted")
 	await _wait(1)
 
-## [110] El empeño paga la chatarra y vende munición; nunca cobra de más.
+## [110] El empeño paga la chatarra y vende munición. Nunca cobra de más.
 func _pawn_trade() -> void:
 	print("[110] 4D: compraventa en la casa de empeño")
 	var pawn: Node = _world.get_node_or_null("PawnShop") if _world != null else null
@@ -115,9 +115,9 @@ func _pawn_trade() -> void:
 	var before := int(_money.get("money"))
 	_check.call(int(pawn.call("add_scrap", _player, 2)) == 2 \
 		and String(pawn.call("sell_scrap", _player)).begins_with("Vendido") \
-		and int(_money.get("money")) == before + 60 \
+		and int(_money.get("money")) == before + 75 \
 		and int(_player.get_meta("liberty_scrap", 0)) == 1,
-		"vender una pieza paga $60 y descuenta una")
+		"vender una pieza en el centro paga $75 y descuenta una")
 	_player.set_meta("liberty_scrap", 0)
 	_check.call(String(pawn.call("sell_scrap", _player)) == "No llevas nada que vender",
 		"sin chatarra, la casa de empeño no paga nada")
@@ -149,12 +149,12 @@ func _garage_upgrade() -> void:
 	_money.call("add", 400)
 	var before := int(_money.get("money"))
 	var message := String(garage.call("apply_upgrade", "motor", _player))
-	_check.call(message.length() > 0 and int(_money.get("money")) == before - 200,
-		"la mejora de motor cobra $200")
+	_check.call(message.length() > 0 and int(_money.get("money")) == before - 250,
+		"la mejora de motor cobra $250 en el centro")
 	var applied: Dictionary = garage.call("upgrades")
 	_check.call(applied.has("motor"), "el taller recuerda la mejora del coche")
 	var again := String(garage.call("apply_upgrade", "motor", _player))
-	_check.call(int(_money.get("money")) == before - 200,
+	_check.call(int(_money.get("money")) == before - 250,
 		"repetir la mejora no vuelve a cobrar (%s)" % again)
 	car.remove_from_group("player_vehicle")
 	car.free()
@@ -224,7 +224,7 @@ func _markers() -> void:
 				found += 1
 	_check.call(found == LOCALES.size(),
 		"los cuatro locales aparecen en el radar con su color (%d)" % found)
-## [115] Morir borra la búsqueda; un crimen posterior la vuelve a subir.
+## [115] Morir borra la búsqueda. Un crimen posterior la vuelve a subir.
 func _death_clears_wanted() -> void:
 	print("[115] 4D: la búsqueda se borra al morir")
 	if _wanted == null or _signals == null:

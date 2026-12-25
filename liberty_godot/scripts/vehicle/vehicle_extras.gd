@@ -49,6 +49,7 @@ func _ready() -> void:
 	vehicle = get_parent() as VehicleBody3D
 	if vehicle == null:
 		return
+	_curb.configure(vehicle.get(&"vehicle_class"))
 	_collect_wheels()
 	_build_parts()
 
@@ -104,6 +105,11 @@ func _physics_process(delta: float) -> void:
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
 	_part_cooldown = maxf(_part_cooldown - delta, 0.0)
+	# Congelado no hay choques: la burbuja y el director lo mueven por transform y
+	# leer esos saltos como impactos lo dejaba sin capó ni puertas.
+	if vehicle.freeze:
+		reset_impact()
+		return
 	var speed := vehicle.linear_velocity.length()
 	# El choque se evalúa antes de reiniciar _overspeed_time (que usa _on_crash).
 	var loss := _prev_speed - speed

@@ -11,6 +11,9 @@ const PROP_MAX_MASS := 250.0
 const PROP_GUARD_TIME := 0.15
 const PUSH_RATE := 9.0
 const PUSH_MAX_SPEED := 4.5
+## Un cambio de posición mayor entre dos pasos es un teletransporte.
+const TELEPORT_DISTANCE := 2.0
+const FLOOR_LAYERS := 0xFFFFFFFF
 
 var _sprinting_air := false
 var _air_speed := 0.0
@@ -18,6 +21,8 @@ var _air_dir := Vector3.ZERO
 var _was_on_floor := true
 var _prop_guard := 0.0
 var _intent := Vector3.ZERO
+var _last_position := Vector3.INF
+var _last_frame := -1
 
 
 func reset() -> void:
@@ -32,6 +37,7 @@ func reset() -> void:
 ## Movimiento horizontal, salto asistido y conservación de inercia en el aire.
 func step_horizontal(body: CharacterBody3D, delta: float, direction: Vector3,
 		speed: float, swimming_now: bool, sprinting: bool) -> void:
+	_forget_stale_floor(body)
 	var on_floor := body.is_on_floor()
 	if _prop_guard > 0.0:
 		_prop_guard = maxf(_prop_guard - delta, 0.0)
@@ -47,6 +53,14 @@ func step_horizontal(body: CharacterBody3D, delta: float, direction: Vector3,
 		_step_air(body, delta, direction, speed, sprinting)
 	_was_on_floor = on_floor
 	_intent = Vector3(body.velocity.x, 0.0, body.velocity.z)
+
+
+## Godot mide la velocidad del suelo anterior en la posición nueva: tras un
+## teletransporte o una pausa, un coche que apenas gira lanza a 65 m/s desde 1 km.
+func _forget_stale_floor(body: CharacterBody3D) -> void:
+	var continuous := Engine.get_physics_frames() == _last_frame + 1 \
+		and body.global_position.distance_to(_last_position) < TELEPORT_DISTANCE
+	body.platform_floor_layers = FLOOR_LAYERS if continuous else 0
 
 
 func _step_ground(body: CharacterBody3D, delta: float, direction: Vector3,
@@ -120,6 +134,8 @@ func _flat_dir(body: CharacterBody3D, direction: Vector3) -> Vector3:
 
 ## Tras move_and_slide: limita lanzamientos por props ligeros y empuja suave.
 func post_move(body: CharacterBody3D, delta: float) -> void:
+	_last_position = body.global_position
+	_last_frame = Engine.get_physics_frames()
 	for i in body.get_slide_collision_count():
 		var collision := body.get_slide_collision(i)
 		var collider = collision.get_collider()

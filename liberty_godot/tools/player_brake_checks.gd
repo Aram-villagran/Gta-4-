@@ -19,12 +19,16 @@ const START_SPEED := 35.0
 const MAX_TICKS := 300
 const MAX_STOP_SECONDS := 4.5
 const MAX_HANDBRAKE_YAW := 1.2
-## Clases de deriva larga; las demás usan la corta. Rangos en grados.
-const LONG_KINDS := ["own", "sports", "aston_gt", "super_exotic"]
-const LONG_SLIP_DEG := Vector2(42.0, 50.0)
-const SHORT_SLIP_DEG := Vector2(32.0, 38.0)
-const LONG_YAW := 0.52
-const SHORT_YAW := 0.38
+## Deriva por arquetipo: ángulo mínimo y máximo (grados) y piso de guiñada (rad/s).
+## "scene" y "sedan" son compactos.
+const COMPACT_DRIFT := [32.0, 38.0, 0.38]
+const PICKUP_DRIFT := [30.0, 34.5, 0.34]
+const EXECUTIVE_DRIFT := [39.0, 45.0, 0.42]
+const COUPE_DRIFT := [45.5, 50.0, 0.52]
+const VAN_DRIFT := [27.0, 31.0, 0.31]
+const DRIFTS := {"own": COUPE_DRIFT, "sports": COUPE_DRIFT, "aston_gt": COUPE_DRIFT,
+	"super_exotic": COUPE_DRIFT, "suv": PICKUP_DRIFT, "suv_family": PICKUP_DRIFT,
+	"ls400": EXECUTIVE_DRIFT, "truck": VAN_DRIFT, "tow": VAN_DRIFT, "van_cargo": VAN_DRIFT}
 const MAX_OWN_BRAKE_SLIP_DEG := 40.0
 const MAX_RELEASED_SLIP_DEG := 12.0
 ## El sedán propio cabecea al clavarse y despega el eje trasero un instante.
@@ -107,7 +111,7 @@ func _brake(kind: String, maneuver: String) -> void:
 	await _wait(2)
 
 
-## Piso de guiñada al segundo, aún ganando ángulo; a los dos, deriva asentada. Uno más tras soltar.
+## Piso de guiñada al segundo, aún ganando ángulo. A los dos, deriva asentada. Uno más tras soltar.
 func _release(kind: String) -> void:
 	var car := await _spawn(kind)
 	var keys: Array = MANEUVERS["mano+A"]
@@ -126,17 +130,13 @@ func _release(kind: String) -> void:
 	var label := kind + " suelta"
 	print("%-20s yaw_1s=%.2f yaw_2s=%.2f slip=%.0f slip_max=%.0f slip_1s=%.0f v=%.1f" % [
 		label, entry_yaw, held_yaw, held_slip, slip_max, slip_end, car.linear_velocity.length()])
-	var floor_yaw := LONG_YAW if kind in LONG_KINDS else SHORT_YAW
-	_expect(entry_yaw >= floor_yaw, label + ": piso de guiñada al entrar")
-	_expect(held_slip >= _slip_range(kind).x, label + ": sostiene la deriva")
-	_expect(slip_max <= _slip_range(kind).y, label + ": la deriva no crece")
+	var drift: Array = DRIFTS.get(kind, COMPACT_DRIFT)
+	_expect(entry_yaw >= drift[2], label + ": piso de guiñada al entrar")
+	_expect(held_slip >= drift[0], label + ": sostiene la deriva")
+	_expect(slip_max <= drift[1], label + ": la deriva no crece")
 	_expect(slip_end < MAX_RELEASED_SLIP_DEG, label + ": se endereza")
 	car.queue_free()
 	await _wait(2)
-
-
-func _slip_range(kind: String) -> Vector2:
-	return LONG_SLIP_DEG if kind in LONG_KINDS else SHORT_SLIP_DEG
 
 
 ## Ángulo entre el morro y la marcha. Casi parado la dirección no significa nada.
@@ -163,8 +163,8 @@ func _check_handbrake(kind: String, maneuver: String, stop: float, front_brake: 
 		_expect(stop > 0.0, label + ": se detiene en recto")
 		_expect(slip_deg < 5.0, label + ": no se cruza en recto")
 		return
-	var drift := _slip_range(kind)
-	_expect(slip_deg >= drift.x and slip_deg <= drift.y, label + ": deriva en rango")
+	var drift: Array = DRIFTS.get(kind, COMPACT_DRIFT)
+	_expect(slip_deg >= drift[0] and slip_deg <= drift[1], label + ": deriva en rango")
 
 
 func _press(keys: Array, pressed: bool) -> void:

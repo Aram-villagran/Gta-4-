@@ -32,7 +32,7 @@ static func build(builder: Node3D, base_y: float) -> void:
 	neon.emission_enabled = true
 	neon.emission = NEON_EMISSION
 	neon.emission_energy_multiplier = NEON_ENERGY
-	DayNight.register_emissive(neon, NEON_ENERGY)
+	DayNight.register_emissive(neon, NEON_ENERGY, DayNight.wave_at(wall_pos))
 	StaticBatch.add(NEON_SIZE, FacadeAnchors.club_point(FacadeAnchors.CLUB_NEON_OUT,
 		0.0, wall_pos.y + NEON_RISE), neon)
 	_static_box(builder, "ClubDoor", DOOR_SIZE,

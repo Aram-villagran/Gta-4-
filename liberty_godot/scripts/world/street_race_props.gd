@@ -18,19 +18,21 @@ static func build_circuit(parent: Node3D) -> void:
 	posts.name = "NeonPosts"
 	parent.add_child(posts)
 	for i: int in CORNERS.size():
+		var wave: int = DayNight.wave_at(CORNERS[i])
 		var color: Color = NEON_PINK if i % 2 == 0 else NEON_BLUE
 		add_box(posts, "Post%d" % (i + 1), Vector3(0.22, 5.0, 0.22),
-			CORNERS[i] + Vector3(0.0, 2.68, 0.0), neon_material(color, 3.4))
+			CORNERS[i] + Vector3(0.0, 2.68, 0.0), neon_material(color, 3.4, wave))
 		add_neon_light(posts, CORNERS[i] + Vector3(0.0, 4.98, 0.0),
-			color, 3.0, 20.0)
+			color, 3.0, 20.0, wave)
 
 
 static func build_finish_line(parent: Node3D) -> void:
 	var gate := Node3D.new()
 	gate.name = "FinishLine"
 	parent.add_child(gate)
-	var pink: StandardMaterial3D = neon_material(NEON_PINK, 3.2)
-	var blue: StandardMaterial3D = neon_material(NEON_BLUE, 3.2)
+	var wave: int = DayNight.wave_at(Vector3(0.0, 0.0, 25.0))
+	var pink: StandardMaterial3D = neon_material(NEON_PINK, 3.2, wave)
+	var blue: StandardMaterial3D = neon_material(NEON_BLUE, 3.2, wave)
 	add_box(gate, "LinePink", Vector3(1.6, 0.04, 3.9),
 		Vector3(0.0, 0.04, 23.05), pink)
 	add_box(gate, "LineBlue", Vector3(1.6, 0.04, 3.9),
@@ -40,7 +42,7 @@ static func build_finish_line(parent: Node3D) -> void:
 			Vector3(0.0, 3.0, 25.0 + side * 4.4), blue)
 	add_box(gate, "GateBeam", Vector3(0.35, 0.35, 9.1),
 		Vector3(0.0, 6.0, 25.0), pink)
-	add_neon_light(gate, Vector3(0.0, 5.4, 25.0), NEON_PINK, 3.5, 22.0)
+	add_neon_light(gate, Vector3(0.0, 5.4, 25.0), NEON_PINK, 3.5, 22.0, wave)
 	add_label(parent, "META", Vector3(0.0, 7.5, 25.0), 96, NEON_PINK)
 	add_label(parent, "2 VUELTAS", Vector3(0.0, 6.45, 25.0), 64, NEON_BLUE)
 
@@ -59,14 +61,14 @@ static func paint_racer(racer: VehicleBody3D, color: Color) -> void:
 		Vector3(0.0, 0.62, 0.1), neon_material(color, 3.0))
 
 
-static func neon_material(color: Color, energy: float) -> StandardMaterial3D:
+static func neon_material(color: Color, energy: float, wave := -1) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 0.4
 	material.emission_enabled = true
 	material.emission = color
 	material.emission_energy_multiplier = energy
-	DayNight.register_emissive(material, energy)
+	DayNight.register_emissive(material, energy, wave)
 	return material
 
 
@@ -84,14 +86,14 @@ static func add_box(parent: Node3D, node_name: String, size: Vector3,
 
 
 static func add_neon_light(parent: Node3D, position3: Vector3, color: Color,
-		energy: float, light_range: float) -> void:
+		energy: float, light_range: float, wave := -1) -> void:
 	var light := OmniLight3D.new()
 	light.position = position3
 	light.light_color = color
 	light.light_energy = energy
 	light.omni_range = light_range
 	parent.add_child(light)
-	DayNight.register_light(light, energy)
+	DayNight.register_light(light, energy, wave)
 
 
 static func add_label(parent: Node3D, text: String, position3: Vector3,

@@ -132,8 +132,11 @@ func _upload(cell: Vector2i) -> void:
 		_cells.erase(cell)
 
 
-func _make_instance(cell: Vector2i, material: Material) -> MultiMeshInstance3D:
-	if not _meshes.has(material):
+## La clave del lote es el material de una caja unitaria o una malla ya hecha.
+func _make_instance(cell: Vector2i, material: Resource) -> MultiMeshInstance3D:
+	if material is Mesh:
+		_meshes[material] = material
+	elif not _meshes.has(material):
 		var mesh := BoxMesh.new()
 		mesh.size = Vector3.ONE
 		mesh.material = material
