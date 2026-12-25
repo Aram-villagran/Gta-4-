@@ -47,8 +47,28 @@ func air_step() -> void:
 		return
 	_ws.select_slot(WeaponSlots.UNARMED)
 	_check.call(_ws.current_slot() == WeaponSlots.UNARMED, "el jugador está desarmado (UNARMED)")
+	_flicker()
 	_mark()
 	_check.call(_melee.attack(), "un clic con la mano vacía arranca el golpe al aire")
+
+
+## Un cuadro sin contacto, como los que da la cápsula posada, no quita el golpe. Saltar sí.
+func _flicker() -> void:
+	var spot: Vector3 = _player.global_position
+	var speed: Vector3 = _player.velocity
+	_player.global_position = spot + Vector3.UP * 0.6
+	_player.velocity = Vector3.ZERO
+	_player.move_and_slide()
+	var airborne: bool = not _player.is_on_floor()
+	var grace: bool = _melee.can_attack()
+	_player.velocity = Vector3.UP * 4.0
+	var jumping: bool = _melee.can_attack()
+	_player.global_position = spot
+	_player.velocity = Vector3.DOWN
+	_player.move_and_slide()
+	_player.velocity = speed
+	_check.call(airborne and grace and not jumping,
+		"un cuadro sin suelo no corta el golpe y saltando no se pega (%s %s %s)" % [airborne, grace, jumping])
 
 
 func air_check() -> void:

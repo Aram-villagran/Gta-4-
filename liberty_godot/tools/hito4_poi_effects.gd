@@ -4,6 +4,7 @@ extends RefCounted
 ## sueltos entre un paso y el siguiente: así se ve lo que recuerdan al volver.
 
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
+const DispatchResponseSolver := preload("res://scripts/police/dispatch_response_solver.gd")
 const EYES := Vector3(0.0, 0.95, 0.0)
 const SCRAP := &"liberty_scrap"
 
@@ -190,8 +191,9 @@ func _spray() -> void:
 	_check.call(working.contains("reparando") and ready.contains("reparado"),
 		"hito 4c: el Pay 'n' Spray exterior avisa en el HUD mientras repara y al acabar")
 	_check.call(damaged and not health.call("is_damaged") and _price(ready) > 0 \
-		and int(_money.get("money")) == 1000 - _price(ready) and int(_wanted.call("get_stars")) == 0,
-		"hito 4c: el Pay 'n' Spray exterior repara el coche por lo que anuncia ($%d) y borra 3 estrellas" % _price(ready))
+		and int(_money.get("money")) == 1000 - _price(ready) and int(_wanted.call("get_stars")) == 0 \
+		and DispatchResponseSolver.workshop_code(5) == 2,
+		"hito 4c: el Pay 'n' Spray exterior repara el coche por lo que anuncia ($%d) y baja 3 niveles el Código de Despacho" % _price(ready))
 
 
 func _cart() -> void:

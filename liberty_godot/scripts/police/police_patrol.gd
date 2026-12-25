@@ -264,10 +264,10 @@ func _drive(forward_speed: float, delta: float) -> void:
 	elif _braking:
 		brake_force = PARK_BRAKE
 	elif _throttle > 0.0:
-		# Jolt empuja +Z con fuerza positiva; se niega para avanzar hacia -Z.
+		# Jolt empuja +Z con fuerza positiva, se niega para avanzar hacia -Z.
 		engine_force = -clampf(MAX_ENGINE_FORCE * ENGINE_FORCE_FACTOR * _throttle,
 			0.0, MAX_ENGINE_FORCE)
-	elif absf(forward_speed) < 1.0:
+	elif absf(forward_speed) < 1.0 or (_override and not controlled):
 		brake_force = PARK_BRAKE
 
 	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right,

@@ -4,7 +4,7 @@ extends SceneTree
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const SliceRegistry := preload("res://tools/slice_registry.gd")
 ## Total exacto esperado: si falta una (un "return" temprano), debe fallar.
-const EXPECTED_CHECKS := 1691
+const EXPECTED_CHECKS := 1693
 ## Etapa sin avanzar en este tiempo (await colgado) falla en vez de colgar CI.
 const STAGE_TIMEOUT_SEC := 30.0
 var _district: Node = null
@@ -64,7 +64,7 @@ func _run_stage(delta: float) -> bool:  # 0-12: escenario base. 13/14: rebanadas
 	elif _stage == 7 and _stage_time >= 8.0: _advance(_stage_police)
 	elif _stage == 8: _advance(_stage_club)
 	elif _stage == 9: _advance(_stage_garage_setup)
-	elif _stage == 10 and _stage_time >= 3.0: _advance(_stage_garage_result)
+	elif _stage == 10 and (_stage_time >= 3.0 or (_garage_health != null and not _garage_health.is_damaged())): _advance(_stage_garage_result)
 	elif _stage == 11: _advance(_stage_bullet_time)
 	elif _stage == 12: _advance(_build_slices)
 	elif _stage == 13:
@@ -231,7 +231,7 @@ func _stage_garage_result() -> void:
 		return
 	_check(not _garage_health.is_damaged(), "la salud vuelve al 100 %% (%d)" % _garage_health.health)
 	_check(_money.money == _money_before - 188 and _garage.price() == 188, "el taller del centro cobra $188")
-	_check(_wanted.stars == 0, "el taller borra hasta 3 estrellas (%d)" % _wanted.stars)
+	_check(_wanted.stars == 0, "el taller baja hasta 3 niveles el Código de Despacho (%d)" % _wanted.stars)
 	_check(_garage.get_prompt().contains("reparado"), "el taller anuncia la reparación")
 	# Limpieza: el coche deja de ser del jugador para no arrastrar estado.
 	_garage_car.remove_from_group("player_vehicle")

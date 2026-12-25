@@ -124,7 +124,7 @@ func npc_spawn_step() -> void:
 	_a = _spawn(_front(1.2))
 func npc_talk_step() -> void:
 	if _npc == null or _a == null: return
-	_check.call(_npc.nearest(_player) == _a and _a.get_state() == "walk", "el peatón cercano es interactuable")
+	_check.call(_traffic.nearest_alone(_tree, _npc, _player, _peds) == _a and _a.get_state() == "walk", "el peatón cercano es interactuable")
 	_ws.select_slot(WeaponDefs.PISTOL)
 	var armado: String = _npc.get_prompt(_player)
 	_ws.select_slot(WeaponSlots.UNARMED)
@@ -155,7 +155,7 @@ func npc_threat_step() -> void:
 	if _a == null: return
 	var b = _spawn(_front(1.0) - _player.global_basis.x * 0.8)  # aquí mismo: en 0,25 s se alejaba o lo atropellaba un coche
 	_ws.select_slot(WeaponDefs.PISTOL)
-	var cercano = _npc.nearest(_player)
+	var cercano = _traffic.nearest_alone(_tree, _npc, _player, _peds)
 	var texto: String = _npc.interact(_player)
 	_ws.select_slot(WeaponSlots.UNARMED)
 	_check.call(cercano == b and texto == _npc.THREAT_MESSAGE and b.get_state() == "flee" and not _npc.eligible(b),

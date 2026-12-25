@@ -78,6 +78,7 @@ func _wait_until(condition: Callable) -> void:
 	var limit := Time.get_ticks_msec() + 10000
 	while not condition.call() and Time.get_ticks_msec() < limit:
 		await _tree.process_frame
+	if not condition.call(): _check.call(false, "hito 4c: la ciudad cumple la espera antes de 10 s")
 
 
 func _check_shops() -> void:
@@ -181,7 +182,7 @@ func _check_portals(stream: Node) -> void:
 	var nearest: Node3D = null
 	var bare := true
 	for node in _tree.get_nodes_in_group(&"interactables"):
-		if (node.get_script() as Script).resource_path.ends_with("/facade_access.gd"):
+		if not node.is_queued_for_deletion() and (node.get_script() as Script).resource_path.ends_with("/facade_access.gd"):
 			var block := CityConfig.chunk_at((node as Node3D).global_position)
 			found[block] = int(found.get(block, 0)) + 1
 			if not CityConfig.is_core(block.x, block.y):
@@ -295,5 +296,4 @@ func _check_core() -> void:
 func _check_timer() -> void:
 	var mounted := mount("ATM") != null and spawner.get_child_count() == 2
 	await _wait_until(func() -> bool: return spawner.get_child_count() == 1)
-	_check.call(mounted and spawner.get_child_count() == 1,
-		"hito 4c: el temporizador suelta solo el local que el jugador deja lejos")
+	_check.call(mounted and spawner.get_child_count() == 1, "hito 4c: el temporizador suelta solo el local que el jugador deja lejos")

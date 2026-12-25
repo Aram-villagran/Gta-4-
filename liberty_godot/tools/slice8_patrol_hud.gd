@@ -28,10 +28,14 @@ var _hud = null
 var _patrol = null
 var _errors := HudErrors.new()
 var _start := Vector3.ZERO
+var _rolling := 0.0
 
 
 func setup(tree: SceneTree, district: Node, player, check_cb: Callable) -> void:
-	_tree = tree; _district = district; _player = player; _check = check_cb
+	_tree = tree
+	_district = district
+	_player = player
+	_check = check_cb
 	if _district != null:
 		_hud = _district.get_node_or_null("HUD")
 
@@ -65,17 +69,37 @@ func ride_step() -> void:
 	_district.call("_exit_vehicle")
 
 
-func exit_step() -> void:
+func exit_step() -> Variant:
 	if _patrol == null:
-		return
+		return null
+	if _rolling > 0.0:
+		return _roll_check()
 	_check.call(_errors.count == 0 and _hud._vehicle == null and not _hud._gear.visible,
 		"al bajar del patrullero el HUD vuelve a pie sin errores")
 	_check.call(not bool(_player.call("is_boarding")), "el jugador termina de bajar del patrullero")
 	_check.call(_patrol.get(&"controlled") != true and not _ai_ran() and _drift() < 1.5,
 		"al bajar, el patrullero queda aparcado sin IA (%.2f m)" % _drift())
 	OS.remove_logger(_errors)
+	_patrol.sleeping = false
+	_patrol.linear_velocity = -_patrol.global_transform.basis.z * 3.0
+	_rolling = 1.5
+	return &"retry"
+
+
+## Con inercia al soltarlo, el patrullero sin conductor frena en vez de rodar libre.
+func _roll_check() -> Variant:
+	_rolling -= 0.1
+	if _rolling > 0.0:
+		return &"retry"
+	var speed: float = _patrol.linear_velocity.length()
+	_check.call(speed < 0.5 and not _ai_ran(), "el patrullero sin conductor se detiene solo (%.2f m/s)" % speed)
 	_patrol.queue_free()
 	_patrol = null
+	_civil_gear()
+	return null
+
+
+func _civil_gear() -> void:
 	# Contraste: un coche civil con caja de cambios sigue mostrando la marcha.
 	var car = null
 	for node in _tree.get_nodes_in_group("traffic"):

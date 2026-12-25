@@ -93,7 +93,7 @@ func _talk() -> void:
 	var facing: float = (-npc.global_basis.z).dot(npc.global_position.direction_to(_player.global_position))
 	await _frames(180)
 	_check.call(facing > 0.8 and npc.posed and absf(angle_difference(npc.rotation.y, yaw)) < 0.1,
-		"h5 npcs: se gira a hablar (%.2f) y vuelve a su sitio" % facing)
+		"h5 npcs: se gira a hablar (%.2f) y vuelve a su sitio (%s, en su puesto: %s)" % [facing, npc.get_state(), npc.posed])
 	weapons.select_slot(slot)
 
 ## Sin enfriamientos, ¿el suceso saca una de sus frases?
