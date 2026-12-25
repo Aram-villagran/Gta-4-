@@ -26,16 +26,19 @@ const MAX_VEHICLES := 30
 const ENTRY_Y := 1.0
 const FLOAT_DURATION := 4.0
 const SINK_LIFETIME := 10.0
-const FLOAT_DAMP := 6.0
-const FLOAT_OFFSET := 0.35
 const SINK_SPEED := -2.5
+const VehicleWater := preload("res://scripts/world/harbor_vehicle_water.gd")
+const WaveSurface := preload("res://scripts/world/harbor_wave_surface.gd")
 
 var _anchor := CANONICAL_ANCHOR
 ## id de instancia -> { "t": segundos desde que tocó el agua, "sunk": s desde
-## que empezó a hundirse (-1 mientras flota) }.
+## que empezó a hundirse (-1 mientras flota), "water": su VehicleWater }.
 var _vehicles: Dictionary = {}
 var _player: Node3D = null
 var _wood: StandardMaterial3D = null
+var _surface: WaveSurface = null
+## Reloj de las olas, el mismo para la física y para el sombreador.
+var _time := 0.0
 
 ## Guarda el ancla del puerto. El origen se interpreta como el ancla canónica
 ## para que las pruebas puedan crear el puerto sin cargar la escena completa.
@@ -51,6 +54,8 @@ func _ready() -> void:
 	_build_water()
 
 func _physics_process(delta: float) -> void:
+	_time += delta
+	_surface.advance(_time)
 	_update_vehicles(delta)
 	_update_player()
 
@@ -123,20 +128,14 @@ func _build_ladder() -> void:
 			Vector3(x, y, STAIRS_POSITION.z), _wood)
 
 func _build_water() -> void:
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(WATER_MAX_X - WATER_MIN_X, WATER_HALF_Z * 2.0)
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.05, 0.23, 0.36, 0.62)
-	material.roughness = 0.06
-	material.metallic = 0.15
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	plane.material = material
-	var surface := MeshInstance3D.new()
-	surface.name = "WaterSurface"
-	surface.mesh = plane
-	surface.position = Vector3((WATER_MIN_X + WATER_MAX_X) * 0.5, WATER_Y, 0.0)
-	add_child(surface)
+	_surface = WaveSurface.new()
+	_surface.name = "WaterSurface"
+	_surface.setup(Vector2(WATER_MAX_X - WATER_MIN_X, WATER_HALF_Z * 2.0), _shore_x())
+	_surface.position = Vector3((WATER_MIN_X + WATER_MAX_X) * 0.5, WATER_Y, 0.0)
+	add_child(_surface)
+
+func _shore_x() -> float:
+	return _anchor.x + WATER_MIN_X
 
 func _add_box(parent: Node3D, node_name: String, size: Vector3,
 		position3: Vector3, material: Material) -> void:
@@ -151,14 +150,14 @@ func _add_box(parent: Node3D, node_name: String, size: Vector3,
 
 func _update_vehicles(delta: float) -> void:
 	var vehicles := AiScheduler.nodes(&"vehicles")
-	for i in mini(vehicles.size(), MAX_VEHICLES):
-		var vehicle = vehicles[i]
+	for vehicle in vehicles:
 		if not is_instance_valid(vehicle) or not (vehicle is RigidBody3D):
 			continue
 		var id: int = vehicle.get_instance_id()
 		if _vehicles.size() < MAX_VEHICLES and not _vehicles.has(id) \
 				and _enters_water(vehicle):
-			_vehicles[id] = {"t": 0.0, "sunk": -1.0}
+			_vehicles[id] = {"t": 0.0, "sunk": -1.0,
+				"water": VehicleWater.new(vehicle, _shore_x())}
 		if _vehicles.has(id):
 			_advance_vehicle(vehicle, id, delta)
 	_clean_entries()
@@ -170,6 +169,7 @@ func _enters_water(vehicle: RigidBody3D) -> bool:
 func _advance_vehicle(vehicle: RigidBody3D, id: int, delta: float) -> void:
 	var entry: Dictionary = _vehicles[id]
 	entry["t"] = float(entry["t"]) + delta
+	var water: VehicleWater = entry.get("water")
 	var sunk := float(entry["sunk"])
 	if sunk >= 0.0:
 		entry["sunk"] = sunk + delta
@@ -181,25 +181,23 @@ func _advance_vehicle(vehicle: RigidBody3D, id: int, delta: float) -> void:
 			if vehicle.is_in_group(&"player_vehicle"):
 				GlobalSignals.emit_vehicle_sunk(vehicle)
 			vehicle.queue_free()
+		elif water != null:
+			water.sink_step(vehicle, delta, _time)
+		return
+	if _back_on_land(vehicle.global_position):
+		_vehicles.erase(id)
+		if water != null:
+			water.release(vehicle)
 		return
 	if float(entry["t"]) >= FLOAT_DURATION:
 		entry["sunk"] = 0.0
 		_sink(vehicle)
 		return
-	_float(vehicle, float(entry["t"]))
+	if water != null:
+		water.float_step(vehicle, delta, _time, float(entry["t"]) / FLOAT_DURATION)
 
-## Flotación: sin gravedad, mucho rozamiento y un empuje suave hacia la lámina.
-func _float(vehicle: RigidBody3D, elapsed: float) -> void:
-	vehicle.gravity_scale = 0.0
-	vehicle.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
-	vehicle.linear_damp = FLOAT_DAMP
-	vehicle.angular_damp = 3.0
-	var target := water_surface_y() + FLOAT_OFFSET
-	var lift := clampf((target - vehicle.global_position.y) * 2.0, -1.2, 1.2)
-	vehicle.linear_velocity.y = lerpf(vehicle.linear_velocity.y, lift, 0.2)
-	var phase := float(vehicle.get_instance_id() % 97) * 0.25
-	vehicle.angular_velocity.x = sin(elapsed * 1.3 + phase) * 0.12
-	vehicle.angular_velocity.z = cos(elapsed * 0.9 + phase) * 0.10
+func _back_on_land(at: Vector3) -> bool:
+	return at.y > DOCK_DECK_Y and not _inside_xz(at)
 
 ## Hundimiento: sin colisión, con gravedad y velocidad descendente.
 func _sink(vehicle: RigidBody3D) -> void:
