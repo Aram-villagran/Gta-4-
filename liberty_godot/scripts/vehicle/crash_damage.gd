@@ -16,13 +16,15 @@ const IMPACT_COOLDOWN := 0.25
 
 ## Delta-v (m/s) del último impacto contabilizado por step().
 var last_delta_v := 0.0
+## El mismo cambio de velocidad con su dirección, en ejes del mundo.
+var last_change := Vector3.ZERO
 var _prev_velocity := Vector3.ZERO
 var _seeded := false
 var _cooldown := 0.0
 
 
 ## Daño para un delta-v dado: 0 en roces, proporcional al exceso en choques.
-## 12 m/s ~ 28 de daño (moderado); 35 m/s ~ 120 (destruye o deja crítico).
+## 12 m/s ~ 28 de daño (moderado), 35 m/s ~ 120 (destruye o deja crítico).
 static func damage_for(delta_v: float) -> float:
 	if delta_v <= MIN_DELTA_V:
 		return 0.0
@@ -45,11 +47,13 @@ func step(velocity: Vector3, delta: float) -> float:
 		_prev_velocity = velocity
 		_seeded = true
 		return 0.0
-	var delta_v: float = (velocity - _prev_velocity).length()
+	var change := velocity - _prev_velocity
+	var delta_v: float = change.length()
 	_prev_velocity = velocity
 	var damage := damage_for(delta_v)
 	if damage <= 0.0 or _cooldown > 0.0:
 		return 0.0
 	_cooldown = IMPACT_COOLDOWN
 	last_delta_v = delta_v
+	last_change = change
 	return damage

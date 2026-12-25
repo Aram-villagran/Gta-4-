@@ -264,6 +264,9 @@ func repair() -> void:
 	_burning = false
 	_explosion_timer = -1.0
 	_toggle_effects()
+	var extras: Node = _vehicle_ref.get_node_or_null(^"VehicleExtras")
+	if extras != null:
+		extras.repair_body()
 
 
 ## Los bomberos sofocan el incendio antes de la cuenta atrás: el coche queda
