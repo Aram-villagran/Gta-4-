@@ -17,6 +17,7 @@ const LIFT: Array[float] = [0.0, 0.0, 1.8]
 const WINDUP_TIME: Array[float] = [0.10, 0.12, 0.18]
 const ACTIVE_TIME: Array[float] = [0.08, 0.08, 0.10]
 const RECOVERY_TIME: Array[float] = [0.20, 0.24, 0.40]
+const FLOOR_GRACE := 0.1  # la cápsula posada pierde el contacto unos cuadros sueltos
 const CHAIN_WINDOW := 0.35  # tras la recuperación aún se encadena el siguiente
 const REACH := 1.65
 const RADIUS := 0.55
@@ -47,6 +48,7 @@ var _chain := 0.0
 var _queued := false
 var _was_pressed := false
 var _alert_cd := 0.0
+var _air_time := 0.0
 
 func _init() -> void:
 	_shape = SphereShape3D.new()
@@ -72,6 +74,7 @@ func _physics_process(delta: float) -> void:
 
 func tick(delta: float) -> void:
 	_alert_cd = maxf(_alert_cd - delta, 0.0)
+	_air_time = 0.0 if _player != null and _player.is_on_floor() else _air_time + delta
 	var pressed := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 		and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	var just_pressed := pressed and not _was_pressed
@@ -92,7 +95,7 @@ func can_attack() -> bool:
 		return false
 	if GlobalSignals.melee_mode or not _player.active or _player.is_dead():
 		return false
-	if not _player.is_on_floor():
+	if not _player.is_on_floor() and (_air_time > FLOOR_GRACE or _player.velocity.y > 0.5):
 		return false
 	if _weapons == null or _weapons.current_slot() != WeaponSlots.UNARMED:
 		return false

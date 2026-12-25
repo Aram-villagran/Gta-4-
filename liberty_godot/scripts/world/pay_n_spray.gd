@@ -1,14 +1,14 @@
 extends Node3D
 ## Taller Pay 'n' Spray: garaje abierto con cartel luminoso. Al aparcar dentro
 ## un vehículo dañado durante 2 s cobra $150 (según el barrio), lo repara al 100 %,
-## lo repinta de un color aleatorio y rebaja hasta 3 estrellas de búsqueda.
+## lo repinta de un color aleatorio y baja hasta 3 niveles el Código de Despacho.
 
 const VehiclePaint := preload("res://scripts/visual/vehicle_paint.gd")
+const DispatchResponseSolver := preload("res://scripts/police/dispatch_response_solver.gd")
 const MxDistrictEconomy := preload("res://scripts/world/mx_district_economy.gd")
 
 const COST := 150
 const SERVICE_TIME := 2.0
-const STAR_RELIEF := 3
 const RETRY_DELAY := 5.0
 const GARAGE_WIDTH := 12.0
 const GARAGE_DEPTH := 12.0
@@ -120,7 +120,7 @@ func _find_vehicle():
 		if not is_instance_valid(node):
 			continue
 		# Solo el coche que conduce el jugador: meter a empujones un coche
-		# ajeno en el taller no debe repararlo ni borrar estrellas de búsqueda.
+		# ajeno en el taller no debe repararlo ni limpiar el reporte policial.
 		if not node.is_in_group(&"player_vehicle"):
 			continue
 		var local: Vector3 = to_local(node.global_position)
@@ -159,7 +159,7 @@ func _finish_service(vehicle) -> void:
 	if health.has_method("repair"):
 		health.repair()
 	VehiclePaint.repaint(vehicle, VehiclePaint.random_color())
-	WantedManager.set_stars(maxi(WantedManager.stars - STAR_RELIEF, 0))
+	WantedManager.set_stars(DispatchResponseSolver.workshop_code(WantedManager.stars))
 	_retry_cooldown = 2.0
 	_set_message("Pay 'n' Spray — reparado y repintado · -$%d" % price())
 	_update_status("¡Listo!")

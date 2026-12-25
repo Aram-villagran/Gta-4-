@@ -138,6 +138,7 @@ func _check_orphan_effects() -> void:
 ## El chorro apaga el coche sin destruirlo con su propio empuje.
 func _check_water() -> void:
 	var car := _car(YARD)
+	car.set_physics_process(false)  # a más de 180 m del jugador, su IA lo recicla y se lo lleva de debajo del chorro
 	var health := car.get_node("VehicleHealth")
 	health.take_damage(health.max_health - 20.0, Vector3.ZERO, false)
 	var truck: Node3D = _district.get_node("EmergencyServices").dispatch_fire_truck(car)

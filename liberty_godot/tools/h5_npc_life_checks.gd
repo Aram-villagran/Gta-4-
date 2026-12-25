@@ -52,6 +52,7 @@ func _run() -> void:
 		for zone: StringName in PLACES:
 			await _check_zone(zone)
 		_timer.stop()
+		_traffic.freeze(_tree)  # los coches nacidos en el recorrido atropellan transeúntes y espantan al figurante
 		await Steps.new().run(_life, _player, _check)
 		_check.call(_tree.get_nodes_in_group(&"npc_figurants").map(func(n): return n.get_instance_id()) == _ids
 			and _near_crews().size() == 6, "h5 npcs: tras todo, los mismos 12 figurantes vuelven a sus puestos")

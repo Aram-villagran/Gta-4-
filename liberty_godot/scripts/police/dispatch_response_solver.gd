@@ -11,6 +11,8 @@ const LABELS: Array[String] = ["SIN REPORTE", "AVISO", "PERSECUCIÓN", "RETENES"
 	"TÁCTICO", "APOYO AÉREO", "CONTENCIÓN"]
 ## Amenaza que se quita al despistar a la policía con otro coche.
 const VEHICLE_SWAP_RELIEF := 18.0
+## Niveles que baja el reporte al reparar y repintar el coche en el taller.
+const WORKSHOP_RELIEF := 3
 
 
 static func threat_to_dispatch_code(threat: float, current: int) -> int:
@@ -23,6 +25,11 @@ static func format_hud_status(code: int, seen: bool) -> String:
 		return LABELS[0]
 	return "CÓDIGO %d · %s (%s)" % [level, LABELS[level],
 		"CONFIRMADO" if seen else "BÚSQUEDA"]
+
+
+## Código que queda después de pasar por el taller.
+static func workshop_code(code: int) -> int:
+	return maxi(code - WORKSHOP_RELIEF, 0)
 
 
 ## Amenaza tras cambiar de coche: a la vista de la policía no sirve de nada.
