@@ -43,6 +43,7 @@ var _visual_base_y := 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var _dead := false
 var _weapon_system: Node = null
+var _player_cover: Node = null
 var _spawn_position := Vector3.ZERO
 var _visual: Node3D = null
 var _visual_yaw := 0.0
@@ -76,6 +77,7 @@ func _ready() -> void:
 	_montar("ThirdPersonAnimRig", "res://scripts/player/third_person_anim_rig.gd").call("setup", self, _visual)
 	add_child(PlayerAudio.new())
 	_weapon_system = _montar("WeaponSystem", "res://scripts/combat/weapon_system.gd")
+	_player_cover = _montar("PlayerCover", "res://scripts/combat/player_cover.gd")
 	_montar("HumanShield", "res://scripts/combat/human_shield.gd")
 	_montar("MeleeCombat", "res://scripts/combat/melee_combat.gd")
 	_montar("PlayerMelee", "res://scripts/player/player_melee.gd")
@@ -169,6 +171,8 @@ func toggle_cover() -> void:
 	var rig = get_tree().get_first_node_in_group("camera")
 	if rig != null and rig.has_method("set_crouched"):
 		rig.set_crouched(_crouched)
+	if _player_cover != null:
+		_player_cover.call("crouch_changed", _crouched)
 
 
 func is_in_cover() -> bool:
