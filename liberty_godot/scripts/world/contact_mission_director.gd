@@ -217,6 +217,7 @@ func _pay() -> void:
 	SfxManager.play_money(_player.global_position)
 	view.say("%s · Reputación %d/100%s" % [text, reputation[id],
 		"\nTe debe un favor: vuelve a verle" if arc_closed(id) else ""])
+	preload("res://scripts/world/save_session.gd").autosave(self)
 
 
 func abandon() -> void:

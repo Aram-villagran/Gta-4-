@@ -98,6 +98,7 @@ func enter(player) -> String:
 		actor.heal(100.0)
 	WantedManager.set_stars(0)
 	_open = true
+	preload("res://scripts/world/save_session.gd").autosave(self)
 	_last_message = ENTER_MESSAGE
 	return _last_message
 
@@ -287,8 +288,7 @@ func _material(color: Color, roughness: float, metallic: float) -> StandardMater
 	return material
 
 
-func _box(box_name: String, size: Vector3, at: Vector3,
-		material: Material) -> MeshInstance3D:
+func _box(box_name: String, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = box_name
 	var mesh := BoxMesh.new()
