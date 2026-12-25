@@ -23,7 +23,9 @@ static func die(ped: CharacterBody3D, impulse: Vector3, from_player: bool,
 	spawn_ragdoll(ped, impulse, mesh_instance)
 	# disable_character_mode() apaga _physics_process, así que _recycle()
 	# (que libera a los muertos) ya no corre: se libera al acabar el ragdoll.
-	ped.get_tree().create_timer(DEAD_FREE_TIME, false).timeout.connect(ped.queue_free)
+	# El figurante (npc_figurant.gd) es de un conjunto fijo: vuelve a él.
+	ped.get_tree().create_timer(DEAD_FREE_TIME, false).timeout.connect(
+		Callable(ped, &"bury") if ped.has_method(&"bury") else ped.queue_free)
 
 	# Notificar al sistema de buscado si el jugador mató a un civil
 	if from_player and player_ref != null and is_instance_valid(player_ref):
@@ -79,10 +81,13 @@ static func spawn_ragdoll(ped: CharacterBody3D, impulse: Vector3,
 	var material: Material = null
 	if mesh_instance and mesh_instance.has_method("get_body_material"):
 		material = mesh_instance.call("get_body_material") as Material
-	NpcAppearance.dress_ragdoll(ped, RagdollSpawner.spawn(
+	var ragdoll := RagdollSpawner.spawn(
 		world_parent(ped), ped.global_transform, material, impulse,
 		DEAD_FREE_TIME, ped.get_meta(&"npc_female", -1),
-		ped.get_meta(&"npc_body", Vector2.ONE)))
+		ped.get_meta(&"npc_body", Vector2.ONE))
+	NpcAppearance.dress_ragdoll(ped, ragdoll)
+	if ragdoll != null and ped.has_method(&"dress_ragdoll"):
+		ped.call(&"dress_ragdoll", ragdoll)
 
 
 static func enable_character_mode(ped: CharacterBody3D,

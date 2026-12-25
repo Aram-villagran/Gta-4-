@@ -84,7 +84,7 @@ func _garage_prompt(car) -> String:
 	if car == null:
 		return "Nacho: trae un coche hasta aquí y te lo mejoro"
 	var kind := pending_upgrade(car)
-	return UPGRADES[kind] if kind != "" and GlobalMoney.can_afford(_garage().COST) else ""
+	return UPGRADES[kind] if kind != "" and GlobalMoney.can_afford(_garage().price()) else ""
 
 
 func _install(player, car) -> String:

@@ -1,6 +1,7 @@
 extends RefCounted  # Rebanada 8, pasos [41f]–[41h]: locomoción (LocomotionGait), peatones (NpcInteraction, NpcTalk) y coches civiles (VehicleAccess). Lo que tira de autoloads se carga en tiempo real.
 const Gait := preload("res://scripts/player/locomotion_gait.gd")
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
+const PhysicsBubble := preload("res://scripts/vehicle/physics_bubble.gd")
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
 const WeaponSlots := preload("res://scripts/combat/weapon_slots.gd")
 const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
@@ -180,6 +181,7 @@ func car_board_step() -> void:
 	_car_home = _car.global_transform
 	_player_home = _player.global_position
 	_traffic.freeze(_tree, _car)  # que ningún otro coche embista al de la prueba
+	PhysicsBubble.release(_car)  # congelado a más de 55 m guarda su velocidad de crucero y subir se la devolvería
 	_car.global_transform = Transform3D(Basis(Vector3.UP, _player.global_rotation.y),  # derecho, con el rumbo del jugador
 		_player.global_position + _flat(_player.global_basis.x) * 3.5 + Vector3.UP * 0.4)
 	_car.linear_velocity = Vector3.ZERO

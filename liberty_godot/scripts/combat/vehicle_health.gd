@@ -90,8 +90,8 @@ func _make_material(direction: Vector3, spread_deg: float, speed: float,
 
 func _toggle_effects() -> void:
 	if _smoke_particles:
-		_smoke_particles.emitting = health < SMOKE_THRESHOLD and health > 0.0
-
+		_smoke_particles.emitting = health < SMOKE_THRESHOLD
+		ParticleFX.thicken_smoke(_smoke_particles, inverse_lerp(SMOKE_THRESHOLD, FIRE_THRESHOLD, health))
 	if _fire_particles:
 		_fire_particles.emitting = health < FIRE_THRESHOLD and health > 0.0
 
@@ -243,7 +243,8 @@ func _spawn_explosion_light(position3: Vector3, particles: GPUParticles3D) -> vo
 	light.shadow_enabled = false
 	get_tree().root.add_child(light)
 	light.global_position = position3
-	var tween := create_tween()
+	# Tween de la luz, no del coche: si lo liberan antes, la luz se borra igual.
+	var tween := light.create_tween()
 	tween.tween_property(light, "light_energy", 0.0, 0.5)
 	tween.tween_callback(light.queue_free)
 

@@ -51,7 +51,7 @@ func _road_test() -> void:
 ## El favor por la tecla E de GameManager: instala en vez de bajarse del coche.
 func _upgrades() -> void:
 	_arcs.restore_state({"mecanico": 100})
-	_set_money(450)
+	_set_money(550)
 	_drive(_car, Solver.yard(NACHO, Vector2(-10.0, 6.0)))
 	var health := _car.get_node(^"VehicleHealth")
 	health.health = health.max_health - 30.0
@@ -64,7 +64,7 @@ func _upgrades() -> void:
 	var gain: float = float(_car.drivetrain.get("_peak_torque")) / torque
 	_check.call(is_equal_approx(gain, 1.15) and health.max_health == 200.0 \
 		and is_equal_approx(health.health, 170.0) and _money.money == 50 and _car.controlled,
-		"arcos: favor de Nacho, motor x%.2f y blindaje que aguanta más golpes por $%d" % [gain, 450 - _money.money])
+		"arcos: favor de Nacho, motor x%.2f y blindaje que aguanta más golpes por $%d" % [gain, 550 - _money.money])
 	_district.call("_exit_vehicle")
 	_wait(BOARDING)
 

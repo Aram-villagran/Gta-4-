@@ -1,5 +1,5 @@
 extends Node3D
-## Piso franco: al entrar guarda el coche, cura y limpia la búsqueda; con la
+## Piso franco: al entrar guarda el coche, cura y limpia la búsqueda. Con la
 ## policía detrás no se puede usar. Dormir en la cama adelanta seis horas.
 
 const PROMPT_RANGE := 3.0
@@ -14,8 +14,9 @@ const GARAGE_OFFSET := Vector3(7.4, 0.05, 1.0)
 const GARAGE_EXIT_OFFSET := Vector3(7.4, 0.05, 6.6)
 const FOOT_OFFSET := Vector3(1.6, 0.92, 0.9)
 const BED_SCRIPT := preload("res://scripts/world/safehouse_bed.gd")
+const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const BED_OFFSET := Vector3(5.8, 0.12, -0.45)
-const ENTER_MESSAGE := "Piso franco: salud al 100 % y sin estrellas"
+const ENTER_MESSAGE := "Piso franco: salud al 100 % y sin reporte policial"
 
 var _anchor := Vector3(-25.0, 0.18, 50.0)
 var _built := false
@@ -40,7 +41,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	# El vehículo pertenece a la escena; aquí solo se suelta la referencia débil.
+	# El vehículo pertenece a la escena. Aquí solo se suelta la referencia débil.
 	_stored_vehicle = null
 
 
@@ -85,6 +86,10 @@ func enter(player) -> String:
 		return _last_message
 	var vehicle = _driven_vehicle()
 	if vehicle != null:
+		var previous := stored_vehicle() as Node3D
+		if previous != null and previous != vehicle \
+				and previous.global_position.distance_to(garage_position()) < 1.0:
+			release_vehicle()  # solo cabe uno
 		_park_vehicle(vehicle)
 		_stored_vehicle = weakref(vehicle)
 		if actor != null:
@@ -105,9 +110,8 @@ func release_vehicle() -> Node:
 	_stored_vehicle = null
 	if vehicle is Node3D:
 		vehicle.global_position = garage_exit_position()
-	_set_if_has(vehicle, "freeze", false)
-	_set_if_has(vehicle, "engine_force", 0.0)
-	vehicle.remove_from_group("player_vehicle")
+	VehicleAccess.take(vehicle)
+	VehicleAccess.release(vehicle)
 	return vehicle
 
 
@@ -160,14 +164,10 @@ func _resolve_player(player):
 
 
 func _park_vehicle(vehicle) -> void:
-	vehicle.remove_from_group("player_vehicle")
-	if vehicle is Node3D:
-		vehicle.global_position = garage_position()
-	_set_if_has(vehicle, "linear_velocity", Vector3.ZERO)
-	_set_if_has(vehicle, "angular_velocity", Vector3.ZERO)
-	_set_if_has(vehicle, "engine_force", 0.0)
-	_set_if_has(vehicle, "controlled", false)
-	_set_if_has(vehicle, "freeze", true)
+	vehicle.global_position = garage_position()
+	vehicle.linear_velocity = Vector3.ZERO
+	vehicle.angular_velocity = Vector3.ZERO
+	VehicleAccess.store(vehicle)
 
 
 func _place_on_foot(actor) -> void:
@@ -207,7 +207,7 @@ func _build() -> void:
 	bed.name = "Bed"
 	bed.position = BED_OFFSET
 	add_child(bed)
-	DayNight.register_emissive(_neon, 3.5)
+	DayNight.register_emissive(_neon, 3.5, DayNight.wave_at(global_position))
 
 
 func _build_body() -> void:
@@ -261,7 +261,7 @@ func _build_garage() -> void:
 	light.shadow_enabled = false
 	light.position = Vector3(7.4, 2.9, 2.4)
 	add_child(light)
-	DayNight.register_light(light, 1.6)
+	DayNight.register_light(light, 1.6, DayNight.wave_at(global_position))
 
 
 func _build_sign() -> void:

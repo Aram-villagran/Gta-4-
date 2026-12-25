@@ -1,21 +1,36 @@
 extends RefCounted
 ## Detalles ligeros de azotea para el núcleo 4 × 3 del distrito.
 ##
-## Lee los edificios ya generados cuando el distrito está montado; si el módulo
+## Lee los edificios ya generados cuando el distrito está montado. Si el módulo
 ## se construye antes (o sobre un padre vacío), usa los mismos solares
 ## deterministas que district_builder.gd (BuildingVarietySolver).
 ## Solo se visten azoteas altas y cada pieza queda dentro de la huella del
-## techo. Mallas y materiales se comparten; no hay cuerpos físicos ni procesos.
+## techo. Mallas y materiales se comparten. No hay cuerpos físicos ni procesos.
+##
+## Fuera del núcleo, fill() suma tinacos, antenas y aires a los lotes del streaming:
+## también en azoteas bajas, que son las que se ven desde la banqueta.
 
 const SHADOW_OFF := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-const SIDEWALK_Y := 0.18
 const MIN_ROOF := 15.0
 const MIN_SIDE := 7.0
-## Rejilla del núcleo: centros de manzana y los dos lotes de district_builder.
-const GRID_X0 := -75.0
-const GRID_Z0 := -50.0
-const PITCH := 50.0
+## Los dos solares por manzana de district_builder.
 const Building := preload("res://scripts/world/building_variety_solver.gd")
+const CityConfig := preload("res://scripts/world/city_config.gd")
+const Economy := preload("res://scripts/world/district_economy_solver.gd")
+
+## Equipo de azotea de cada barrio, uno por esquina a partir de una al azar del hash.
+const KITS := {
+	&"centro": [&"aire", &"antena", &"aire"],
+	&"residencial": [&"tinaco", &"antena", &"tinaco"],
+	&"industrial": [&"aire", &"tinaco", &"aire"],
+	&"puerto": [&"tinaco", &"aire", &"antena"],
+}
+const CORNERS: Array[Vector2] = [
+	Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
+## Del borde del techo al centro de la pieza: cabe entre él y el volumen técnico.
+const INSET := Vector2(0.85, 0.75)
+const SKIP_CHANCE := 0.25
+const HASH_INDEX := 60
 
 static var _meshes: Dictionary = {}
 static var _mats: Dictionary = {}
@@ -59,13 +74,12 @@ static func _fallback() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for col in 4:
 		for row in 3:
-			var base := Vector3(GRID_X0 + PITCH * col, 0.0,
-				GRID_Z0 + PITCH * row)
+			var base := CityConfig.block_center(col, row)
 			for lot in Building.LOT_OFFSETS.size():
 				var plan: Vector2 = Building.footprint(col, row, lot)
 				var size := Vector3(plan.x, Building.height(col, row, lot), plan.y)
 				var center := base + Building.LOT_OFFSETS[lot] \
-					+ Vector3(0.0, SIDEWALK_Y + size.y * 0.5, 0.0)
+					+ Vector3(0.0, CityConfig.SIDEWALK_HEIGHT + size.y * 0.5, 0.0)
 				out.append({"center": center, "size": size})
 	return out
 
@@ -88,6 +102,64 @@ static func _roof(root: Node3D, spec: Dictionary, index: int) -> void:
 	_antenna(roof, Vector3(hx, 0.0, hz))
 	if size.y >= 20.0:
 		_tank(roof, Vector3(hx, 0.0, -hz))
+
+
+## Azotea de un solar del streaming (`spec` de chunk_builder.lots) sobre la losa de
+## su cornisa. Son cajas y tambores de los lotes por celda: ningún nodo nuevo.
+static func fill(col: int, row: int, lot: int, spec: Dictionary, batches: Dictionary) -> void:
+	var size: Vector3 = spec["size"]
+	var edge := Vector2(size.x, size.z) * 0.5 - INSET
+	var cornice := Economy.cornice_height(Economy.level_of(Economy.district_of(col, row)))
+	var top := CityConfig.block_center(col, row) + (spec["offset"] as Vector3) \
+		+ Vector3.UP * (CityConfig.SIDEWALK_HEIGHT + size.y + cornice)
+	var salt := HASH_INDEX + lot * 4
+	var first := int(CityConfig.chunk_value(col, row, salt) * 4.0)
+	var kit: Array = KITS[CityConfig.neighborhood(col, row)]
+	for i in kit.size():
+		if CityConfig.chunk_value(col, row, salt + 1 + i) >= SKIP_CHANCE:
+			var corner := CORNERS[(first + i) % 4] * edge
+			_fill_unit(kit[i], top + Vector3(corner.x, 0.0, corner.y), batches)
+
+
+static func _fill_unit(kind: StringName, foot: Vector3, batches: Dictionary) -> void:
+	var metal := PbrMaterials.roof()
+	match kind:
+		&"tinaco":
+			_add(batches, metal, foot, 0.0, Vector3(1.1, 0.6, 1.1))
+			_add(batches, _drum(), foot, 0.6, Vector3(1.05, 1.2, 1.05))
+			_add(batches, _drum(), foot, 1.8, Vector3(0.5, 0.12, 0.5))
+		&"aire":
+			_add(batches, metal, foot, 0.0, Vector3(1.2, 0.12, 0.9))
+			_add(batches, casing(), foot, 0.12, Vector3(1.3, 0.9, 1.0))
+			_add(batches, _drum(), foot, 1.02, Vector3(0.8, 0.06, 0.8))
+		&"antena":
+			_add(batches, metal, foot, 0.0, Vector3(0.06, 3.4, 0.06))
+			for i in 3:
+				_add(batches, metal, foot, 2.5 + 0.35 * i, Vector3(1.3 - 0.3 * i, 0.04, 0.04))
+
+
+## Pieza unitaria apoyada `base` metros por encima de `foot`.
+static func _add(batches: Dictionary, key: Resource, foot: Vector3, base: float,
+		size: Vector3) -> void:
+	(batches.get_or_add(key, []) as Array).append(
+		Transform3D(Basis.from_scale(size), foot + Vector3(0.0, base + size.y * 0.5, 0.0)))
+
+
+## Chapa clara de los aires, que comparte la cubierta de lámina de los comercios.
+static func casing() -> StandardMaterial3D:
+	return _mat("casing")
+
+
+## Tambor unitario de plástico negro: tinacos, sus tapas y ventiladores.
+static func _drum() -> CylinderMesh:
+	if not _meshes.has("drum"):
+		var mesh := CylinderMesh.new()
+		mesh.height = 1.0
+		mesh.radial_segments = 12
+		mesh.rings = 1
+		mesh.material = _mat("plastic")
+		_meshes["drum"] = mesh
+	return _meshes["drum"]
 
 
 static func _hvac(parent: Node3D, at: Vector3) -> void:
@@ -186,6 +258,9 @@ static func _mat(key: String) -> StandardMaterial3D:
 			material.albedo_color = Color(0.18, 0.2, 0.23)
 			material.metallic = 0.6
 			material.roughness = 0.4
+		"plastic":
+			material.albedo_color = Color(0.05, 0.05, 0.06)
+			material.roughness = 0.6
 		_:
 			material.albedo_color = Color(0.42, 0.5, 0.55)
 			material.metallic = 0.3

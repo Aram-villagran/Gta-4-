@@ -1,7 +1,10 @@
 extends Node3D
 ## Luces funcionales de vehículo: faros, pilotos traseros que se encienden
 ## al frenar, marcha atrás y torreta roja/azul intermitente en las patrullas.
-## Se añade como hijo del vehículo (ver vehicle_fx.gd).
+## Se añade como hijo del vehículo (ver vehicle_fx.gd). Cuándo se encienden los
+## pilotos lo decide vehicle_signal_lights.gd, igual que en el tráfico.
+
+const SignalLights := preload("res://scripts/vehicle/vehicle_signal_lights.gd")
 
 const HEADLIGHT_COLOR := Color(1.0, 0.95, 0.8)
 const BRAKE_COLOR := Color(1.0, 0.1, 0.08)
@@ -14,6 +17,8 @@ var _bar_red: OmniLight3D = null
 var _bar_blue: OmniLight3D = null
 var _flash_timer := 0.0
 var _red_on := true
+## Solo si este nodo monta los pilotos: los de la fábrica los lleva VehicleVisuals.
+var _signals: SignalLights = null
 
 
 func _ready() -> void:
@@ -26,6 +31,7 @@ func _ready() -> void:
 		_build_taillights()
 	if is_police:
 		_build_lightbar()
+	set_process(is_police or _signals != null)
 	if DayNight != null:
 		DayNight.phase_changed.connect(_on_phase_changed)
 		_apply_night(DayNight.is_night())
@@ -55,13 +61,16 @@ func _build_headlights() -> void:
 
 
 func _build_taillights() -> void:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.35, 0.02, 0.02)
+	material.emission_enabled = true
+	material.emission = BRAKE_COLOR
+	material.emission_energy_multiplier = SignalLights.TAIL_IDLE
+	_tail_materials.append(material)
+	_signals = SignalLights.new()
+	_signals.set_lamps(material)
+	_signals.bind(get_parent() as VehicleBody3D)
 	for side in [-1.0, 1.0]:
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color(0.35, 0.02, 0.02)
-		material.emission_enabled = true
-		material.emission = BRAKE_COLOR
-		material.emission_energy_multiplier = 0.7
-		_tail_materials.append(material)
 		_box(Vector3(0.68 * side, 0.02, 2.02), Vector3(0.26, 0.1, 0.05), material)
 
 		var reverse := StandardMaterial3D.new()
@@ -105,8 +114,10 @@ func _apply_night(dark: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	_update_rear_lights()
-
+	if _signals != null:
+		_signals.step(delta)
+		for mesh in _reverse_lights:
+			mesh.visible = _signals.reversing
 	if _bar_red == null:
 		return
 	_flash_timer += delta
@@ -115,22 +126,6 @@ func _process(delta: float) -> void:
 		_red_on = not _red_on
 	_bar_red.visible = _red_on
 	_bar_blue.visible = not _red_on
-
-
-func _update_rear_lights() -> void:
-	var vehicle := get_parent()
-	if vehicle == null:
-		return
-	var braking: bool = "_braking" in vehicle and vehicle.get("_braking") == true
-	var body_brake = vehicle.get("brake")
-	if body_brake is float and body_brake > 40.0:
-		braking = true
-	for material in _tail_materials:
-		material.emission_energy_multiplier = 3.2 if braking else 0.7
-
-	var reversing: bool = "reversing" in vehicle and vehicle.get("reversing") == true
-	for mesh in _reverse_lights:
-		mesh.visible = reversing
 
 
 func _box(pos: Vector3, size: Vector3, material: Material) -> MeshInstance3D:

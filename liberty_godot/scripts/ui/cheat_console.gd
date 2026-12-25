@@ -84,7 +84,7 @@ func execute(raw: String) -> String:
 			return _spawn_tow()
 		"ammo", "municion", "munición":
 			return _refill_ammo()
-		"stars", "estrellas":
+		"codigo", "código", "stars", "estrellas":
 			return _change_stars(parts)
 		"gravity", "gravedad":
 			return _toggle_gravity()
@@ -101,7 +101,7 @@ func execute(raw: String) -> String:
 		"sens", "sensibilidad":
 			return _set_sensitivity(parts)
 		"help", "ayuda":
-			return "Comandos: car · patrol · tow · ammo · pulse · k9 · weather · mayhem · records · sens 0.0022 · stars +1 | -1 | 0-6 · gravity"
+			return "Comandos: car · patrol · tow · ammo · pulse · k9 · weather · mayhem · records · sens 0.0022 · codigo +1 | -1 | 0-6 · gravity"
 		"clear", "limpiar":
 			_log.clear()
 			return ""
@@ -172,7 +172,7 @@ func _set_sensitivity(parts: PackedStringArray) -> String:
 
 func _change_stars(parts: PackedStringArray) -> String:
 	if parts.size() < 2:
-		return "Estrellas actuales: %d" % WantedManager.stars
+		return "Código de despacho actual: %d" % WantedManager.stars
 	var argument := parts[1]
 	var level := WantedManager.stars
 	if argument.begins_with("+") or argument.begins_with("-"):
@@ -181,7 +181,7 @@ func _change_stars(parts: PackedStringArray) -> String:
 	else:
 		level = argument.to_int()
 	WantedManager.set_stars(level)
-	return "Estrellas: %d" % WantedManager.stars
+	return "Código de despacho: %d" % WantedManager.stars
 
 
 func _spawn_tow() -> String:
@@ -228,7 +228,7 @@ func _toggle_k9() -> String:
 	if _k9_check != null:
 		_k9_check.button_pressed = GlobalSignals.k9_enabled
 	if GlobalSignals.k9_enabled:
-		return "Unidades K-9 activas: los perros saldrán desde 3 estrellas."
+		return "Unidades K-9 activas: los perros saldrán desde el Código 3."
 	return "Unidades K-9 desactivadas."
 
 
@@ -267,7 +267,7 @@ func _build_ui() -> void:
 
 	_input = LineEdit.new()
 	_input.name = "Input"
-	_input.placeholder_text = "car · patrol · ammo · sens 0.0022 · stars +1 · k9 · gravity · help"
+	_input.placeholder_text = "car · patrol · ammo · sens 0.0022 · codigo +1 · k9 · gravity · help"
 	_input.text_submitted.connect(_on_submit)
 	box.add_child(_input)
 

@@ -57,7 +57,8 @@ func tick(delta: float = 0.0) -> void:
 	var reference := _reference_position()
 	for i in _vehicles.size():
 		var vehicle = _vehicles[i]
-		if not (vehicle is Node3D) or not is_instance_valid(vehicle):
+		# Primero la validez: `is` sobre un nodo liberado ya es un error.
+		if not is_instance_valid(vehicle) or not (vehicle is Node3D):
 			continue
 		_tick_vehicle(i, vehicle as Node3D, reference)
 	_lane_index.build()
@@ -142,7 +143,7 @@ func _update_preemption(reference: Vector3, delta: float) -> void:
 	var nearest_pos := Vector3.ZERO
 	var nearest_sq := INF
 	for node in AiScheduler.nodes(&"police"):
-		if not (node is Node3D) or not is_instance_valid(node):
+		if not is_instance_valid(node) or not (node is Node3D):
 			continue
 		var body := node as Node3D
 		var pos: Vector3 = body.global_position

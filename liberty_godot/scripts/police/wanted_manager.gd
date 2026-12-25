@@ -4,6 +4,7 @@ extends Node
 ## Autoload: Project Settings → Autoload → WantedManager
 
 const ThreatRules := preload("res://scripts/police/threat_rules.gd")
+const Dispatch := preload("res://scripts/police/dispatch_response_solver.gd")
 const DistrictEconomy := preload("res://scripts/world/district_economy.gd")
 const WantedSystem := preload("res://scripts/ai/wanted_system.gd")
 const MAX_STARS := 6
@@ -91,7 +92,11 @@ func set_stars(level: int) -> void:
 	if clamped == 0:  # sin estrellas no queda calor ni ruido que investigar
 		heat_model.reset()
 		_noise_time = NEVER
-	threat = ThreatRules.center_for(clamped)
+	set_threat(ThreatRules.center_for(clamped))
+
+## Fija la amenaza y cierra el incidente en curso: lo próximo cuenta aparte.
+func set_threat(value: float) -> void:
+	threat = value
 	_incident_time = NEVER
 	_sync()
 
@@ -161,9 +166,7 @@ func apply_noise(pos: Vector3, delta_threat: float) -> void:
 func apply_witness_load(pos: Vector3, load: float, min_threat: float) -> void:
 	_search_center = pos
 	_last_crime_seen_time = _time
-	threat = ThreatRules.clamp_threat(maxf(threat + load, min_threat))
-	_incident_time = NEVER
-	_sync()
+	set_threat(maxf(threat + load, min_threat))
 
 func search_center() -> Vector3:
 	return _refuge_point if _refuge else _search_center
@@ -182,18 +185,13 @@ func in_refuge() -> bool:
 	return _refuge
 
 
-## Firma que la policía aprende al ver al jugador en ese instante.
-func current_signature() -> String:
-	return _current_signature()
-
-
 ## ¿La policía sabe quién es: firma vista, delito reciente o cierre total?
 func recognized() -> bool:
 	if _refuge:
 		return true
 	if _time - _last_crime_seen_time <= CRIME_MEMORY:
 		return true
-	if not _seen_signature.is_empty() and _seen_signature == _current_signature():
+	if not _seen_signature.is_empty() and _seen_signature == current_signature():
 		return true
 	return _state == ThreatRules.STATE_LOCKDOWN and _lockdown_contact >= LOCKDOWN_TIME
 
@@ -233,7 +231,7 @@ func _apply_delta(delta: float, pos: Vector3) -> void:
 ## Recalcula estrellas y estado; emite solo lo que cambia.
 func _sync() -> void:
 	threat = ThreatRules.clamp_threat(threat)
-	var level := ThreatRules.stars_for(threat, stars)
+	var level := Dispatch.threat_to_dispatch_code(threat, stars)
 	var state := ThreatRules.state_for(threat)
 	if state != _state:
 		_state = state
@@ -255,8 +253,9 @@ func _police_near(radius: float) -> bool:
 	return false
 
 
-## Firma actual del jugador: el coche que conduce (id y pintura) o su atuendo.
-func _current_signature() -> String:
+## Firma que la policía aprende al ver al jugador en ese instante: el coche que
+## conduce (id y pintura) o su atuendo.
+func current_signature() -> String:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:
 		return ""

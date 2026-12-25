@@ -41,6 +41,10 @@ const PRESETS := {
 }
 
 
+## Preset vigente, para quien recorta contenido en vez de resolución.
+static var current := DEFAULT
+
+
 static func load_id() -> String:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
@@ -64,7 +68,8 @@ static func save_id(id: String) -> void:
 ## paga). No toca densidades de niebla ni energía/sombra on-off de sol y luna:
 ## las escribe DayNight cuando cambia la hora.
 static func apply(tree: SceneTree, viewport: Viewport, id: String) -> void:
-	var preset: Dictionary = PRESETS.get(id, PRESETS[DEFAULT])
+	current = id if PRESETS.has(id) else DEFAULT
+	var preset: Dictionary = PRESETS[current]
 	if viewport != null:
 		viewport.scaling_3d_scale = preset.scale
 		viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
