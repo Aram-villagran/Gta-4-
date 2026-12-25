@@ -7,6 +7,7 @@ extends RefCounted
 ##   patrullero sin drivetrain) y dejan motor y freno en un estado limpio.
 ## - parked: un coche civil robado queda aparcado con freno de mano al bajar, en
 ##   vez de que su IA de tráfico se lo lleve sin conductor.
+## - store: guarda el coche congelado en un garaje, a salvo del reciclado.
 ## - exit_side: baja por la puerta del conductor salvo que esté tapada.
 
 ## Freno con el que queda un coche al bajarse el jugador.
@@ -59,6 +60,7 @@ static func take(vehicle) -> void:
 	vehicle.brake = 0.0
 	if vehicle.has_meta(PARKED):
 		vehicle.remove_meta(PARKED)
+		vehicle.add_to_group(&"traffic")  # store() lo había sacado
 	vehicle.add_to_group(&"player_vehicle")
 
 
@@ -73,10 +75,22 @@ static func release(vehicle, brake := PARK_BRAKE) -> void:
 		vehicle.set_meta(PARKED, vehicle.global_position)
 
 
+## Guarda el coche en un garaje hasta que take() lo saque. Fuera del grupo del
+## tráfico ni el director ni la burbuja lo mueven. Congelado en cinemático y con
+## las ruedas en el suelo daría rpm NaN: el tráfico llega aquí con ese modo puesto.
+static func store(vehicle) -> void:
+	release(vehicle)
+	vehicle.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+	vehicle.freeze = true
+	vehicle.remove_from_group(&"traffic")
+
+
 ## Tick del coche civil aparcado: true mientras deba seguir quieto. Lo suelta
 ## cuando el jugador se aleja más que `release_distance` (para que el tráfico
 ## lo recicle) o si otro sistema ya lo movió lejos de donde se aparcó.
 static func parked(car: VehicleBody3D, player: Node3D, release_distance: float) -> bool:
+	if not car.is_in_group(&"traffic"):
+		return true  # guardado con store(): no se recicla
 	var spot: Vector3 = car.get_meta(PARKED, car.global_position)
 	# En planta: los interiores están 200 m por debajo de su fachada, y entrar en
 	# uno no es alejarse del coche.

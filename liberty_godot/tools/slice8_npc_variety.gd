@@ -27,7 +27,7 @@ func setup(tree: SceneTree, player, _weapons, check_cb: Callable) -> void:
 	_player = player
 	_check = check_cb
 func steps() -> Array:
-	return [[roll_step, 0.0], [spawn_step, 0.7], [ground_check, 0.0], [die_step, 2.0], [motion_check, 2.4], [rest_check, 0.0], [cleanup, 0.0]]
+	return [[roll_step, 0.0], [spawn_step, 0.7], [ground_check, 0.0], [die_step, 2.0], [motion_check, 2.4], [rest_check, 0.0], [bleed_check, 0.0], [cleanup, 0.0]]
 func roll_step() -> void:
 	print("[41v] Variedad de NPCs: semilla, rangos, pools, suelo y ragdoll")
 	var same := true
@@ -62,8 +62,7 @@ func roll_step() -> void:
 		and h_lo < 0.96 and h_hi > 1.04, "altura en [0.93, 1.07] y llega cerca de los extremos (%.3f–%.3f)" % [h_lo, h_hi])
 	_check.call(b_lo >= NpcAppearance.BUILD_MIN and b_hi <= NpcAppearance.BUILD_MAX
 		and b_lo < 0.92 and b_hi > 1.1, "complexión en [0.88, 1.14] y llega cerca de los extremos (%.3f–%.3f)" % [b_lo, b_hi])
-	var ratio := float(females) / SCAN
-	_check.call(ratio > 0.35 and ratio < 0.45, "siluetas masculina y femenina repartidas (%.0f %% femeninas)" % (ratio * 100.0))
+	_check.call(females > SCAN * 0.35 and females < SCAN * 0.45, "siluetas masculina y femenina repartidas (%.0f %% femeninas)" % (100.0 * females / SCAN))
 func spawn_step() -> void:
 	_traffic.freeze(_tree)  # un coche derribaba NPCs o pisaba ragdolls durante la medición
 	if _player == null:
@@ -179,6 +178,22 @@ func rest_check() -> Variant:
 		age = maxf(age, rest._age)
 	_check.call(calm, "todos se asientan solos antes del tope de seguridad (sin temblor, %.1f s)" % age)
 	return null
+## La cabeza que gira sin fin contra el suelo se frena. El hueso que aún vuela, no.
+func bleed_check() -> void:
+	var rest = load("res://scripts/pedestrian/ragdoll_rest.gd").new()
+	var resting := PhysicalBone3D.new()
+	var flying := PhysicalBone3D.new()
+	for bone: PhysicalBone3D in [resting, flying]:
+		bone.angular_damp = 1.5
+		rest.bones.append(bone)
+	resting.angular_velocity = Vector3(0.0, 6.0, 0.0)
+	flying.linear_velocity = Vector3(4.0, 0.0, 0.0)
+	rest._age = rest.MAX_AGE * 0.5
+	rest._physics_process(0.0)
+	_check.call(resting.angular_damp > 3.0 and is_equal_approx(flying.angular_damp, 1.5),
+		"el ragdoll apoyado disipa el giro residual y el que vuela conserva el suyo (%.1f, %.1f)" % [resting.angular_damp, flying.angular_damp])
+	for node: Node in [rest, resting, flying]:
+		node.free()
 func cleanup() -> void:
 	_traffic.thaw()
 	if _player == null:

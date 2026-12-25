@@ -40,6 +40,7 @@ const MODULES := [
 	["CheckpointPlaza", "res://scripts/world/urban_checkpoint_plaza.gd", Vector3(83.5, 0.18, -56.5)],
 	["PoolParty", "res://scripts/world/pool_party_zone.gd", Vector3(312.0, 0.4, 0.0)],
 	["StreetContracts", "res://scripts/world/contract_world_runtime.gd", Vector3.ZERO],
+	["OuterPois", "res://scripts/world/poi_world_spawner.gd", Vector3.ZERO],
 ]
 
 ## Ajuste de los locales a la fachada real de su solar: [contacto, alcance]
