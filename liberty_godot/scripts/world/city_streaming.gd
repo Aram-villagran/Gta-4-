@@ -12,9 +12,11 @@ extends Node3D
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const ChunkBuilder := preload("res://scripts/world/chunk_builder.gd")
 const ChunkBatchQueue := preload("res://scripts/world/chunk_batch_queue.gd")
+const OuterPropBridge := preload("res://scripts/world/outer_prop_bridge.gd")
 const CityGround := preload("res://scripts/world/city_ground.gd")
 const SpeedBumpGrid := preload("res://scripts/world/speed_bump_grid.gd")
 const StreetMarkings := preload("res://scripts/world/street_markings.gd")
+const OuterPortals := preload("res://scripts/world/outer_portal_registry.gd")
 
 ## Tiempo por cuadro para colisiones y lotes juntos, al menos una manzana. La
 ## última pieza puede pasarse unos 800 µs: así el tope real queda en 2 ms.
@@ -122,6 +124,8 @@ func _spawn(key: Vector2i) -> void:
 	if _chunks.has(key) or CityConfig.is_core(key.x, key.y):
 		return
 	_chunks[key] = ChunkBuilder.build_collision(key.x, key.y, self)
+	OuterPropBridge.mount(_chunks[key], key.x, key.y)
+	OuterPortals.attach(_chunks[key], key)
 	_detail.add(key)
 
 

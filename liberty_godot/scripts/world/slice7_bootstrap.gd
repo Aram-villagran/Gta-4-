@@ -33,10 +33,15 @@ const MODULES := [
 	["LibertyDiner", "res://scripts/world/liberty_diner.gd", Vector3(-25.0, 0.18, 67.0)],
 	["PawnShop", "res://scripts/world/pawn_shop.gd", Vector3(75.0, 0.18, 67.0)],
 	["Wardrobe", "res://scripts/world/wardrobe.gd", Vector3(-12.0, 0.18, 17.0)],
+	# Patio libre al suroeste de la manzana (0, 6), en Industrial: entrada por el oeste.
+	["ChopYard", "res://scripts/world/chop_yard.gd", Vector3(-85.0, 0.18, 258.0)],
 	["MarketPlaza", "res://scripts/world/urban_market_plaza.gd", Vector3(-31.0, 0.18, -42.0)],
 	["FountainPlaza", "res://scripts/world/urban_fountain_plaza.gd", Vector3(19.0, 0.18, 58.0)],
 	["CheckpointPlaza", "res://scripts/world/urban_checkpoint_plaza.gd", Vector3(83.5, 0.18, -56.5)],
 	["PoolParty", "res://scripts/world/pool_party_zone.gd", Vector3(312.0, 0.4, 0.0)],
+	["StreetContracts", "res://scripts/world/contract_world_runtime.gd", Vector3.ZERO],
+	["OuterPois", "res://scripts/world/poi_world_spawner.gd", Vector3.ZERO],
+	["DistrictAtmosphere", "res://scripts/world/district_atmosphere_director.gd", Vector3.ZERO],
 	["BuildingDetails", "res://scripts/world/building_detail_composer.gd", Vector3.ZERO],
 ]
 
@@ -67,6 +72,7 @@ const MARKERS := {
 	"LibertyDiner": Color(1.0, 0.45, 0.3),
 	"PawnShop": Color(1.0, 0.8, 0.25),
 	"Wardrobe": Color(0.9, 0.4, 1.0),
+	"ChopYard": Color(1.0, 0.58, 0.16),
 	"MarketPlaza": Color(1.0, 0.62, 0.2),
 	"FountainPlaza": Color(0.35, 0.75, 1.0),
 	"CheckpointPlaza": Color(0.95, 0.3, 0.35),
@@ -74,6 +80,7 @@ const MARKERS := {
 }
 ## Nombre de la marca (meta "map_label"): se fija una vez al montar, no por frame.
 const MARKER_LABELS := {
+	"ChopYard": "Deshuesadero",
 	"MarketPlaza": "Mercado Norte",
 	"FountainPlaza": "Plaza Sur",
 	"CheckpointPlaza": "Retén Noreste",

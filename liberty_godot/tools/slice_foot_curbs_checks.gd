@@ -49,6 +49,7 @@ func _run() -> void:
 	_saved_transform = _player.global_transform
 	_saved_active = bool(_player.active)
 	_build_arena()
+	await _check_paused_floor()
 	await _check_barrel_collision()
 	await _check_jump_sprint()
 	await _check_curb_climb()
@@ -139,7 +140,39 @@ func _spawn_barrel(pos: Vector3) -> RigidBody3D:
 	return barrel
 
 
+## Suelo lejano que gira a 0,05 rad/s: al irse de golpe uno de los dos, el
+## jugador no debe heredar su velocidad (65 m/s a 1,2 km de brazo).
+func _stand_on_spinning_floor() -> RigidBody3D:
+	var spinner := RigidBody3D.new()
+	spinner.gravity_scale = 0.0
+	spinner.position = Vector3(0.0, 300.0, 0.0)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(4.0, 1.0, 4.0)
+	collision.shape = shape
+	spinner.add_child(collision)
+	_arena.add_child(spinner)
+	spinner.angular_velocity = Vector3(-0.036, 0.0, 0.036)
+	_place_player(spinner.position + Vector3.UP * 1.45)
+	await _wait_physics(10)
+	return spinner
+
+
+func _check_paused_floor() -> void:
+	var spinner := await _stand_on_spinning_floor()
+	_player.active = false
+	spinner.position = Vector3(ARENA_X, 300.0, ARENA_Z)
+	await _wait_physics(2)
+	_player.active = true
+	await _wait_physics(3)
+	_check.call(_player.velocity.length() < JUMP_VELOCITY,
+		"tras una pausa el jugador no hereda la velocidad del suelo que se fue (%.2f m/s)" % _player.velocity.length())
+	spinner.queue_free()
+
+
 func _check_barrel_collision() -> void:
+	# Con el salto desde un suelo que gira, el fallo del barril deja de ser azar.
+	await _stand_on_spinning_floor()
 	_place_player(Vector3(ARENA_X, 0.95, ARENA_Z + 4.0))
 	var barrel := _spawn_barrel(Vector3(ARENA_X, 0.55, ARENA_Z + 1.0))
 	await _wait_physics(20)

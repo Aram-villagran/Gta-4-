@@ -11,7 +11,7 @@ const OFFSETS: Array[Vector3] = [
 ]
 const MAX_LAMP_LIGHTS := 10
 
-static var _lamp_material: StandardMaterial3D = null
+static var _lamp_materials: Dictionary = {}
 static var _lamp_lights := 0
 
 
@@ -56,16 +56,22 @@ static func _material(color: Color, roughness: float, metallic: float) -> Standa
 	return material
 
 
+## Bombilla de una ola: enciende a la vez que la luz de su farola.
+static func _bulb_material(wave: int) -> StandardMaterial3D:
+	if not _lamp_materials.has(wave):
+		var glow := _material(Color(0.95, 0.86, 0.58), 0.4, 0.0)
+		glow.emission_enabled = true
+		glow.emission = Color(1.0, 0.82, 0.45)
+		glow.emission_energy_multiplier = 4.0
+		DayNight.register_emissive(glow, 4.0, wave)
+		_lamp_materials[wave] = glow
+	return _lamp_materials[wave]
+
+
 ## Cabeza luminosa de farola: bombilla emisiva y, en las primeras, una luz real
 ## que el ciclo solar apaga de día y enciende de noche.
 static func _add_lamp_head(body: RigidBody3D) -> void:
-	if _lamp_material == null:
-		_lamp_material = _material(Color(0.95, 0.86, 0.58), 0.4, 0.0)
-		_lamp_material.emission_enabled = true
-		_lamp_material.emission = Color(1.0, 0.82, 0.45)
-		_lamp_material.emission_energy_multiplier = 4.0
-		DayNight.register_emissive(_lamp_material, 4.0)
-
+	var wave: int = DayNight.wave_at(body.global_position)
 	var bulb := MeshInstance3D.new()
 	bulb.name = "LampBulb"
 	var sphere := SphereMesh.new()
@@ -73,7 +79,7 @@ static func _add_lamp_head(body: RigidBody3D) -> void:
 	sphere.height = 0.42
 	sphere.radial_segments = 10
 	sphere.rings = 5
-	sphere.material = _lamp_material
+	sphere.material = _bulb_material(wave)
 	bulb.mesh = sphere
 	bulb.position = Vector3(0.0, 2.62, 0.0)
 	body.add_child(bulb)
@@ -91,7 +97,7 @@ static func _add_lamp_head(body: RigidBody3D) -> void:
 		light.distance_fade_shadow = 15.0
 		light.position = Vector3(0.0, 2.55, 0.0)
 		body.add_child(light)
-		DayNight.register_light(light, 2.4)
+		DayNight.register_light(light, 2.4, wave)
 
 
 static func _cylinder_prop(parent: Node3D, position3: Vector3, radius: float,

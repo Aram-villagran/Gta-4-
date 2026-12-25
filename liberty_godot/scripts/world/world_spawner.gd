@@ -13,6 +13,7 @@ const DistrictEconomy := preload("res://scripts/world/district_economy.gd")
 const PEDESTRIAN_SCENE := preload("res://scenes/pedestrian/pedestrian.tscn")
 const VehicleCliScript := preload("res://scripts/vehicle/vehicle_cli.gd")
 const TrafficFleetScript := preload("res://scripts/traffic/traffic_fleet.gd")
+const OuterTrafficLights := preload("res://scripts/world/outer_traffic_light_grid.gd")
 
 ## Mezcla de clases: mayoría de sedanes, con SUV, deportivos y camiones.
 const TRAFFIC_MIX: Array[String] = [
@@ -55,6 +56,8 @@ func _ready() -> void:
 	StreetDestruction.populate(self)
 	_mount_vehicle_cli()
 	_mount_traffic_fleet()
+	# Tras la flota: así enlazan el registro de prioridad de emergencias.
+	add_child(OuterTrafficLights.new())
 
 
 ## Arranque diferido de la CLI de vehículos: el jugador y los sedanes ya

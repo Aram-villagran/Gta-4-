@@ -9,12 +9,17 @@ const SpikeScript := preload("res://scripts/world/spike_strip.gd")
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
 
+## Altura del cuerpo, la tapa y la boca del hidrante.
+const HYDRANT_PART_Y: Array[float] = [0.45, 0.86, 0.55]
+
+static var _hydrant_meshes: Array[PrimitiveMesh] = []
+
 
 static func populate(parent: Node3D) -> void:
 	for col in range(CityConfig.CORE_COL_MIN, CityConfig.CORE_COL_MAX + 1):
 		for row in range(CityConfig.CORE_ROW_MIN, CityConfig.CORE_ROW_MAX + 1):
 			var center := CityConfig.block_center(col, row)
-			_spawn_hydrant(parent, center + Vector3(17.2,
+			spawn_hydrant(parent, center + Vector3(17.2,
 				CityConfig.SIDEWALK_HEIGHT, 17.2))
 			if not (col == 2 and row == 1):
 				_spawn_window(parent, center + Vector3(-13.0, 0.0, -15.15))
@@ -42,44 +47,41 @@ static func populate(parent: Node3D) -> void:
 	_spawn_spikes(parent, Vector3(x_mid, 0.02, -40.0), 0.0)
 
 
-static func _spawn_hydrant(parent: Node3D, position3: Vector3) -> Node3D:
+## Cuerpo, tapa y boca del hidrante. Las mallas son comunes a todos: el
+## streaming monta uno por manzana y crearlas cada vez costaba 0,3 ms.
+static func _build_hydrant_meshes() -> void:
+	# Hidrante fijo: triplanar de mundo con copia teñida de rojo.
+	var material := PbrMaterials.metal().duplicate() as StandardMaterial3D
+	material.albedo_color = Color(0.62, 0.08, 0.06)
+	var barrel := CylinderMesh.new()
+	barrel.top_radius = 0.20
+	barrel.bottom_radius = 0.24
+	barrel.height = 0.75
+	var cap := SphereMesh.new()
+	cap.radius = 0.18
+	cap.height = 0.3
+	var nozzle := CylinderMesh.new()
+	nozzle.top_radius = 0.08
+	nozzle.bottom_radius = 0.08
+	nozzle.height = 0.5
+	_hydrant_meshes = [barrel, cap, nozzle]
+	for mesh in _hydrant_meshes:
+		mesh.material = material
+
+
+static func spawn_hydrant(parent: Node3D, position3: Vector3) -> Node3D:
+	if _hydrant_meshes.is_empty():
+		_build_hydrant_meshes()
 	var body := StaticBody3D.new()
 	body.name = "Hydrant"
 	body.set_script(HydrantScript)
 	body.position = position3
-
-	# Hidrante fijo: triplanar de mundo con copia teñida de rojo.
-	var material := PbrMaterials.metal().duplicate() as StandardMaterial3D
-	material.albedo_color = Color(0.62, 0.08, 0.06)
-	var barrel := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.20
-	mesh.bottom_radius = 0.24
-	mesh.height = 0.75
-	mesh.material = material
-	barrel.mesh = mesh
-	barrel.position = Vector3(0.0, 0.45, 0.0)
-	body.add_child(barrel)
-
-	var cap := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.18
-	sphere.height = 0.3
-	sphere.material = material
-	cap.mesh = sphere
-	cap.position = Vector3(0.0, 0.86, 0.0)
-	body.add_child(cap)
-
-	var nozzle := MeshInstance3D.new()
-	var nozzle_mesh := CylinderMesh.new()
-	nozzle_mesh.top_radius = 0.08
-	nozzle_mesh.bottom_radius = 0.08
-	nozzle_mesh.height = 0.5
-	nozzle_mesh.material = material
-	nozzle.mesh = nozzle_mesh
-	nozzle.rotation = Vector3(0.0, 0.0, PI * 0.5)
-	nozzle.position = Vector3(0.0, 0.55, 0.0)
-	body.add_child(nozzle)
+	for i in _hydrant_meshes.size():
+		var part := MeshInstance3D.new()
+		part.mesh = _hydrant_meshes[i]
+		part.position = Vector3(0.0, HYDRANT_PART_Y[i], 0.0)
+		part.rotation = Vector3(0.0, 0.0, PI * 0.5 if i == 2 else 0.0)
+		body.add_child(part)
 
 	var shape := CylinderShape3D.new()
 	shape.radius = 0.26

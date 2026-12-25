@@ -29,12 +29,13 @@ const ALIASES := {
 	"exotic": "super_exotic", "Aston Martin": "aston_gt", "SUV": "suv_family"}
 ## Rolls representativos por barrio: [roll, id canónico esperado].
 const PICKS := {
-	"centro": [[0.10, "ls400"], [0.40, "aston_gt"], [0.70, "corolla"],
-		[0.97, "hatch_econ"]],
-	"residencial": [[0.10, "corolla"], [0.70, "ls400"], [0.99, "super_exotic"]],
-	"industrial": [[0.10, "hatch_econ"], [0.70, "van_cargo"],
-		[0.99, "suv_family"]],
-	"puerto": [[0.40, "corolla"], [0.70, "van_cargo"], [0.99, "super_exotic"]]}
+	"centro": [[0.10, "hatch_econ"], [0.30, "corolla"], [0.60, "ls400"],
+		[0.80, "aston_gt"], [0.87, "super_exotic"], [0.97, "van_cargo"]],
+	"residencial": [[0.10, "hatch_econ"], [0.50, "suv_family"], [0.70, "ls400"], [0.92, "super_exotic"]],
+	"industrial": [[0.05, "hatch_econ"], [0.25, "suv_family"], [0.65, "ls400"],
+		[0.72, "van_cargo"]],
+	"puerto": [[0.15, "corolla"], [0.25, "suv_family"], [0.69, "super_exotic"],
+		[0.72, "van_cargo"]]}
 
 var _tree: SceneTree = null
 var _district: Node = null
@@ -267,8 +268,7 @@ func _silhouette() -> void:
 	_check.call(builder != null, "traffic_factory carga en runtime")
 	if builder == null:
 		return
-	var orphans_before := int(Performance.get_monitor(
-		Performance.OBJECT_ORPHAN_NODE_COUNT))
+	var orphans_before := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	var car = builder.create("corolla")
 	_check.call(car is VehicleBody3D, "la fábrica crea un corolla de catálogo")
 	if car == null:
@@ -292,8 +292,7 @@ func _silhouette() -> void:
 		"el Chassis conserva pintura %s (VehicleSilhouette %s)"
 		% [paint_name, "conectada" if paint is ShaderMaterial else "pendiente"])
 	car.free()
-	var orphans_after := int(Performance.get_monitor(
-		Performance.OBJECT_ORPHAN_NODE_COUNT))
+	var orphans_after := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	_check.call(not is_instance_valid(car) and orphans_after <= orphans_before,
 		"el coche de prueba se libera sin huérfanos (%d -> %d)"
 		% [orphans_before, orphans_after])

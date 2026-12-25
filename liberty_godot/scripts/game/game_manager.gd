@@ -13,6 +13,7 @@ const PROMPT_INTERVAL := 0.1
 
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const ClubTransition := preload("res://scripts/game/club_transition.gd")
+const MxFleetIdentity := preload("res://scripts/vehicle/mx_fleet_identity.gd")
 
 @onready var player = $Player
 @onready var camera_rig = $CameraRig
@@ -43,6 +44,7 @@ func _ready() -> void:
 	_club_scene = load("res://scenes/interior/nightclub.tscn")
 	GlobalSignals.vehicle_destroyed.connect(_on_vehicle_destroyed)
 	GlobalSignals.vehicle_sunk.connect(_on_vehicle_sunk)
+	GlobalSignals.player_respawned.connect(_leave_parked_vehicle)
 	_setup_systems()
 
 ## Módulos de las Rebanadas 6 y 7: policía, emergencias, testigos y expansión.
@@ -77,7 +79,7 @@ func _physics_process(delta: float) -> void:
 	elif _hub_text != "": hud.set_prompt(_hub_text)
 	else: hud.set_prompt("")
 
-## Barrido de candidatos a ~10 Hz; entre ticks se reutiliza lo cacheado.
+## Barrido de candidatos a ~10 Hz. Entre ticks se reutiliza lo cacheado.
 func _refresh_near() -> void:
 	_garage_text = _garage_prompt()
 	_hub_text = _interact_prompt()
@@ -148,6 +150,7 @@ func _toggle_action() -> void:
 	elif _vehicle != null:
 		if _hub_requires_vehicle():
 			_interact()
+			_leave_parked_vehicle()
 		else:
 			_exit_vehicle()
 	elif VehicleAccess.can_board(_near):
@@ -156,6 +159,12 @@ func _toggle_action() -> void:
 		_enter_club()
 	elif _interact_prompt() != "":
 		_interact()
+
+## El piso franco, el taller y el hospital dejan al jugador a pie (active) sin saber
+## si conducía: sin soltar el coche aquí, el asiento lo arrastraba de vuelta.
+func _leave_parked_vehicle() -> void:
+	if player.active and is_instance_valid(_vehicle):
+		_release_driven_vehicle(_vehicle, VehicleAccess.PARK_BRAKE, player.global_position, Vector3.ZERO)
 
 func _nearest_vehicle():
 	var best = null
@@ -176,12 +185,13 @@ func _is_near_club() -> bool:
 func _enter_vehicle(vehicle) -> void:
 	if not VehicleAccess.can_board(vehicle):
 		return
+	var notice := MxFleetIdentity.label_of(vehicle)
 	# El conductor civil puede reaccionar al robo antes de ceder el coche.
 	var reaction = vehicle.get_node_or_null("TheftReaction")
 	if reaction != null and vehicle.is_in_group("traffic") \
 			and reaction.has_method("intercept") and reaction.intercept(player) \
 			and reaction.has_method("message"):
-		_notify(reaction.message())
+		notice = "%s · %s" % [notice, reaction.message()]
 	_vehicle = vehicle
 	var was_traffic: bool = vehicle.is_in_group("traffic")
 	VehicleAccess.take(vehicle)
@@ -196,6 +206,7 @@ func _enter_vehicle(vehicle) -> void:
 	player.board_vehicle(vehicle)
 	hud.set_vehicle(vehicle)
 	hud.set_prompt(PROMPT_EXIT)
+	if notice != "": _notify(notice)
 	if was_traffic:
 		GlobalSignals.emit_theft_attempt(vehicle)  # solo es delito si alguien lo ve
 
@@ -236,7 +247,7 @@ func _eject_driver(vehicle) -> bool:
 	return true
 
 ## Eyección por parabrisas: el protagonista real sale despedido por delante del
-## cofre y la cámara vuelve al peatón; el ragdoll solo nace si el golpe lo mata.
+## cofre y la cámara vuelve al peatón. El ragdoll solo nace si el golpe lo mata.
 func _on_ejected(direction: Vector3, vehicle) -> void:
 	if vehicle != _vehicle:
 		return

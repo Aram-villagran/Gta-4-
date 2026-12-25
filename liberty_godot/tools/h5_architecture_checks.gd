@@ -126,9 +126,8 @@ func _check_signs() -> void:
 				and sheet.has_mipmaps() and ink.size.x > 150 and Rect2i(Vector2i.ZERO, cell).grow(-1).encloses(ink)
 			letters.free()
 	_check.call(seen.size() == 32 and fits, "hito 5: los 32 nombres caben enteros en su rótulo y no se rompen de lejos")
-	var lit: Array = _clock._emissives.map(func(entry: Dictionary) -> Material: return entry["material"].get_ref())
 	var inks: Array = _lib.shop_names._meshes.values().map(func(list: Array) -> Material: return list[0].surface_get_material(0))
-	_check.call(lit.has(_lib.shop_materials.showcase()) and inks.size() == 4 and inks.all(lit.has),
+	_check.call(_clock._lights.has(_lib.shop_materials.showcase()) and inks.size() == 4 and inks.all(_clock._lights.has),
 		"hito 5: vitrinas y letras de los cuatro barrios siguen el ciclo solar")
 
 

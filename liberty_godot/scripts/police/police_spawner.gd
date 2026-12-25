@@ -4,6 +4,7 @@ extends Node3D
 
 const PATROL_SCENE := preload("res://scenes/police/police_patrol.tscn")
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const VehicleSwapEvasion := preload("res://scripts/police/vehicle_swap_evasion.gd")
 const SPAWN_MIN_DIST := 40.0
 const SPAWN_MAX_DIST := 80.0
 const MAX_PATROLS := 4
@@ -19,6 +20,7 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.seed = 555111
+	add_child(VehicleSwapEvasion.new())
 
 
 func _process(delta: float) -> void:

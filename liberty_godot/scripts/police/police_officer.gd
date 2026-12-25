@@ -139,29 +139,10 @@ func _physics_process(delta: float) -> void:
 	var to_target: Vector3 = focus - global_position
 	to_target.y = 0.0
 	var dist: float = to_target.length()
-
-	# Movimiento: mantener distancia media de tiro, apartándose de obstáculos.
-	var direction := to_target.normalized() if dist > 0.01 else Vector3.ZERO
-	var speed := WALK_SPEED if WantedManager.stars <= 0 else SPEED
-	var target_vel := Vector3.ZERO
-	if dist > SHOOT_RANGE * 0.7:
-		target_vel = direction * speed
-	elif dist < SHOOT_RANGE * 0.3:
-		target_vel = -direction * speed
-	target_vel += _avoid_step(direction, delta) * speed
-
-	# La bahía no tiene suelo: el oficial se detiene en el borde del muelle.
-	if CityConfig.over_water(global_position + target_vel * delta, 0.5):
-		target_vel = Vector3.ZERO
-
+	var target_vel := _chase_velocity(to_target, dist, delta)
 	velocity.x = target_vel.x
 	velocity.z = target_vel.z
-
-	if not is_on_floor():
-		velocity.y -= GRAVITY * delta
-	else:
-		velocity.y = 0.0
-
+	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
 	move_and_slide()
 
 	# Orientar hacia el objetivo
@@ -171,6 +152,22 @@ func _physics_process(delta: float) -> void:
 	# Disparar
 	if _has_los and dist <= SHOOT_RANGE and _shoot_timer <= 0.0 and _aim_timer <= 0.0:
 		_shoot_at_target()
+
+
+## Movimiento: mantener distancia media de tiro, apartándose de obstáculos.
+func _chase_velocity(to_target: Vector3, dist: float, delta: float) -> Vector3:
+	var direction := to_target.normalized() if dist > 0.01 else Vector3.ZERO
+	var speed := WALK_SPEED if WantedManager.stars <= 0 else SPEED
+	var target_vel := Vector3.ZERO
+	if dist > SHOOT_RANGE * 0.7:
+		target_vel = direction * speed
+	elif dist < SHOOT_RANGE * 0.3:
+		target_vel = -direction * speed
+	target_vel += _avoid_step(direction, delta) * speed
+	# La bahía no tiene suelo: el oficial se detiene en el borde del muelle.
+	if CityConfig.over_water(global_position + target_vel * delta, 0.5):
+		return Vector3.ZERO
+	return target_vel
 
 
 ## Evasión con throttle: recalcula a ~11 Hz y reutiliza el vector entre ticks.
@@ -239,7 +236,8 @@ func _spawn_shot_tracer(from: Vector3, to: Vector3) -> void:
 		_tracer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	line.material_override = _tracer_material
 	get_tree().root.add_child(line)
-	var tween := create_tween()
+	# Tween del trazo, no del oficial: si lo liberan antes, el trazo se borra igual.
+	var tween := line.create_tween()
 	tween.tween_interval(0.08)
 	tween.tween_callback(line.queue_free)
 
