@@ -28,7 +28,7 @@ var _vehicle = null
 ## Caja de cambios del coche conducido, o null si no tiene (patrulleros de la
 ## policía): se cachea al subir para no preguntar por ella en cada frame.
 var _drivetrain = null
-## Radio del coche cacheada al subir; null si el vehículo no tiene.
+## Radio del coche (car_radio_system.gd), una sola para todos; null a pie.
 var _radio = null
 var _text_accum := 0.0
 var _player = null
@@ -74,7 +74,7 @@ func _on_player_damaged(amount: float, direction: Vector3) -> void:
 func set_vehicle(vehicle) -> void:
 	_vehicle = vehicle
 	_drivetrain = vehicle.get(&"drivetrain") if vehicle != null else null
-	_radio = vehicle.get_node_or_null("VehicleRadio") if vehicle != null else null
+	_radio = get_tree().get_first_node_in_group(&"car_radio") if vehicle != null else null
 	_speed.visible = vehicle != null
 	_gear.visible = _drivetrain != null
 	_minimap.set_vehicle(vehicle)

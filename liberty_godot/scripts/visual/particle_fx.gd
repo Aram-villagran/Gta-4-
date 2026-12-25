@@ -14,6 +14,20 @@ static func apply(particles: GPUParticles3D, size: float = 0.12) -> void:
 	particles.draw_pass_1 = quad
 
 
+## Humo de cofre progresivo: con `severity` 0 son unos hilos de vapor claro y con
+## 1 (o más) una columna negra. Va por escalones para no reescribir el emisor en
+## cada cuadro: solo cuando el daño pasa al siguiente.
+static func thicken_smoke(smoke: GPUParticles3D, severity: float) -> void:
+	var stage := snappedf(clampf(severity, 0.0, 1.0), 0.1)
+	var ratio := lerpf(0.6, 1.0, stage)
+	if is_equal_approx(smoke.amount_ratio, ratio):
+		return
+	smoke.amount_ratio = ratio
+	# El color multiplica la rampa del emisor, que ya es la del humo negro.
+	var tone := lerpf(4.0, 0.3, stage)
+	(smoke.process_material as ParticleProcessMaterial).color = Color(tone, tone, tone, lerpf(0.2, 1.0, stage))
+
+
 static func _material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

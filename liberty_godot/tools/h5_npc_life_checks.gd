@@ -127,12 +127,21 @@ func _check_pool() -> void:
 
 ## El jugador llega a un barrio y el propio Timer del módulo reparte las parejas.
 func _check_zone(zone: StringName) -> void:
+	var expected: Array = {&"centro": [Spots.Kind.STOP, Spots.Kind.EAT],
+		&"industrial": [Spots.Kind.MECHANIC]}.get(zone, [Spots.Kind.CHAT])
+	# En el centro algo tapa el carrito durante el primer reparto: al quitarse, alguien debe ocuparlo.
+	var wall := _wall(Vector3(25.85, 1.0, 17.4)) if zone == &"centro" else null
 	_player.global_position = PLACES[zone]
 	var crews: Array = []
 	for _i in 300:
 		await _tree.physics_frame
 		crews = _near_crews()
-		if crews.size() == 6: break
+		if crews.size() < 6: continue
+		if wall != null:
+			wall.free()
+			wall = null
+		elif expected.all(func(kind): return crews.any(func(crew): return crew.spot["kind"] == kind)): break
+	if wall != null: wall.free()
 	for _i in 30: await _tree.physics_frame
 	var problems := []
 	var kinds := {}
@@ -143,9 +152,17 @@ func _check_zone(zone: StringName) -> void:
 			if fault != "": problems.append("%s en %s" % [fault, crew.members[i].global_position])
 	_check.call(crews.size() == 6 and problems.is_empty(),
 		"h5 npcs: 6 parejas en banqueta libre y de frente a lo suyo en %s %s" % [zone, problems])
-	var expected: Array = {&"centro": [Spots.Kind.STOP, Spots.Kind.EAT],
-		&"industrial": [Spots.Kind.MECHANIC]}.get(zone, [Spots.Kind.CHAT])
 	_check.call(kinds.has_all(expected), "h5 npcs: escenas propias de %s (%s)" % [zone, kinds.keys()])
+
+
+func _wall(at: Vector3) -> StaticBody3D:
+	var wall := StaticBody3D.new()
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	wall.add_child(box)
+	_life.add_child(wall)
+	wall.global_position = at
+	return wall
 
 
 func _near_crews() -> Array:

@@ -258,7 +258,8 @@ patrulla 50→0: tiempo=1.13s distancia=8.19m up_min=1.00
   aleatorio y quita hasta 3 estrellas.
 - **Vehículos**: sedán, SUV, deportivo, camión ligero y grúa con masa,
   suspensión y motor propios; caja automática 1ª→4ª visible en el HUD, radio con
-  la rueda del ratón, cuatro cámaras con `V`, control aéreo `W/S/A/D`, puertas y
+  `N` o la rueda del ratón, luces de freno, reversa y direccionales, humo de cofre
+  que crece con el daño, cuatro cámaras con `V`, control aéreo `W/S/A/D`, puertas y
   cofre desprendibles, llantas que revientan con disparos o clavos, eyección por
   parabrisas en impactos frontales a más de 90 km/h y drive-by con pistola,
   rifle o escopeta.

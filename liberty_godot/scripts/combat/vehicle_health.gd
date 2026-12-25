@@ -90,8 +90,8 @@ func _make_material(direction: Vector3, spread_deg: float, speed: float,
 
 func _toggle_effects() -> void:
 	if _smoke_particles:
-		_smoke_particles.emitting = health < SMOKE_THRESHOLD and health > 0.0
-
+		_smoke_particles.emitting = health < SMOKE_THRESHOLD
+		ParticleFX.thicken_smoke(_smoke_particles, inverse_lerp(SMOKE_THRESHOLD, FIRE_THRESHOLD, health))
 	if _fire_particles:
 		_fire_particles.emitting = health < FIRE_THRESHOLD and health > 0.0
 

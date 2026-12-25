@@ -89,6 +89,8 @@ func _guide(car: Node3D, heading: Vector3, ahead: float) -> void:
 	if car.get("_state") != "drive" or absf(ahead) > GUIDE_REACH:
 		return
 	car.set("_state_timer", 0.0)
+	# turn_planner.gd ya eligió cruce a 24 m: sin borrarlo, pararía y señalaría un giro.
+	car.set("_next_waypoint", Vector3.INF)
 	if ahead > 0.0:
 		car.set("_target_waypoint", RoadGraph.next_crossing(_crossing, heading))
 

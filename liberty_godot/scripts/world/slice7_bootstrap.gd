@@ -26,6 +26,7 @@ const MODULES := [
 	["StreetEconomy", "res://scripts/world/street_economy.gd", Vector3.ZERO],
 	["StreetRace", "res://scripts/world/street_race.gd", Vector3.ZERO],
 	["WeatherSystem", "res://scripts/world/weather_system.gd", Vector3.ZERO],
+	["CarRadio", "res://scripts/audio/car_radio_system.gd", Vector3.ZERO],
 	["MayhemMode", "res://scripts/modes/mayhem_mode.gd", Vector3(0.0, 0.18, 75.0)],
 	["ClubTacon", "res://scripts/world/club_tacon.gd", Vector3(25.0, 0.18, -17.0)],
 	["Store247", "res://scripts/world/store_247.gd", Vector3(-75.0, 0.18, 17.0)],

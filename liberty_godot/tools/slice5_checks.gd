@@ -156,15 +156,14 @@ func _stage_vehicle_classes() -> void:
 	_check.call(_tow.get_node_or_null("TowHook") != null, "la grúa lleva gancho magnético")
 
 func _stage_radio_and_tow() -> void:
-	var radio = _target.get_node_or_null("VehicleRadio")
+	var radio = _target.get_tree().get_first_node_in_group("car_radio")
 	_check.call(radio != null and radio.station_count() >= 3,
 		"la radio sintetiza al menos tres emisoras")
 	if radio != null:
-		radio.set_driving(true)
 		var first: String = radio.current_name()
 		radio.cycle(1)
 		_check.call(radio.current_name() != first, "la rueda cambia de emisora")
-		radio.set_driving(false)
+		radio.cycle(-1)
 	_tow.global_position = Vector3(710.0, 1.2, 710.0)
 	_tow.global_rotation = Vector3.ZERO
 	_target.global_position = _tow.global_position + Vector3(0.0, 0.0, 4.0)
