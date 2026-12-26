@@ -8,6 +8,7 @@ extends Node3D
 ## no acumule pasos.
 
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
+const BezierCarBody := preload("res://scripts/vehicles/visual/bezier_car_body.gd")
 const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
 const SpikeStrip := preload("res://scripts/world/spike_strip.gd")
 const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
@@ -113,7 +114,7 @@ func _paint_police_blue(cruiser: VehicleBody3D) -> void:
 		_police_paint.metallic = 0.45
 		_police_paint.roughness = 0.35
 	var material := _police_paint
-	chassis.material_override = material
+	BezierCarBody.tint(cruiser, material)
 	# La malla es propia de cada sedán de la fábrica: se tiñe también por dentro.
 	var primitive := chassis.mesh as PrimitiveMesh
 	if primitive != null:

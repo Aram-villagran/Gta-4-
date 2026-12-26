@@ -4,6 +4,7 @@ extends Node3D
 ## geometría procedural en _ready y expone una API determinista para las
 ## pruebas headless. Un módulo ausente se omite para no tumbar el resto.
 
+const BezierCarBody := preload("res://scripts/vehicles/visual/bezier_car_body.gd")
 const RenderOpt := preload("res://scripts/world/render_optimizer.gd")
 const TransitShelters := preload("res://scripts/world/transit_shelters.gd")
 const HarborBoardwalk := preload("res://scripts/world/harbor_boardwalk.gd")
@@ -92,6 +93,7 @@ const MARKER_LABELS := {
 
 
 func _ready() -> void:
+	BezierCarBody.prewarm()
 	for spec in MODULES:
 		_spawn(spec[0], spec[1], spec[2])
 	_attach_parkour()

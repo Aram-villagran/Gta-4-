@@ -2,6 +2,8 @@ extends RefCounted
 ## Repintado de vehículos por instancia. El chasis comparte material con las
 ## demás copias de la escena, así que se aplica un override propio al nodo.
 
+const BezierCarBody := preload("res://scripts/vehicles/visual/bezier_car_body.gd")
+
 const PALETTE: Array[Color] = [
 	Color(0.72, 0.10, 0.10),  # rojo
 	Color(0.10, 0.28, 0.62),  # azul
@@ -22,7 +24,7 @@ static func repaint(vehicle: Node3D, color: Color) -> void:
 	material.albedo_color = color
 	material.metallic = 0.6
 	material.roughness = 0.28
-	chassis.material_override = material
+	BezierCarBody.tint(vehicle, material)
 	# Firma estable para que la policía distinga este repintado sin acoplarse.
 	vehicle.set_meta("paint_id", color.to_html(false))
 

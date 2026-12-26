@@ -189,8 +189,8 @@ static func _decor_suv(body: Node3D, profile: Dictionary, mats: Dictionary) -> v
 	for side in [-1.0, 1.0]:
 		var suffix := "Right" if side > 0.0 else "Left"
 		MeshKit.box(body, "SilhouetteRoofRail" + suffix,
-			Vector3(cabin.x * 0.38 * side, float(g["roof"]) + 0.035, cabin_z),
-			Vector3(0.05, 0.04, cabin.z * 0.68), mats["trim"])
+			Vector3(cabin.x * 0.3 * side, float(g["roof"]) - 0.02, cabin_z),
+			Vector3(0.05, 0.04, cabin.z * 0.5), mats["trim"])
 	MeshKit.box(body, "SilhouetteSkidFront",
 		Vector3(0.0, float(g["bottom"]) + 0.05, float(g["front"]) - 0.05),
 		Vector3(width * 0.6, height * 0.06, 0.12), mats["chrome"])
