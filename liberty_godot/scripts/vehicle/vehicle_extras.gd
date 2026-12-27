@@ -70,11 +70,13 @@ func _build_parts() -> void:
 	var material := _body_material()
 	var width := _chassis_size().x
 	var length := _chassis_size().z
+	# Bajo la chapa curva: a la altura de la caja asomarían como losas planas.
+	var lid_y := -0.12 if vehicle.has_node(^"BezierShell") else 0.22
 	var specs: Array = [
 		["DoorLeft", Vector3(-width * 0.5, -0.02, -0.55), Vector3(0.05, 0.42, 1.25)],
 		["DoorRight", Vector3(width * 0.5, -0.02, -0.55), Vector3(0.05, 0.42, 1.25)],
-		["Hood", Vector3(0.0, 0.22, -length * 0.5 + 0.62), Vector3(width * 0.86, 0.06, 1.1)],
-		["Trunk", Vector3(0.0, 0.22, length * 0.5 - 0.56), Vector3(width * 0.86, 0.06, 0.9)],
+		["Hood", Vector3(0.0, lid_y, -length * 0.5 + 0.62), Vector3(width * 0.86, 0.06, 1.1)],
+		["Trunk", Vector3(0.0, lid_y, length * 0.5 - 0.56), Vector3(width * 0.86, 0.06, 0.9)],
 	]
 	for spec in specs:
 		var mesh := BoxMesh.new()

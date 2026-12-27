@@ -2,6 +2,8 @@ extends RefCounted
 ## Piezas visuales y props de la carrera callejera nocturna.
 ## Sin class_name: se importa mediante preload().
 
+const BezierCarBody := preload("res://scripts/vehicles/visual/bezier_car_body.gd")
+
 ## Esquinas de acera: el poste queda fuera de ambas calzadas.
 const CORNERS: Array[Vector3] = [
 	Vector3(55.0, 0.0, 29.0),
@@ -55,7 +57,7 @@ static func paint_racer(racer: VehicleBody3D, color: Color) -> void:
 		material.emission_enabled = true
 		material.emission = color
 		material.emission_energy_multiplier = 2.4
-		chassis.material_override = material
+		BezierCarBody.tint(racer, material)
 		DayNight.register_emissive(material, 2.4)
 	add_box(racer, "NeonStripe", Vector3(0.6, 0.05, 3.2),
 		Vector3(0.0, 0.62, 0.1), neon_material(color, 3.0))

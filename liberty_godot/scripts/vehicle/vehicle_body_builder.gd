@@ -10,6 +10,7 @@ extends RefCounted
 const VehicleVisuals := preload("res://scripts/vehicle/vehicle_visuals.gd")
 const MeshKit := preload("res://scripts/vehicle/vehicle_mesh_kit.gd")
 const VehicleSilhouette := preload("res://scripts/vehicle/vehicle_silhouette.gd")
+const BezierCarBody := preload("res://scripts/vehicles/visual/bezier_car_body.gd")
 
 const CLASS_METALLIC := {
 	"sedan": 0.5, "suv": 0.55, "sports": 0.78, "truck": 0.32, "tow": 0.4,
@@ -41,13 +42,16 @@ static func build(body: VehicleBody3D, profile: Dictionary) -> void:
 	var size: Vector3 = profile["size"]
 	var mats := _materials(profile, model)
 	MeshKit.box(body, "Chassis", Vector3(0.0, BODY_CENTER_Y, 0.0), size, mats["paint"])
-	_build_cabin(body, profile, mats)
+	if BezierCarBody.supports(model):
+		BezierCarBody.attach(body, profile, model, BODY_CENTER_Y, mats)
+	else:
+		_build_cabin(body, profile, mats)
 	_build_front(body, profile, mats)
 	_build_rear(body, profile, mats)
 	_build_sides(body, profile, mats)
 	VehicleSilhouette.decorate(body, profile, model, mats)
-	MeshKit.merge_all(body, ["Chassis", "HeadlightLeft", "HeadlightRight"],
-		"BodyShell")
+	MeshKit.merge_all(body, ["Chassis", BezierCarBody.NODE_NAME, "HeadlightLeft",
+		"HeadlightRight"], "BodyShell")
 	var shell := body.get_node_or_null("BodyShell") as MeshInstance3D
 	# Presupuesto de iGPU: se comprueba una vez al construir, no por fotograma.
 	if shell != null and MeshKit.vertex_count(shell.mesh) > MeshKit.IGPU_VERTEX_BUDGET:
@@ -91,8 +95,9 @@ static func _build_front(body: VehicleBody3D, profile: Dictionary,
 	var bottom: float = BODY_CENTER_Y - size.y * 0.5
 	var nose: float = float(profile["cabin_z"]) - cabin.z * 0.5
 	var hood_length: float = maxf(nose - front - 0.1, 0.18)
-	MeshKit.box(body, "HoodShell", Vector3(0.0, top - size.y * 0.06, front + hood_length * 0.5),
-		Vector3(size.x * 0.9, size.y * 0.2, hood_length * 0.96), mats["paint"], -0.03)
+	if not body.has_node(BezierCarBody.NODE_NAME):
+		MeshKit.box(body, "HoodShell", Vector3(0.0, top - size.y * 0.06, front + hood_length * 0.5),
+			Vector3(size.x * 0.9, size.y * 0.2, hood_length * 0.96), mats["paint"], -0.03)
 	var grille := MeshKit.box(body, "Grille", Vector3(0.0, top - size.y * 0.32, front - 0.02),
 		Vector3(size.x * 0.46, size.y * 0.3, 0.06), mats["trim"])
 	for i in 3:
@@ -120,8 +125,9 @@ static func _build_rear(body: VehicleBody3D, profile: Dictionary,
 	var bottom: float = BODY_CENTER_Y - size.y * 0.5
 	var tail: float = float(profile["cabin_z"]) + cabin.z * 0.5
 	var deck_length: float = maxf(rear - tail - 0.1, 0.18)
-	MeshKit.box(body, "TrunkShell", Vector3(0.0, top - size.y * 0.05, rear - deck_length * 0.5),
-		Vector3(size.x * 0.9, size.y * 0.2, deck_length * 0.96), mats["paint"], 0.03)
+	if not body.has_node(BezierCarBody.NODE_NAME):
+		MeshKit.box(body, "TrunkShell", Vector3(0.0, top - size.y * 0.05, rear - deck_length * 0.5),
+			Vector3(size.x * 0.9, size.y * 0.2, deck_length * 0.96), mats["paint"], 0.03)
 	MeshKit.box(body, "BumperRear", Vector3(0.0, bottom + size.y * 0.28, rear + 0.07),
 		Vector3(size.x, size.y * 0.2, 0.18), mats["trim"])
 	var exhaust_radius: float = maxf(float(profile["wheel_radius"]) * 0.14, 0.035)
