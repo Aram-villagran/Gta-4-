@@ -121,9 +121,9 @@ func _process(_delta: float) -> void:
 	_last_usec = now
 	if not measured:
 		return
-	watchdogs.observe_frame_time_ms(frame_ms)
 	var dt := minf(frame_ms / 1000.0, 0.25)
 	_elapsed_s += frame_ms / 1000.0
+	watchdogs.observe_session_frame(frame_ms, _elapsed_s, _last_pos, planner.speed)
 	if _elapsed_s >= duration_s:
 		_finish_session(0)
 		return
@@ -261,7 +261,7 @@ func _capture_screenshot(tag: String) -> void:
 	var image := get_viewport().get_texture().get_image()
 	if image == null:
 		return
-	watchdogs.screenshots_taken += 1
+	watchdogs.note_screenshot()
 	image.save_png("%s/shot_%03d_%s.png" % [_run_dir, watchdogs.screenshots_taken, tag])
 	# El coste de la captura no cuenta como tirón del juego.
 	_last_usec = 0

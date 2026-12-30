@@ -31,6 +31,10 @@ func _run() -> void:
 	print("[BOT] Bot de pruebas autónomo y vigilantes")
 	var failures := Checks.run_all()
 	_check.call(failures.is_empty(), "planificador, vigilantes y teclas del bot %s" % [failures])
+	var warmup := Checks.warmup_failures()
+	_check.call(warmup.is_empty(), "el arranque no cuenta en las estadísticas del bot %s" % [warmup])
+	var spikes := Checks.spike_log_failures()
+	_check.call(spikes.is_empty(), "los picos >33 ms quedan registrados y acotados %s" % [spikes])
 	var bot := _district.find_child("AutoPlaytesterBot", true, false)
 	_check.call(bot != null and not bot.is_processing() and bot.get(&"keys") == null,
 		"el bot está en la ciudad y apagado sin --bot-qa")

@@ -12,7 +12,11 @@ const HARBOR_MARGIN_M := 60.0
 const INTERIOR_Y := -200.0
 const INTERIOR_HALF_HEIGHT := 40.0
 const SPIKE_16MS := 16.67
-const SPIKE_33MS := 33.33
+const SPIKE_33MS := 33.0
+## Los primeros cuadros cargan el mundo: se miden aparte.
+const WARMUP_FRAMES := 3
+const MAX_SPIKE_RECORDS := 64
+const SCREENSHOT_AFTERMATH_FRAMES := 2
 
 var _anchor_pos: Vector3 = Vector3.ZERO
 var _stuck_timer_s: float = 0.0
@@ -29,6 +33,16 @@ var spikes_over_33ms: int = 0
 var screenshots_taken: int = 0
 var visited_mask: int = 0
 var last_alert: String = ""
+var warmup_ms: float = 0.0
+var _warmup_left: int = 0
+var _aftermath_left: int = 0
+var _spike_count: int = 0
+var _spike_time_s := PackedFloat32Array()
+var _spike_frame_ms := PackedFloat32Array()
+var _spike_pos_x := PackedFloat32Array()
+var _spike_pos_z := PackedFloat32Array()
+var _spike_speed_mps := PackedFloat32Array()
+var _spike_after_screenshot := PackedByteArray()
 
 
 func reset(start_pos: Vector3) -> void:
@@ -46,6 +60,20 @@ func reset(start_pos: Vector3) -> void:
 	screenshots_taken = 0
 	visited_mask = 0
 	last_alert = ""
+	warmup_ms = 0.0
+	_warmup_left = WARMUP_FRAMES
+	_aftermath_left = 0
+	_allocate_spikes()
+
+
+func _allocate_spikes() -> void:
+	_spike_count = 0
+	_spike_time_s.resize(MAX_SPIKE_RECORDS)
+	_spike_frame_ms.resize(MAX_SPIKE_RECORDS)
+	_spike_pos_x.resize(MAX_SPIKE_RECORDS)
+	_spike_pos_z.resize(MAX_SPIKE_RECORDS)
+	_spike_speed_mps.resize(MAX_SPIKE_RECORDS)
+	_spike_after_screenshot.resize(MAX_SPIKE_RECORDS)
 
 
 func record_district_visit(district_name: String) -> void:
@@ -66,6 +94,31 @@ func count_visited_districts() -> int:
 		if (visited_mask & (1 << bit)) != 0:
 			c += 1
 	return c
+
+
+func note_screenshot() -> void:
+	screenshots_taken += 1
+	_aftermath_left = SCREENSHOT_AFTERMATH_FRAMES
+
+
+## Cuadro de la sesión: el arranque va aparte y los picos quedan con su contexto.
+func observe_session_frame(dt_ms: float, time_s: float, pos: Vector3, speed_mps: float) -> void:
+	if _warmup_left > 0:
+		_warmup_left -= 1
+		warmup_ms += dt_ms
+		return
+	observe_frame_time_ms(dt_ms)
+	var after_screenshot := _aftermath_left > 0
+	_aftermath_left = maxi(_aftermath_left - 1, 0)
+	if dt_ms <= SPIKE_33MS or _spike_count >= _spike_time_s.size():
+		return
+	_spike_time_s[_spike_count] = time_s
+	_spike_frame_ms[_spike_count] = dt_ms
+	_spike_pos_x[_spike_count] = pos.x
+	_spike_pos_z[_spike_count] = pos.z
+	_spike_speed_mps[_spike_count] = speed_mps
+	_spike_after_screenshot[_spike_count] = int(after_screenshot)
+	_spike_count += 1
 
 
 func observe_frame_time_ms(dt_ms: float) -> void:
@@ -122,16 +175,40 @@ func evaluate_step(actor_pos: Vector3, wants_motion: bool, delta: float) -> int:
 	return 0
 
 
+## Sin posición conocida todavía: null, porque JSON no admite infinitos.
+func _coord(value: float) -> Variant:
+	if not is_finite(value):
+		return null
+	return snappedf(value, 0.1)
+
+
+func _spike_records() -> Array[Dictionary]:
+	var records: Array[Dictionary] = []
+	for i in range(_spike_count):
+		records.append({
+			"time_s": snappedf(_spike_time_s[i], 0.01),
+			"frame_ms": snappedf(_spike_frame_ms[i], 0.01),
+			"pos_x": _coord(_spike_pos_x[i]),
+			"pos_z": _coord(_spike_pos_z[i]),
+			"speed_mps": snappedf(_spike_speed_mps[i], 0.1),
+			"after_screenshot": _spike_after_screenshot[i] == 1
+		})
+	return records
+
+
 func build_summary_dict(elapsed_s: float, seed_val: int) -> Dictionary:
 	var avg_ms := (frame_sum_ms / float(frame_count)) if frame_count > 0 else 0.0
 	return {
 		"seed": seed_val,
 		"elapsed_s": snappedf(elapsed_s, 0.01),
+		"startup_warmup_ms": snappedf(warmup_ms, 0.01),
 		"frames": frame_count,
 		"avg_frame_ms": snappedf(avg_ms, 0.01),
 		"max_frame_ms": snappedf(frame_max_ms, 0.01),
 		"spikes_over_16ms": spikes_over_16ms,
 		"spikes_over_33ms": spikes_over_33ms,
+		"spike_records": _spike_records(),
+		"spike_records_dropped": spikes_over_33ms - _spike_count,
 		"districts_visited": count_visited_districts(),
 		"softlock_recoveries": softlock_count,
 		"void_falls": void_fall_count,

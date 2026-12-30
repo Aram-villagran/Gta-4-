@@ -103,6 +103,50 @@ static func _check_frame_times(failures: Array[String]) -> void:
 		"tirones mal contados")
 
 
+## Los cuadros de arranque suman en startup_warmup_ms y en nada más.
+static func warmup_failures() -> Array[String]:
+	var failures: Array[String] = []
+	var dog := Watchdogs.new()
+	dog.reset(Vector3.ZERO)
+	for ms: float in [120.0, 66.0, 59.0, 8.0, 10.0]:
+		dog.observe_session_frame(ms, 0.0, Vector3.INF, 0.0)
+	var report := dog.build_summary_dict(1.0, 1)
+	_expect(failures, report["startup_warmup_ms"] == 245.0,
+		"arranque: %s ms" % report["startup_warmup_ms"])
+	_expect(failures, report["frames"] == 2 and report["max_frame_ms"] == 10.0,
+		"el arranque contamina las estadísticas")
+	_expect(failures, report["spikes_over_33ms"] == 0 and report["spike_records"].is_empty(),
+		"el arranque cuenta como pico")
+	return failures
+
+
+static func spike_log_failures() -> Array[String]:
+	var failures: Array[String] = []
+	var dog := Watchdogs.new()
+	dog.reset(Vector3.ZERO)
+	for _i in range(Watchdogs.WARMUP_FRAMES):
+		dog.observe_session_frame(5.0, 0.0, Vector3.ZERO, 0.0)
+	dog.observe_session_frame(33.0, 1.0, Vector3.ZERO, 0.0)
+	dog.observe_session_frame(40.0, 2.0, Vector3.INF, 0.0)
+	dog.note_screenshot()
+	dog.observe_session_frame(8.0, 3.0, Vector3.ZERO, 0.0)
+	for i in range(100):
+		dog.observe_session_frame(50.0, 4.0 + i, Vector3(-38.0, 1.0, -25.0), 6.5)
+	var text := JSON.stringify(dog.build_summary_dict(200.0, 1))
+	var report: Dictionary = JSON.parse_string(text)
+	var records: Array = report["spike_records"]
+	_expect(failures, records.size() == Watchdogs.MAX_SPIKE_RECORDS
+		and report["spikes_over_33ms"] == 101.0 and report["spike_records_dropped"] == 37.0,
+		"registro sin acotar: %d" % records.size())
+	_expect(failures, records[0]["frame_ms"] == 40.0 and records[0]["pos_x"] == null
+		and not records[0]["after_screenshot"], "primer pico: %s" % [records[0]])
+	_expect(failures, records[1] == {"time_s": 4.0, "frame_ms": 50.0, "pos_x": -38.0,
+		"pos_z": -25.0, "speed_mps": 6.5, "after_screenshot": true},
+		"pico tras captura: %s" % [records[1]])
+	_expect(failures, not records[2]["after_screenshot"], "la captura marca más de 2 cuadros")
+	return failures
+
+
 static func _check_keys(failures: Array[String]) -> void:
 	var bot := Bot.new()
 	bot.setup_input()
