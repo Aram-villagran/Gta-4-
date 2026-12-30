@@ -55,6 +55,8 @@ func _ready() -> void:
 	_collect_wheels()
 	body.configure(vehicle, _chassis_size())
 	_build_parts()
+	# Diferido: quien monta el coche aún puede añadirle o fundirle piezas en este cuadro.
+	body.prewarm.call_deferred(vehicle)
 
 func _collect_wheels() -> void:
 	for wheel_name in ["WheelFrontLeft", "WheelFrontRight",

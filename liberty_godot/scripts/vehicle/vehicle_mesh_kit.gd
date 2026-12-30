@@ -5,6 +5,7 @@ extends RefCounted
 ## queda horneada en espacio del nodo destino, así que geometría, materiales y
 ## sombras son idénticos y solo baja el número de objetos dibujados.
 
+const BodyDamage := preload("res://scripts/vehicle/vehicle_body_damage.gd")
 const MESH_CLASS := "MeshInstance3D"
 ## Presupuesto de vértices por carrocería para la iGPU integrada del objetivo:
 ## el fusor deja una sola malla con una superficie por material.
@@ -18,7 +19,7 @@ const SHAPE_PROPS: Array[StringName] = [&"size", &"top_radius", &"bottom_radius"
 
 # Firma de las piezas -> malla fundida compartida. Leer la geometría de vuelta
 # del RenderingServer cuesta ~17 ms por carrocería: solo se paga la primera vez
-# por forma; los coches siguientes ponen sus materiales como override propio.
+# por forma. Los coches siguientes ponen sus materiales como override propio.
 static var _shared := {}
 
 
@@ -97,9 +98,11 @@ static func _assign_merged(target: MeshInstance3D, parts: Array,
 		for surface in materials.size():
 			target.set_surface_override_material(surface, materials[surface] as Material)
 		return
-	target.mesh = _build_mesh(parts, space)
+	var surfaces: Array[Array] = []
+	target.mesh = _build_mesh(parts, space, surfaces)
 	if not key.is_empty():
 		_shared[key] = target.mesh
+		BodyDamage.remember(target.mesh, surfaces)
 
 
 ## Forma, hueco de material y transformación de cada pieza, en el orden en que
@@ -145,8 +148,9 @@ static func _on_wheel(node: Node, root: Node3D) -> bool:
 	return false
 
 
-## Una superficie por material, en el orden en que aparecen las piezas.
-static func _build_mesh(parts: Array, space: Node3D) -> ArrayMesh:
+## Una superficie por material, en el orden en que aparecen las piezas. Deja en
+## `surfaces` los arreglos de cada una.
+static func _build_mesh(parts: Array, space: Node3D, surfaces: Array[Array]) -> ArrayMesh:
 	var buckets := {}
 	for node in parts:
 		var part := node as MeshInstance3D
@@ -168,7 +172,8 @@ static func _build_mesh(parts: Array, space: Node3D) -> ArrayMesh:
 		for entry in bucket["entries"]:
 			tool.append_from(entry[0] as Mesh, int(entry[1]), entry[2] as Transform3D)
 		var surface := merged.get_surface_count()
-		merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tool.commit_to_arrays())
+		surfaces.append(tool.commit_to_arrays())
+		merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surfaces[surface])
 		merged.surface_set_material(surface, bucket["material"] as Material)
 	return merged
 
