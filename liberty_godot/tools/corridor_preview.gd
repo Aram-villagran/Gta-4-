@@ -45,6 +45,9 @@ func _add_piece(build: String, lod: int) -> void:
 	script.call(build.substr(cut + 1), forge, lod)
 	var node := MeshInstance3D.new()
 	node.mesh = forge.commit()
+	# DayNight reescribe el uniforme night en cada cuadro.
+	if root.has_node("DayNight"):
+		root.get_node("DayNight").process_mode = Node.PROCESS_MODE_DISABLED
 	WorldMaterial.set_night(1.0 if _night else 0.0)
 	node.material_override = WorldMaterial.shared()
 	root.add_child(node)
