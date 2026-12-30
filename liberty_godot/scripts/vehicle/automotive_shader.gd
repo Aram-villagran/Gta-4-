@@ -18,12 +18,14 @@ const CLASS_METALLIC := {
 	"sedan": 0.5, "suv": 0.55, "sports": 0.78, "truck": 0.32, "tow": 0.4,
 	"aston_gt": 0.82, "ls400": 0.55, "corolla": 0.5, "hatch_econ": 0.45,
 	"suv_family": 0.55, "van_cargo": 0.32, "super_exotic": 0.9,
+	"police": 0.38,
 }
 ## Densidad de la escama por modelo (0 = pintura sólida).
 const CLASS_FLAKE := {
 	"aston_gt": 0.9, "super_exotic": 1.0, "ls400": 0.75, "sports": 0.8,
 	"corolla": 0.45, "sedan": 0.45, "hatch_econ": 0.3, "suv_family": 0.5,
 	"suv": 0.5, "van_cargo": 0.15, "truck": 0.1, "tow": 0.1,
+	"police": 0.33,
 }
 
 static var _shader: Shader = null
@@ -70,6 +72,8 @@ static func _preset(model: String) -> int:
 			return AutomotivePbrMaterialSolver.FinishPreset.WORK_FLEET
 		"sports", "aston_gt", "super_exotic", "ls400":
 			return AutomotivePbrMaterialSolver.FinishPreset.METALLIC_SHOWROOM
+		"police":
+			return AutomotivePbrMaterialSolver.FinishPreset.POLICE_PATROL
 	return AutomotivePbrMaterialSolver.FinishPreset.GLOSS_FACTORY
 
 
@@ -79,7 +83,7 @@ static func _age(material: ShaderMaterial, param: String, worn: float, wear: flo
 
 
 ## Lluvia (0..1) y noche (0..1) para todas las pinturas de la caché. Solo
-## escribe si cambian; WetLook ya agrupa los pasos pequeños del reloj.
+## escribe si cambian, WetLook ya agrupa los pasos pequeños del reloj.
 static func set_environment(wetness: float, night: float) -> void:
 	var w := clampf(wetness, 0.0, 1.0)
 	var n := clampf(night, 0.0, 1.0)

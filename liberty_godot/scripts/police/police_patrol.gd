@@ -8,6 +8,7 @@ const CityConfig := preload("res://scripts/world/city_config.gd")
 const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
 const PatrolDriver := preload("res://scripts/police/patrol_driver.gd")
 const PatrolTactics := preload("res://scripts/police/patrol_tactics_solver.gd")
+const AutomotiveShader := preload("res://scripts/vehicle/automotive_shader.gd")
 const WHEEL_RADIUS := 0.33
 const WHEELBASE := 2.60
 const TRACK_WIDTH := 1.55
@@ -87,6 +88,7 @@ var _hunter := false
 func _ready() -> void:
 	add_to_group("police")
 	add_to_group("vehicles")
+	$Chassis.material_override = AutomotiveShader.paint({"color": Color(0.08, 0.1, 0.18)}, "police")
 	VehicleFX.attach(self)
 
 

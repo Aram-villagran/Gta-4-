@@ -70,12 +70,12 @@ func _surface() -> void:
 	var surface := _harbor.get_node(^"WaterSurface") as MeshInstance3D
 	var material := surface.mesh.surface_get_material(0) as ShaderMaterial
 	var wave: Vector4 = material.get_shader_parameter(&"wave_1")
-	var before: float = material.get_shader_parameter(&"wave_time")
+	var before: float = material.get_shader_parameter(&"u_time_s")
 	await _wait(10)
-	var after: float = material.get_shader_parameter(&"wave_time")
+	var after: float = material.get_shader_parameter(&"u_time_s")
 	_check.call(is_equal_approx(wave.x, HarborWaveSolver.W1_AMP) and after > before,
 		"la lámina usa las olas del solver y avanza (%.2f -> %.2f)" % [before, after])
-	_check.call(is_equal_approx(material.get_shader_parameter(&"shore_x"),
+	_check.call(is_equal_approx(material.get_shader_parameter(&"u_shore_x"),
 		HarborWaveSolver.get_default_shore_x())
 		and is_equal_approx(_harbor.water_surface_y(), HarborWaveSolver.SEA_LEVEL_Y),
 		"solver y puerto comparten orilla y nivel del mar")

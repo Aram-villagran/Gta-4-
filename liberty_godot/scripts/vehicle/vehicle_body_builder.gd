@@ -2,7 +2,7 @@ extends RefCounted
 ## Carrocería esculpida de un vehículo de tráfico: volúmenes de chapa, cabina
 ## acristalada con pilares inclinados, defensas, faldones, retrovisores,
 ## parrilla, doble escape, faros y pilotos. Solo usa primitivas (BoxMesh,
-## CylinderMesh y TorusMesh); los SpotLight3D de los faros no se crean en
+## CylinderMesh y TorusMesh), los SpotLight3D de los faros no se crean en
 ## headless. Al terminar funde todas las piezas por material en "BodyShell" y
 ## deja aparte "Chassis" y los faros, que los extras y el repintado leen por
 ## nombre y tratan como MeshInstance3D de una sola caja.
@@ -186,7 +186,7 @@ static func _build_sides(body: VehicleBody3D, profile: Dictionary,
 
 
 ## Rueda visual: neumático ancho (lo crea la fábrica), rin de radios, disco y
-## pinza. "VisualTire" agrupa lo que gira; la pinza queda fija en la rueda.
+## pinza. "VisualTire" agrupa lo que gira, la pinza queda fija en la rueda.
 static func build_wheel(wheel: VehicleWheel3D, radius: float) -> void:
 	if wheel.get_node_or_null("VisualTire") != null:
 		return
@@ -282,6 +282,10 @@ static func _add_beam(body: VehicleBody3D, node_name: String, position3: Vector3
 	beam.spot_range = SPOT_RANGE
 	beam.spot_angle = SPOT_ANGLE
 	beam.shadow_enabled = false
+	# Mismo corte que VehicleLightingController, sin gastar un _process por coche.
+	beam.distance_fade_enabled = true
+	beam.distance_fade_begin = 40.0
+	beam.distance_fade_length = 5.0
 	body.add_child(beam)
 
 
