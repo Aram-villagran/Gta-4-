@@ -22,8 +22,15 @@ const LIGHTS_OFF := (DAWN_START + DAWN_END) * 0.5
 ## la iGPU), así que de día y de noche (factor fijo) no se escribe nada.
 const SUN_EPSILON := 0.004
 
-const DAY_SUN_COLOR := Color(1.0, 0.95, 0.84)
-const DUSK_SUN_COLOR := Color(1.0, 0.56, 0.3)
+## Reloj de MexicanAtmosphereSolver: segundo del ciclo y hora solar. Los faros del
+## solver (18:25 y 6:30) caen justo en LIGHTS_ON y LIGHTS_OFF. Pasa de 24 por la
+## madrugada para que la hora siempre suba.
+const CLOCK: Array[Vector2] = [Vector2(0.0, 8.6), Vector2(DUSK_START, 17.0),
+	Vector2(LIGHTS_ON, 18.25), Vector2(NIGHT_START, 19.5), Vector2(DAWN_START, 29.0),
+	Vector2(LIGHTS_OFF, 30.5), Vector2(DAWN_END, 32.0), Vector2(DAY_LENGTH, 32.6)]
+## Cambio mínimo de color o energía del sol para reescribirlo durante el día.
+const SUN_LOOK_EPSILON := 0.015
+
 const MOON_COLOR := Color(0.62, 0.72, 1.0)
 
 const DAY_TOP := Color(0.22, 0.48, 0.88)
@@ -45,6 +52,8 @@ var day_length := DAY_LENGTH
 var time_of_day := 0.0
 var night_factor := 0.0
 var night := false
+## Distrito del solver de atmósfera (district_atmosphere_director.gd).
+var district := "Centro"
 
 var _sun: DirectionalLight3D = null
 var _moon: DirectionalLight3D = null
@@ -55,8 +64,10 @@ var _lights := LightWaves.new()
 var _mood_fog := 1.0
 var _mood_light := 1.0
 var _mood_tone := Color.WHITE
-## Factor solar aplicado por última vez; -1 obliga a aplicar en el próximo ciclo.
+## Factor solar aplicado por última vez, -1 obliga a aplicar en el próximo ciclo.
 var _applied_sun := -1.0
+var _air := MexicanAtmosphereSolver.create_output_buffer()
+var _applied_look := Color.BLACK
 
 
 func _ready() -> void:
@@ -84,6 +95,15 @@ func set_time(seconds: float) -> void:
 
 func is_night() -> bool:
 	return night
+
+
+## Hora solar (0-24) del segundo `t` del ciclo.
+func hour_at(t: float) -> float:
+	for i in range(1, CLOCK.size()):
+		if t <= CLOCK[i].x:
+			var from := CLOCK[i - 1]
+			return fmod(remap(t, from.x, CLOCK[i].x, from.y, CLOCK[i].y), 24.0)
+	return CLOCK[0].y
 
 
 ## Registra una luz que debe encenderse de noche con su energía base. Una luz
@@ -127,7 +147,10 @@ func _update_cycle() -> void:
 		night = night_now
 		phase_changed.emit(night)
 	_lights.advance(time_of_day - LIGHTS_ON, time_of_day - LIGHTS_OFF)
+	MexicanAtmosphereSolver.evaluate_atmosphere(_air, hour_at(time_of_day), district)
 	if not _needs_apply(sun):
+		if sun > 0.0 and _look_moved(_sun_look(sun)):
+			_apply_sun_and_moon(sun)
 		return
 	_applied_sun = sun
 	_apply_sky(sun)
@@ -141,6 +164,27 @@ func _needs_apply(sun: float) -> bool:
 	if _applied_sun < 0.0 or absf(sun - _applied_sun) >= SUN_EPSILON:
 		return true
 	return sun != _applied_sun and (sun == 0.0 or sun == 1.0)
+
+
+## Color del sol y, en alfa, su energía. La mitad la pone el factor del ciclo para
+## que la hora dorada no se quede sin luz.
+func _sun_look(sun: float) -> Color:
+	return Color(_air[MexicanAtmosphereSolver.OutIdx.SUN_R],
+		_air[MexicanAtmosphereSolver.OutIdx.SUN_G], _air[MexicanAtmosphereSolver.OutIdx.SUN_B],
+		sun * (1.35 + _air[MexicanAtmosphereSolver.OutIdx.SUN_ENERGY]) * 0.5)
+
+
+func _look_moved(look: Color) -> bool:
+	return maxf(maxf(absf(look.r - _applied_look.r), absf(look.g - _applied_look.g)),
+		maxf(absf(look.b - _applied_look.b), absf(look.a - _applied_look.a))) >= SUN_LOOK_EPSILON
+
+
+## Tono de niebla del solver con el brillo de `base`. Solo pesa en el crepúsculo.
+func _dusk_tint(base: Color, weight: float) -> Color:
+	var air := Color(_air[MexicanAtmosphereSolver.OutIdx.FOG_R],
+		_air[MexicanAtmosphereSolver.OutIdx.FOG_G], _air[MexicanAtmosphereSolver.OutIdx.FOG_B])
+	var gain := base.get_luminance() / maxf(air.get_luminance(), 0.01)
+	return base.lerp(Color(air.r * gain, air.g * gain, air.b * gain), weight)
 
 
 ## Fracción de luz solar: 1 de día, 0 de noche, con crepúsculos suaves.
@@ -206,9 +250,12 @@ func _apply_sky(sun: float) -> void:
 func _apply_environment(night_amount: float) -> void:
 	if _environment == null:
 		return
-	_environment.ambient_light_color = DAY_AMBIENT.lerp(NIGHT_AMBIENT, night_amount) * _mood_tone
+	var sunset := 4.0 * night_amount * (1.0 - night_amount)
+	_environment.ambient_light_color = _dusk_tint(
+		DAY_AMBIENT.lerp(NIGHT_AMBIENT, night_amount), sunset * 0.5) * _mood_tone
 	_environment.ambient_light_energy = lerpf(0.45, 1.05, night_amount) * _mood_light
-	_environment.fog_light_color = DAY_FOG.lerp(NIGHT_FOG, night_amount) * _mood_tone
+	_environment.fog_light_color = _dusk_tint(
+		DAY_FOG.lerp(NIGHT_FOG, night_amount), sunset) * _mood_tone
 	_environment.fog_light_energy = lerpf(0.35, 0.7, night_amount)
 	_environment.fog_density = lerpf(0.0025, 0.0055, night_amount) * _mood_fog
 	_environment.volumetric_fog_density = lerpf(0.006, 0.015, night_amount) * _mood_fog
@@ -218,8 +265,9 @@ func _apply_sun_and_moon(sun: float) -> void:
 	if _sun != null and is_instance_valid(_sun):
 		var elevation := lerpf(14.0, 58.0, sun)
 		_sun.rotation = Vector3(-deg_to_rad(elevation), 0.7, 0.0)
-		_sun.light_color = DUSK_SUN_COLOR.lerp(DAY_SUN_COLOR, smoothstep(0.35, 0.9, sun))
-		_sun.light_energy = 1.35 * sun
+		_applied_look = _sun_look(sun)
+		_sun.light_color = Color(_applied_look, 1.0)
+		_sun.light_energy = _applied_look.a
 		_sun.shadow_enabled = sun > 0.05
 	if _moon != null and is_instance_valid(_moon):
 		var night_amount := 1.0 - sun

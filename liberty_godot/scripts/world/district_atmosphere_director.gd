@@ -33,6 +33,10 @@ const MOODS := {
 		"day": Vector3(0.86, 1.0, 1.08), "night": Vector3(0.80, 1.0, 1.12)},
 }
 
+## Nombre de cada barrio en MexicanAtmosphereSolver, que tiñe el crepúsculo.
+const DISTRICTS := {&"centro": "Centro", &"residencial": "Residencial",
+	&"industrial": "Industrial", &"puerto": "Puerto"}
+
 var _fog := 1.0
 var _light := 1.0
 var _tone := Vector3.ONE
@@ -63,6 +67,7 @@ func _exit_tree() -> void:
 	_tone = Vector3.ONE
 	if is_instance_valid(DayNight):
 		DayNight.set_mood(1.0, 1.0, Color.WHITE)
+		DayNight.district = "Centro"
 
 
 func tick(delta: float) -> void:
@@ -74,6 +79,7 @@ func tick(delta: float) -> void:
 	var zone := &""
 	if at.y > UNDERGROUND_Y and not _storming():
 		zone = CityConfig.neighborhood_at(at)
+	DayNight.district = DISTRICTS.get(zone, "Centro")
 	_blend_mood(MOODS.get(zone, NEUTRAL), delta)
 	var visible_air := Presets.current != Presets.IDS[0]
 	_scan_left -= delta

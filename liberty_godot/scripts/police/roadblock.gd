@@ -11,6 +11,7 @@ const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const BezierCarBody := preload("res://scripts/vehicles/visual/bezier_car_body.gd")
 const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
 const SpikeStrip := preload("res://scripts/world/spike_strip.gd")
+const AutomotiveShader := preload("res://scripts/vehicle/automotive_shader.gd")
 const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
 
 const POLICE_BLUE := Color(0.05, 0.12, 0.42)
@@ -22,9 +23,6 @@ const OFFICER_OFFSET_Z := 2.6
 const OFFICER_HEIGHT := 0.3
 const SPIKE_OFFSET_Z := -6.0
 const STEP_COUNT := 7
-
-# Pintura compartida por todas las patrullas del puesto (sin material por coche).
-static var _police_paint: StandardMaterial3D
 
 var _cruisers: Array = []
 var _officers: Array = []
@@ -100,6 +98,7 @@ func _add_cruiser() -> void:
 	cruiser.set_physics_process(false)
 	cruiser.remove_from_group("traffic")
 	cruiser.add_to_group("police")
+	cruiser.get_node(^"VehicleLights").make_police()
 	_paint_police_blue(cruiser)
 	_cruisers.append(cruiser)
 
@@ -108,12 +107,7 @@ func _paint_police_blue(cruiser: VehicleBody3D) -> void:
 	var chassis := cruiser.get_node_or_null("Chassis") as MeshInstance3D
 	if chassis == null:
 		return
-	if _police_paint == null:
-		_police_paint = StandardMaterial3D.new()
-		_police_paint.albedo_color = POLICE_BLUE
-		_police_paint.metallic = 0.45
-		_police_paint.roughness = 0.35
-	var material := _police_paint
+	var material := AutomotiveShader.paint({"color": POLICE_BLUE}, "police")
 	BezierCarBody.tint(cruiser, material)
 	# La malla es propia de cada sedán de la fábrica: se tiñe también por dentro.
 	var primitive := chassis.mesh as PrimitiveMesh

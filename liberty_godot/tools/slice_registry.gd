@@ -67,6 +67,7 @@ const LIST := [
 	preload("res://tools/vulkan_playtester_live.gd"),
 	preload("res://tools/h7_bezier_live.gd"),
 	preload("res://tools/h7_pbr_live.gd"),
+	preload("res://tools/h7_atmosphere_foam_live.gd"),
 ]
 
 
