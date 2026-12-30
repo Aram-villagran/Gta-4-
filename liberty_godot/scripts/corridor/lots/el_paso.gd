@@ -24,7 +24,7 @@ static func planea(l: Dictionary, rng: RandomNumberGenerator) -> void:
 	if esquina and suerte < 0.55 and CENTRO.distance_to(Vector2(o.x, o.z)) < 235.0:
 		Torre.planea(l, rng)
 		return
-	if suerte < 0.15 and not esquina:
+	if suerte < 0.24 and not esquina:
 		Baldio.planea(l, rng)
 		return
 	var muro := [F.Layer.BRICK_RED, ROJOS[rng.randi() % 3]] if rng.randf() < 0.55 else [F.Layer.BRICK_TAN, CAFES[rng.randi() % 3]]

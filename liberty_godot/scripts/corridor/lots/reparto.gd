@@ -1,6 +1,6 @@
 extends RefCounted
 ## Reparte una manzana en predios: los lados que dan a la calle se parten en frentes
-## de 9 a 22 m, las esquinas pertenecen a los lados poniente y oriente, y el centro queda
+## de 9 a 30 m, las esquinas pertenecen a los lados poniente y oriente, y el centro queda
 ## de patio. Todo sale de la semilla de la manzana: malla cercana, malla media y cajas de
 ## colisión leen exactamente los mismos predios.
 ##
@@ -18,7 +18,9 @@ const Orilla := preload("res://scripts/corridor/lots/orilla.gd")
 const PISO := Map.CURB
 const FONDO := 30.0
 const PATIO := 16.0
-const FRENTE := 21.6
+## Frente máximo buscado: los predios texanos del centro son más anchos que los mexicanos.
+const FRENTE := 22.5
+const FRENTE_TEXANO := 26.5
 const RETIRO := 8.0
 
 
@@ -99,7 +101,7 @@ static func _tira(yaw: float, x: float, z: float, largo: float, fondo: float, iz
 
 
 static func _reparte(tramo: Dictionary, m: Dictionary, rng: RandomNumberGenerator, out: Array[Dictionary]) -> void:
-	var anchos := _anchos(tramo["largo"], rng)
+	var anchos := _anchos(tramo["largo"], FRENTE_TEXANO if m["sector"] == Map.Sector.EL_PASO else FRENTE, rng)
 	var primero := out.size()
 	var avenida := _es_avenida(tramo)
 	var x := 0.0
@@ -109,7 +111,7 @@ static func _reparte(tramo: Dictionary, m: Dictionary, rng: RandomNumberGenerato
 			"ancho": anchos[i], "predio": tramo["fondo"], "fondo": tramo["fondo"],
 			"esq_izq": i == 0 and tramo["esq_izq"], "esq_der": i == anchos.size() - 1 and tramo["esq_der"],
 			"vec_izq": [0.0, 0.0], "vec_der": [0.0, 0.0], "sector": m["sector"],
-			"semilla": rng.randi(), "orilla": es_orilla(m), "tramo": tramo["indice"], "avenida": avenida, "holgura": 1.0 if avenida else 1.27,
+			"semilla": rng.randi(), "orilla": es_orilla(m), "tramo": tramo["indice"], "avenida": avenida, "holgura": (1.0 if avenida else 1.27) * (1.45 if m["sector"] == Map.Sector.EL_PASO else 1.33),
 		}
 		if not (l["esq_izq"] or l["esq_der"]):
 			l["fondo"] = snappedf(tramo["fondo"] * rng.randf_range(0.6, 1.0), 0.1)
@@ -146,9 +148,9 @@ static func familia(l: Dictionary) -> GDScript:
 	return ElPaso
 
 
-## Frentes desiguales que suman el largo exacto y se quedan entre 9 y 22 m.
-static func _anchos(largo: float, rng: RandomNumberGenerator) -> PackedFloat32Array:
-	var n := maxi(1, ceili(largo / FRENTE))
+## Frentes desiguales que suman el largo exacto y rondan el frente pedido.
+static func _anchos(largo: float, frente: float, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var n := maxi(1, ceili(largo / frente))
 	var out := PackedFloat32Array()
 	var suma := 0.0
 	for i in n:

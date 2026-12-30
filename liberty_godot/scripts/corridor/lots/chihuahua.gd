@@ -27,7 +27,7 @@ static func planea(l: Dictionary, rng: RandomNumberGenerator) -> void:
 	var estuco := [F.Layer.STUCCO, ESTUCOS[rng.randi() % ESTUCOS.size()]]
 	var madera := MADERAS[rng.randi() % MADERAS.size()]
 	l["giro"] = [&"tienda", &"tienda", &"tienda", &"tienda", &"farmacia", &"cantina"][rng.randi() % 6]
-	if suerte < (0.24 if esquina else 0.12):
+	if suerte < (0.2 if esquina else 0.1):
 		_setentero(l, rng)
 	elif suerte < 0.55:
 		l.merge({"tipo": &"casona", "niveles": 1 + rng.randi() % 2, "pb": 4.7, "alto": 4.3})
@@ -70,7 +70,7 @@ static func construye(f: F, l: Dictionary) -> void:
 static func _casona(f: F, l: Dictionary, rng: RandomNumberGenerator, cara: Array) -> void:
 	var e: Dictionary = l["e"]
 	var ancho: float = cara[1]
-	var n := maxi(2, roundi(ancho / (3.9 * (l["holgura"] if cara[2] else 1.6))))
+	var n := maxi(2, roundi(ancho / (4.1 * (l["holgura"] if cara[2] else 2.0))))
 	var crujia := ancho / n
 	var entrada := rng.randi() % n if cara[2] else -1
 	var huecos := []
@@ -82,7 +82,7 @@ static func _casona(f: F, l: Dictionary, rng: RandomNumberGenerator, cara: Array
 	for v: Array in huecos:
 		if cara[2] and (l["avenida"] or v[2] == "porton"):
 			Fachada.enmarca(f, e["adorno"], v[0], v[1], 0.0 if v[2] == "porton" else 0.7, 3.35)
-	Casco.alzado(f, l, rng, cara, {"crujia": 3.9, "vano": 1.24, "antepecho": 0.3, "dintel": 3.15,
+	Casco.alzado(f, l, rng, cara, {"crujia": 4.1, "vano": 1.24, "antepecho": 0.3, "dintel": 3.15,
 		"hoja": "alta", "repison": 0.1}, Remates.CLASICA)
 	var tope: float = l["h"] - 0.95
 	if l["niveles"] > 1:

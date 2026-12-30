@@ -29,7 +29,7 @@ static func construye(f: F, l: Dictionary) -> void:
 	for cara: Array in caras:
 		f.xf = cara[0]
 		_basamento(f, l, rng, cara[1])
-		_fuste(f, l, rng, cara[1], 0, 2.9)
+		_fuste(f, l, rng, cara[1], 0, 3.6)
 	for lado: int in [C.DERECHA, C.ATRAS, C.IZQUIERDA]:
 		if (lado == C.DERECHA and l["esq_der"]) or (lado == C.IZQUIERDA and l["esq_izq"]):
 			continue
@@ -40,7 +40,7 @@ static func construye(f: F, l: Dictionary) -> void:
 		C.pinta(f, e["ciego"])
 		f.ambient(0.5, 1.0)
 		C.pano(f, 0.0, ancho, 0.0, l["pb"] + ciegos * l["alto"], 0.0)
-		_fuste(f, l, rng, ancho, ciegos, 4.4)
+		_fuste(f, l, rng, ancho, ciegos, 5.6)
 	f.xf = l["xf"]
 	_corona(f, l)
 	f.xf = Transform3D.IDENTITY
@@ -48,7 +48,7 @@ static func construye(f: F, l: Dictionary) -> void:
 
 static func _basamento(f: F, l: Dictionary, rng: RandomNumberGenerator, ancho: float) -> void:
 	var e: Dictionary = l["e"]
-	var n := maxi(2, roundi(ancho / 4.6))
+	var n := maxi(2, roundi(ancho / 5.4))
 	var crujia := ancho / n
 	var huecos := []
 	for i in n:

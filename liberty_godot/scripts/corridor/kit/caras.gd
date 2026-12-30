@@ -10,7 +10,7 @@ const ATRAS := 2
 const IZQUIERDA := 3
 
 
-## Material guardado como [capa, color, modo, a, b]; los tres últimos son opcionales.
+## Material guardado como [capa, color, modo, a, b], y los tres últimos son opcionales.
 static func pinta(f: F, m: Array) -> void:
 	if m.size() > 2:
 		f.paint(m[0], m[1], m[2], m[3], m[4])

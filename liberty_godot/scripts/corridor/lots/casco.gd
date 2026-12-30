@@ -33,14 +33,15 @@ static func cierra(f: F, l: Dictionary, rng: RandomNumberGenerator, trastos := t
 	var e: Dictionary = l["e"]
 	var h: float = l["h"]
 	if not l["esq_izq"]:
-		_medianera(f, l, C.IZQUIERDA, l["vec_izq"])
+		_medianera(f, l, rng, C.IZQUIERDA, l["vec_izq"])
 	if not l["esq_der"]:
-		_medianera(f, l, C.DERECHA, l["vec_der"])
+		_medianera(f, l, rng, C.DERECHA, l["vec_der"])
 	f.xf = C.cara(l["xf"], l["ancho"], l["fondo"], C.ATRAS)
 	C.pinta(f, e["ciego"])
 	f.ambient(0.55, 1.0)
 	C.pano(f, 0.0, l["ancho"], 0.0, h, 0.0)
-	_ventanas_ciegas(f, l, rng)
+	if not (l["esq_izq"] or l["esq_der"]):
+		_ventanas_ciegas(f, l, rng, l["ancho"], 2)
 	f.xf = l["xf"]
 	Remates.azotea(f, e["ciego"], l["ancho"], l["fondo"], h - PRETIL, h)
 	if trastos:
@@ -49,7 +50,7 @@ static func cierra(f: F, l: Dictionary, rng: RandomNumberGenerator, trastos := t
 
 
 ## Solo la parte que asoma sobre el vecino o detrás de él.
-static func _medianera(f: F, l: Dictionary, lado: int, vecino: Array) -> void:
+static func _medianera(f: F, l: Dictionary, rng: RandomNumberGenerator, lado: int, vecino: Array) -> void:
 	var h: float = l["h"]
 	var fondo: float = l["fondo"]
 	var tapa: bool = vecino[0] >= h - 0.05
@@ -64,15 +65,19 @@ static func _medianera(f: F, l: Dictionary, lado: int, vecino: Array) -> void:
 		x0 = vecino[1] if lado == C.DERECHA else 0.0
 		x1 = fondo if lado == C.DERECHA else fondo - vecino[1]
 	C.pano(f, x0, x1, 0.0, h, 0.0)
+	# Junto a un estacionamiento el muro queda a la vista: dos ventanas sueltas por piso.
+	# Sin vecino (fondo 0) la pared da contra la tira de la otra calle y no se ve.
+	if vecino[0] < l["pb"] and vecino[1] > 0.0:
+		for i in 2:
+			_ventanas_ciegas(f, l, rng, fondo * 0.5, 6)
+			f.xf = f.xf.translated_local(Vector3(fondo * 0.5, 0.0, 0.0))
 
 
-static func _ventanas_ciegas(f: F, l: Dictionary, rng: RandomNumberGenerator) -> void:
-	if l["esq_izq"] or l["esq_der"]:
-		return
+static func _ventanas_ciegas(f: F, l: Dictionary, rng: RandomNumberGenerator, ancho: float, pisos: int) -> void:
 	var e: Dictionary = l["e"]
-	for k in mini(l["niveles"] - 1, 2):
+	for k in mini(l["niveles"] - 1, pisos):
 		var y: float = (l["pb"] + k * l["alto"]) + 1.0
-		var x: float = rng.randf_range(1.0, l["ancho"] - 3.0)
+		var x: float = rng.randf_range(1.0, ancho - 3.0)
 		C.pinta(f, e["marco"])
 		f.ambient(0.9, 0.7)
 		C.pano(f, x, x + 1.5, y, y + 1.2, 0.02)
@@ -101,7 +106,7 @@ static func alzado(f: F, l: Dictionary, rng: RandomNumberGenerator, cara: Array,
 	var techo: float = l["pb"] + pisos * l["alto"]
 	if pisos > 0:
 		var q := p.duplicate()
-		q["n"] = maxi(1, roundi(ancho / (p["crujia"] * (l["holgura"] if cara[2] else 1.9))))
+		q["n"] = maxi(1, roundi(ancho / (p["crujia"] * (l["holgura"] if cara[2] else 2.0))))
 		q["vano"] = minf(p["vano"], ancho / q["n"] - 0.7)
 		if not cara[2]:
 			q["repison"] = 0.0
