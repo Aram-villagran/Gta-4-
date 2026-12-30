@@ -5,6 +5,7 @@ extends RefCounted
 ## malla del coche golpeado, así que aquí no hace falta una copia por coche.
 
 const MeshKit := preload("res://scripts/vehicle/vehicle_mesh_kit.gd")
+const BodyDamage := preload("res://scripts/vehicle/vehicle_body_damage.gd")
 const NODE_NAME := "BezierShell"
 ## Modelos con carrocería curva. Camión, grúa y furgón siguen siendo cajas:
 ## ningún arquetipo del paquete tiene su silueta.
@@ -99,9 +100,12 @@ static func _split_glass(source: ArrayMesh) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	var lining := paint.duplicate()
 	lining.reverse()
+	var surfaces: Array[Array] = []
 	for part: PackedInt32Array in [paint, glass, lining]:
 		arrays[Mesh.ARRAY_INDEX] = part
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		surfaces.append(arrays.duplicate())
+	BodyDamage.remember(mesh, surfaces)
 	return mesh
 
 

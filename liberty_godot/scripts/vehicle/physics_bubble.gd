@@ -39,7 +39,8 @@ static var force_rigid := false
 static var grid: RefCounted = null
 
 ## Contadores del physics frame en curso y del último frame completo.
-static var active_count := 0; static var frozen_count := 0
+static var active_count := 0
+static var frozen_count := 0
 static var last_active_count := 0
 static var last_frozen_count := 0
 static var _count_frame := -1
@@ -197,7 +198,9 @@ static func _set_kinematic(veh, on: bool) -> void:
 			veh.set_meta(META_MASK, veh.collision_mask)
 		veh.collision_mask = 0
 		veh.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		var here: Transform3D = veh.global_transform
 		veh.freeze = true
+		veh.global_transform = here  # sin esto Jolt lo devuelve a donde entró al árbol
 	else:
 		veh.freeze = false
 		if veh.has_meta(META_MASK):
@@ -213,8 +216,7 @@ static func _advance(veh, delta: float) -> void:
 	var xf: Transform3D = veh.global_transform
 	var target = veh.get(&"ai_target_speed")
 	var target_speed: float = target if target is float else DEFAULT_SPEED
-	var speed := move_toward(float(veh.get_meta(META_SPEED, 0.0)), target_speed,
-		KIN_ACCEL * delta)
+	var speed := move_toward(float(veh.get_meta(META_SPEED, 0.0)), target_speed, KIN_ACCEL * delta)
 	veh.set_meta(META_SPEED, speed)
 	# Rumbo actual: -Z es el frente, así que yaw = atan2(z.x, z.z).
 	var yaw := atan2(xf.basis.z.x, xf.basis.z.z)

@@ -30,7 +30,7 @@ const DISTRICT_NAMES := {
 }
 const ENGINE_PROPERTIES: Array[StringName] = [&"engine_factor", &"engine_force_factor"]
 
-## Vértices en reposo de las mallas compartidas: leerlos de la GPU cuesta milisegundos.
+## Vértices en reposo por malla compartida, o por tamaño si es una caja: leerlos cuesta milisegundos.
 static var _rest_cache: Dictionary = {}
 
 var zones: PackedFloat32Array = VehicleZoneDamage.create_zone_array()
@@ -185,7 +185,8 @@ func _seen(vehicle: Node3D) -> bool:
 
 func _dent(vehicle: Node3D, point: Vector3, push: Vector3, depth: float, radius: float) -> void:
 	if _shells.is_empty():
-		_collect(vehicle, vehicle)
+		for node in _panels(vehicle, vehicle):
+			_shells.append({"node": node, "original": node.mesh, "surfaces": _own_copy(_rest(node.mesh))})
 	for shell in _shells:
 		var node: MeshInstance3D = shell["node"] if is_instance_valid(shell["node"]) else null
 		if node == null:
@@ -224,15 +225,24 @@ func _rebuild(shell: Dictionary) -> ArrayMesh:
 	return mesh
 
 
+## Guarda la forma en reposo de toda la chapa de un coche recién montado.
+func prewarm(vehicle: Node3D) -> void:
+	if vehicle.is_inside_tree():
+		for node in _panels(vehicle, vehicle):
+			_rest(node.mesh)
+
+
 ## Ruedas y ocupantes (cuerpos con su propia física) no son chapa. La cabina se protege.
-func _collect(vehicle: Node3D, parent: Node) -> void:
+func _panels(vehicle: Node3D, parent: Node) -> Array[MeshInstance3D]:
+	var found: Array[MeshInstance3D] = []
 	for child in parent.get_children():
 		if child is VehicleWheel3D or child is CollisionObject3D or child is Skeleton3D:
 			continue
 		var node := child as MeshInstance3D
 		if node != null and node.visible and node.mesh != null and _is_panel(vehicle, node):
-			_shells.append({"node": node, "original": node.mesh, "surfaces": _surfaces(node.mesh)})
-		_collect(vehicle, child)
+			found.append(node)
+		found.append_array(_panels(vehicle, child))
+	return found
 
 
 func _is_panel(vehicle: Node3D, node: MeshInstance3D) -> bool:
@@ -244,19 +254,29 @@ func _is_panel(vehicle: Node3D, node: MeshInstance3D) -> bool:
 	return not MeshImpactDeformer.is_protected_cabin_vertex(vehicle.to_local(center))
 
 
+static func _rest(mesh: Mesh) -> Array[Array]:
+	var key: Variant = (mesh as BoxMesh).size if mesh is BoxMesh else mesh
+	if _rest_cache.has(key):
+		return _rest_cache[key]
+	var read: Array[Array] = []
+	if mesh is PrimitiveMesh:  # get_mesh_arrays la calcula en la CPU, sin subirla ni leerla
+		var source := _subdivided(mesh as BoxMesh) if mesh is BoxMesh else mesh as PrimitiveMesh
+		read.append(source.get_mesh_arrays())
+	else:
+		for i in mesh.get_surface_count():
+			read.append(mesh.surface_get_arrays(i))
+	if mesh is ArrayMesh or mesh is BoxMesh:  # otra primitiva puede ser de un solo coche
+		_rest_cache[key] = read
+	return read
+
+
+## Guarda la forma en reposo de una malla compartida mientras se construye: sus arreglos
+## aún están en la CPU y el primer choque no tiene que pedírselos a la GPU.
+static func remember(mesh: ArrayMesh, surfaces: Array[Array]) -> void:
+	_rest_cache[mesh] = surfaces
+
+
 ## Copia propia de cada superficie, con su forma en reposo detrás de los canales normales.
-func _surfaces(mesh: Mesh) -> Array[Array]:
-	if not _rest_cache.has(mesh):
-		var source: Mesh = _subdivided(mesh as BoxMesh) if mesh is BoxMesh else mesh
-		var read: Array[Array] = []
-		for i in source.get_surface_count():
-			read.append(source.surface_get_arrays(i))
-		if mesh is not ArrayMesh:  # las primitivas no pasan por la GPU y pueden ser de un solo coche
-			return _own_copy(read)
-		_rest_cache[mesh] = read
-	return _own_copy(_rest_cache[mesh])
-
-
 func _own_copy(read: Array[Array]) -> Array[Array]:
 	var copy: Array[Array] = []
 	for arrays in read:
@@ -271,7 +291,7 @@ func _own_copy(read: Array[Array]) -> Array[Array]:
 
 
 ## Una caja solo tiene vértices en las esquinas: sin subdividir no puede abollarse.
-func _subdivided(box: BoxMesh) -> BoxMesh:
+static func _subdivided(box: BoxMesh) -> BoxMesh:
 	var fine := BoxMesh.new()
 	fine.size = box.size
 	fine.subdivide_width = int(box.size.x / BOX_STEP_M)

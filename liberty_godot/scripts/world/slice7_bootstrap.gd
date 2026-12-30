@@ -94,6 +94,8 @@ const MARKER_LABELS := {
 
 func _ready() -> void:
 	BezierCarBody.prewarm()
+	# load y no preload: usa GlobalSignals, que aún no existe al compilar los tests.
+	load("res://scripts/combat/explosion.gd").prewarm(self)
 	for spec in MODULES:
 		_spawn(spec[0], spec[1], spec[2])
 	_attach_parkour()

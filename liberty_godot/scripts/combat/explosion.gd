@@ -16,12 +16,19 @@ const VEHICLE_LIFT := 0.35
 ## por encima del centro de masa, así que además de subirlo lo puede volcar.
 const VEHICLE_TIP_OFFSET := 0.4
 
+## Bajo el suelo de la ciudad: el precalentamiento no se ve.
+const PREWARM_AT := Vector3(0.0, -60.0, 0.0)
+
 static var headless_test_mode: bool = false
+## Compartidos por todas las explosiones: si nadie usa el material de fuego, Godot
+## libera su shader y la siguiente explosión lo compila otra vez en plena partida.
+static var _fire: ParticleProcessMaterial = null
+static var _puff: Mesh = null
 
 
 ## Detona en `center` con el efecto completo. `source` queda inmune.
 ## `profile` permite ajustar el daño (borde, núcleo), el empuje físico y el
-## fuego en el suelo; vacío conserva el comportamiento de los cohetes.
+## fuego en el suelo. Vacío conserva el comportamiento de los cohetes.
 static func detonate(host: Node3D, center: Vector3, radius: float, damage: float,
 		source, profile := {}) -> void:
 	if host == null or not host.is_inside_tree():
@@ -51,8 +58,8 @@ static func apply_blast(host: Node3D, center: Vector3, radius: float, damage: fl
 	var results := space_state.intersect_shape(query, 48)
 
 	var seen: Dictionary = {}
-	# Los barriles detonan con `source` propio y no cuentan como el jugador;
-	# el perfil puede declararlo explícitamente y sin perfil manda `source`.
+	# Los barriles detonan con `source` propio y no cuentan como el jugador.
+	# El perfil puede declararlo explícitamente y sin perfil manda `source`.
 	var from_player := bool(profile.get("from_player", source != null))
 	for result in results:
 		var collider = result.collider
@@ -104,7 +111,7 @@ static func _push_body(body: RigidBody3D, direction: Vector3, falloff: float,
 	if body.is_in_group("vehicles"):
 		var dv := float(profile.get("vehicle_push", 0.0)) * falloff
 		if dv > 0.0:
-			# El desplazamiento global se mide desde el origen del cuerpo; en un
+			# El desplazamiento global se mide desde el origen del cuerpo. En un
 			# sedán queda sobre el centro de masa y el brazo de palanca añade par.
 			body.apply_impulse(push * body.mass * dv,
 				Vector3.UP * VEHICLE_TIP_OFFSET)
@@ -116,7 +123,13 @@ static func _push_body(body: RigidBody3D, direction: Vector3, falloff: float,
 	body.apply_central_impulse(push * force * falloff)
 
 
-## Bola de fuego, flash de luz y humo; se limpia solo.
+## Lanza una explosión solo visual fuera de la vista para dejar compilado su shader.
+## En diferido: durante la carga la raíz todavía no admite hijos. Se limpia sola.
+static func prewarm(host: Node3D) -> void:
+	spawn_effect.call_deferred(host, PREWARM_AT, 1.0)
+
+
+## Bola de fuego, flash de luz y humo. Se limpia solo.
 static func spawn_effect(host: Node3D, center: Vector3, radius: float) -> void:
 	if host == null or not host.is_inside_tree():
 		return
@@ -131,8 +144,12 @@ static func spawn_effect(host: Node3D, center: Vector3, radius: float) -> void:
 	particles.lifetime = 1.2
 	particles.explosiveness = 1.0
 	particles.amount = 80
-	particles.process_material = _fire_material()
-	ParticleFX.apply(particles, 1.6)
+	if _fire == null:
+		_fire = _fire_material()
+		ParticleFX.apply(particles, 1.6)
+		_puff = particles.draw_pass_1
+	particles.process_material = _fire
+	particles.draw_pass_1 = _puff
 	tree.root.add_child(particles)
 	particles.global_position = center
 	_spawn_flash(tree, center, radius)
