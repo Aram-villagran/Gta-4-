@@ -127,6 +127,7 @@ func _physics_process(delta: float) -> void:
 		_overspeed_time = 0.0
 	_prev_speed = speed
 	_prev_velocity = vehicle.linear_velocity
+	body.step(vehicle, speed, delta)
 	_curb.step(vehicle, _wheels, delta)
 	_update_air_control(delta)
 

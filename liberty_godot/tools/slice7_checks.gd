@@ -33,7 +33,7 @@ func _presence() -> void:
 	_check.call(_records.path().ends_with(".json"), "los récords se guardan en JSON")
 func _harbor_enter() -> void:
 	print("[31] Puerto: flotación de 4 s y hundimiento")
-	_water_car = _make_car("sedan", Vector3(360.0, -0.2, 0.0))
+	_water_car = _make_car("sedan", Vector3(360.0, -0.5, 0.0))
 	_player.global_position = Vector3(360.0, -0.6, 0.0)
 	_check.call(_harbor.is_in_water(_water_car), "el coche entra en la dársena")
 	_check.call(_harbor.floating_time(_water_car) == 0.0, "el coche flota al tocar el agua")

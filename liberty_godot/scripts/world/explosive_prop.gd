@@ -37,6 +37,7 @@ var _claimed := false
 var _from_player := false
 var _warn_delay := WARN_TIME
 var _warn_remaining := 0.0
+var _claim_frame := -1
 
 
 ## Explosiones activas ahora mismo (tope MAX_ACTIVE para proteger los FPS).
@@ -99,14 +100,16 @@ func _claim() -> void:
 	_active += 1
 	# Cuenta atrás por delta desde la reclamación: un tirón de fotograma
 	# alarga el aviso, nunca lo acorta ni comprime el desfase de la cadena.
+	# El delta del fotograma en que se reclama es tiempo anterior: no descuenta.
 	_warn_remaining = _warn_delay
+	_claim_frame = Engine.get_process_frames()
 	if DisplayServer.get_name() != "headless":
 		_spawn_warning()
 	SfxManager.play_hiss(global_position)
 
 
 func _process(delta: float) -> void:
-	if not _armed or _destroyed:
+	if not _armed or _destroyed or Engine.get_process_frames() == _claim_frame:
 		return
 	if not _claimed:
 		if not _queue.is_empty() and _queue[0] == self and _active < MAX_ACTIVE:
