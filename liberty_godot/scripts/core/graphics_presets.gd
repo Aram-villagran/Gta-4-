@@ -24,19 +24,23 @@ const IDS: Array[String] = ["baja", "media", "alta"]
 ## "baja" a 0.58 para seguir siendo la más ligera. Sin A/B todavía.
 const PRESETS := {
 	"baja": {
-		"scale": 0.58, "smaa": false, "lod": 1.75, "volumetric": false,
-		"fog": true, "glow": true, "ssao": false, "shadow_mode": 0,
-		"shadow_distance": 40.0, "shadow_filter": 0, "sun_angle": 0.0, "far": 240.0,
+		"scale": 0.55, "lod": 1.75, "volumetric": false, "fog": true, "glow": true,
+		"ssao": false, "ssil": false, "sdfgi": false, "fsr": false, "shadow_mode": 1,
+		"shadow_distance": 90.0, "shadow_filter": 1, "sun_angle": 0.0, "far": 14000.0,
 	},
+	# Gráfica integrada (Radeon Graphics del Ryzen 7 7730U): 6.2 ms de GPU a 1080p.
+	# SSIL (+2.5 ms) y SDFGI (+1.6 a +4 ms) no caben: los suplen la oclusión horneada
+	# en vértices y la luz del cielo HDR.
 	"media": {
-		"scale": 0.62, "smaa": false, "lod": 1.25, "volumetric": false,
-		"fog": true, "glow": true, "ssao": false, "shadow_mode": 1,
-		"shadow_distance": 50.0, "shadow_filter": 1, "sun_angle": 0.0, "far": 320.0,
+		"scale": 0.67, "lod": 1.0, "volumetric": false, "fog": true, "glow": true,
+		"ssao": true, "ssil": false, "sdfgi": false, "fsr": false, "shadow_mode": 2,
+		"shadow_distance": 130.0, "shadow_filter": 1, "sun_angle": 0.0, "far": 14000.0,
 	},
+	# Gráfica dedicada: todos los efectos.
 	"alta": {
-		"scale": 0.75, "smaa": true, "lod": 1.0, "volumetric": true,
-		"fog": true, "glow": true, "ssao": false, "shadow_mode": 1,
-		"shadow_distance": 55.0, "shadow_filter": 1, "sun_angle": 1.2, "far": 400.0,
+		"scale": 1.0, "lod": 1.0, "volumetric": true, "fog": true, "glow": true,
+		"ssao": true, "ssil": true, "sdfgi": true, "fsr": true, "shadow_mode": 2,
+		"shadow_distance": 130.0, "shadow_filter": 3, "sun_angle": 0.5, "far": 14000.0,
 	},
 }
 
@@ -48,9 +52,9 @@ static var current := DEFAULT
 static func load_id() -> String:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
-		return DEFAULT
-	var id := str(cfg.get_value("graphics", "preset", DEFAULT))
-	return id if PRESETS.has(id) else DEFAULT
+		return automatic()
+	var id := str(cfg.get_value("graphics", "preset", automatic()))
+	return id if PRESETS.has(id) else automatic()
 
 
 static func save_id(id: String) -> void:
@@ -64,18 +68,17 @@ static func save_id(id: String) -> void:
 
 ## Aplica el preset en caliente. Todo es opcional: si falta la escena, el
 ## entorno o la cámara (herramientas, arranques raros), se omite esa parte.
-## SSR, SSIL, SDFGI y SSAO quedan apagados en todos los presets (la iGPU no los
-## paga). No toca densidades de niebla ni energía/sombra on-off de sol y luna:
+## No toca densidades de niebla ni energía/sombra on-off de sol y luna:
 ## las escribe DayNight cuando cambia la hora.
 static func apply(tree: SceneTree, viewport: Viewport, id: String) -> void:
 	current = id if PRESETS.has(id) else DEFAULT
 	var preset: Dictionary = PRESETS[current]
 	if viewport != null:
 		viewport.scaling_3d_scale = preset.scale
-		viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		viewport.scaling_3d_mode = (Viewport.SCALING_3D_MODE_FSR if preset.fsr
+				else Viewport.SCALING_3D_MODE_BILINEAR)
 		viewport.msaa_3d = Viewport.MSAA_DISABLED
-		viewport.screen_space_aa = (Viewport.SCREEN_SPACE_AA_SMAA if preset.smaa
-				else Viewport.SCREEN_SPACE_AA_DISABLED)
+		viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 		viewport.use_taa = false
 		viewport.mesh_lod_threshold = preset.lod
 		var camera := viewport.get_camera_3d()
@@ -90,13 +93,32 @@ static func apply(tree: SceneTree, viewport: Viewport, id: String) -> void:
 		env.volumetric_fog_enabled = preset.volumetric
 		env.fog_enabled = preset.fog
 		env.glow_enabled = preset.glow
-		env.ssao_enabled = false
 		env.ssr_enabled = false
-		env.ssil_enabled = false
-		env.sdfgi_enabled = false
+		_apply_indirect(env, preset)
 	for group in ["sun", "moon"]:
 		var light := tree.get_first_node_in_group(group) as DirectionalLight3D
 		if light != null:
 			light.directional_shadow_mode = preset.shadow_mode
 			light.directional_shadow_max_distance = preset.shadow_distance
 			light.light_angular_distance = preset.sun_angle
+
+
+## Preset que corresponde a esta gráfica si nadie ha elegido otro en el menú.
+static func automatic() -> String:
+	var kind := RenderingServer.get_video_adapter_type()
+	return "alta" if kind == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU else "media"
+
+
+static func _apply_indirect(env: Environment, preset: Dictionary) -> void:
+	env.ssao_enabled = preset.ssao
+	env.ssil_enabled = preset.ssil
+	env.sdfgi_enabled = preset.sdfgi
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 2.4
+	env.sdfgi_cascades = 3
+	env.sdfgi_min_cell_size = 0.4
+	env.sdfgi_use_occlusion = true
+	RenderingServer.environment_set_ssao_quality(
+			RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, true, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssil_quality(
+			RenderingServer.ENV_SSIL_QUALITY_LOW, true, 0.5, 4, 50.0, 300.0)

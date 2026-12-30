@@ -1,12 +1,14 @@
 extends Node
 ## Ciclo solar de 8 minutos reales (480 s): 4,5 min de día/atardecer y
 ## 3,5 min de noche/amanecer, empezando de día. Interpola el sol, la luna,
-## el cielo procedural, la niebla y la luz ambiental. Expone `night_factor`
+## el cielo de fotografías, la niebla y la luz ambiental. Expone `night_factor`
 ## para que faros, farolas y neones se enciendan al anochecer.
 
 signal phase_changed(night: bool)
 
 const LightWaves := preload("res://scripts/world/light_waves.gd")
+const CorridorSky := preload("res://scripts/corridor/corridor_sky.gd")
+const WorldMaterial := preload("res://scripts/corridor/corridor_material.gd")
 
 const DAY_LENGTH := 480.0
 const DUSK_START := 210.0
@@ -18,7 +20,7 @@ const DAWN_END := 470.0
 const LIGHTS_ON := (DUSK_START + NIGHT_START) * 0.5
 const LIGHTS_OFF := (DAWN_START + DAWN_END) * 0.5
 ## Cambio mínimo del factor solar para reescribir cielo, entorno y luces. Cada
-## escritura al ProceduralSkyMaterial recalcula su radiancia en GPU (~2,4 ms en
+## escritura al material del cielo recalcula su radiancia en GPU (~2,4 ms en
 ## la iGPU), así que de día y de noche (factor fijo) no se escribe nada.
 const SUN_EPSILON := 0.004
 
@@ -33,20 +35,12 @@ const SUN_LOOK_EPSILON := 0.015
 
 const MOON_COLOR := Color(0.62, 0.72, 1.0)
 
-const DAY_TOP := Color(0.22, 0.48, 0.88)
-const DAY_HORIZON := Color(0.68, 0.82, 0.94)
-const DAY_GROUND_BOTTOM := Color(0.12, 0.13, 0.14)
-const DAY_GROUND_HORIZON := Color(0.55, 0.6, 0.66)
-const NIGHT_TOP := Color(0.015, 0.02, 0.06)
-const NIGHT_HORIZON := Color(0.1, 0.11, 0.18)
-const NIGHT_GROUND_BOTTOM := Color(0.01, 0.01, 0.02)
-const NIGHT_GROUND_HORIZON := Color(0.08, 0.08, 0.12)
-const SUNSET_HORIZON := Color(0.96, 0.5, 0.26)
-
 const DAY_AMBIENT := Color(0.55, 0.62, 0.75)
 const NIGHT_AMBIENT := Color(0.34, 0.4, 0.56)
 const DAY_FOG := Color(0.62, 0.7, 0.82)
-const NIGHT_FOG := Color(0.36, 0.4, 0.52)
+const NIGHT_FOG := Color(0.16, 0.19, 0.28)
+## Niebla por metro de día y de noche: a 10 km quedan las sierras veladas, no tapadas.
+const FOG_DENSITY := Vector2(0.00009, 0.00013)
 
 var day_length := DAY_LENGTH
 var time_of_day := 0.0
@@ -58,7 +52,7 @@ var district := "Centro"
 var _sun: DirectionalLight3D = null
 var _moon: DirectionalLight3D = null
 var _environment: Environment = null
-var _sky: ProceduralSkyMaterial = null
+var _sky: CorridorSky = null
 var _lights := LightWaves.new()
 ## Carácter del barrio: ver set_mood().
 var _mood_fog := 1.0
@@ -217,11 +211,10 @@ func _bind_scene() -> void:
 		if world_env != null:
 			_environment = world_env.environment
 			_applied_sun = -1.0
-	if _environment != null and _sky == null and _environment.sky != null:
-		var material := _environment.sky.sky_material
-		if material is ProceduralSkyMaterial:
-			_sky = material
-			_applied_sun = -1.0
+	if _environment != null and _sky == null:
+		_sky = CorridorSky.new()
+		_sky.install(_environment)
+		_applied_sun = -1.0
 
 
 ## Luces marcadas en la escena con el grupo "night_lights" (los grupos de un
@@ -235,16 +228,9 @@ func _on_node_added(node: Node) -> void:
 
 
 func _apply_sky(sun: float) -> void:
-	var night_amount := 1.0 - sun
-	var sunset := 4.0 * sun * night_amount
+	WorldMaterial.set_night(1.0 - sun)
 	if _sky != null:
-		_sky.sky_top_color = DAY_TOP.lerp(NIGHT_TOP, night_amount)
-		_sky.sky_horizon_color = DAY_HORIZON.lerp(NIGHT_HORIZON, night_amount) \
-			.lerp(SUNSET_HORIZON, sunset * 0.75)
-		_sky.ground_bottom_color = DAY_GROUND_BOTTOM.lerp(NIGHT_GROUND_BOTTOM, night_amount)
-		_sky.ground_horizon_color = DAY_GROUND_HORIZON.lerp(NIGHT_GROUND_HORIZON, night_amount)
-		_sky.sky_energy_multiplier = lerpf(1.0, 0.7, night_amount)
-		_sky.ground_energy_multiplier = lerpf(0.9, 0.5, night_amount)
+		_sky.apply(sun, clampf(_mood_fog - 1.0, 0.0, 1.0))
 
 
 func _apply_environment(night_amount: float) -> void:
@@ -256,9 +242,9 @@ func _apply_environment(night_amount: float) -> void:
 	_environment.ambient_light_energy = lerpf(0.45, 1.05, night_amount) * _mood_light
 	_environment.fog_light_color = _dusk_tint(
 		DAY_FOG.lerp(NIGHT_FOG, night_amount), sunset) * _mood_tone
-	_environment.fog_light_energy = lerpf(0.35, 0.7, night_amount)
-	_environment.fog_density = lerpf(0.0025, 0.0055, night_amount) * _mood_fog
-	_environment.volumetric_fog_density = lerpf(0.006, 0.015, night_amount) * _mood_fog
+	_environment.fog_light_energy = lerpf(1.0, 0.45, night_amount)
+	_environment.fog_density = lerpf(FOG_DENSITY.x, FOG_DENSITY.y, night_amount) * _mood_fog
+	_environment.volumetric_fog_density = lerpf(0.0008, 0.0016, night_amount) * _mood_fog
 
 
 func _apply_sun_and_moon(sun: float) -> void:

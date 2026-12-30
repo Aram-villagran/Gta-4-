@@ -1,9 +1,10 @@
 extends RefCounted
-## Grafo navegable de toda la ciudad sobre AStar3D: un nodo por cruce de la
-## cuadrícula de city_config.gd y dos aristas dirigidas entre cruces vecinos,
-## cada una con su velocidad permitida. La persecución policial, los bloqueos y
-## el tráfico sacan sus rutas de aquí.
+## Grafo navegable de todo el corredor sobre AStar3D. Los nodos y las aristas
+## salen de la tabla de vialidades (corridor_graph.gd) y cada arista guarda su
+## velocidad permitida. La persecución policial, los bloqueos y el tráfico sacan
+## sus rutas de aquí.
 
+const CorridorGraph := preload("res://scripts/corridor/corridor_graph.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const RoadGraphIndex := preload("res://scripts/world/road_graph_index.gd")
 
@@ -16,138 +17,29 @@ const BLOCKADE_MIN := 65.0
 const BLOCKADE_MAX := 95.0
 const BLOCKADE_IDEAL := 80.0
 ## Radio de búsqueda: un cruce a 95 m por delante cabe aunque quede a un lado.
-const BLOCKADE_REACH := BLOCKADE_MAX + CityConfig.PITCH * 0.5
-## Velocidad permitida (m/s) en cada sentido de las calles. Las avenidas
-## este-oeste van más rápidas que las travesías norte-sur.
+const BLOCKADE_REACH := BLOCKADE_MAX + 25.0
+## Velocidad de referencia (m/s) de avenidas y calles.
 const SPEED_EAST_WEST := 16.0
 const SPEED_NORTH_SOUTH := 11.0
-
-## Índices de todas las calles: una más que manzanas por cada eje.
-const STREET_X_MIN := CityConfig.COLS_MIN
-const STREET_X_MAX := CityConfig.COLS_MAX + 1
-const STREET_Z_MIN := CityConfig.ROWS_MIN
-const STREET_Z_MAX := CityConfig.ROWS_MAX + 1
-const STREET_COLUMNS := STREET_X_MAX - STREET_X_MIN + 1
-const STREET_ROWS := STREET_Z_MAX - STREET_Z_MIN + 1
-const POINT_COUNT := STREET_COLUMNS * STREET_ROWS
+## Salidas a partir de las cuales un nodo es un cruce y no un punto de paso.
+const JUNCTION_EXITS := 3
 
 static var _graph: AStar3D = null
-static var _points: Array[Vector3] = []
-static var _speeds: Dictionary = {}
-## Cruces utilizables: el grafo es fijo, así que se calculan una sola vez.
+## Nodos del grafo: es fijo, así que la lista se calcula una sola vez.
 static var _crossings: Array[Vector3] = []
 
 
-## Grafo construido una sola vez con todos los cruces de la ciudad.
+## Grafo construido una sola vez con todas las vialidades del corredor.
 static func graph() -> AStar3D:
-	if _graph != null:
-		return _graph
-	var astar := AStar3D.new()
-	_points.clear()
-	for xi in range(STREET_X_MIN, STREET_X_MAX + 1):
-		for zi in range(STREET_Z_MIN, STREET_Z_MAX + 1):
-			var id := _id(xi, zi)
-			var point := Vector3(
-				CityConfig.STREET_X0 + float(xi) * CityConfig.PITCH,
-				CityConfig.ROAD_Y,
-				CityConfig.STREET_Z0 + float(zi) * CityConfig.PITCH)
-			astar.add_point(id, point)
-			_points.append(point)
-	_link(astar)
-	_graph = astar
+	if _graph == null:
+		var astar := AStar3D.new()
+		CorridorGraph.fill(astar)
+		_graph = astar
 	return _graph
 
 
-## Aristas de un solo sentido en ambos sentidos: la velocidad puede diferir en
-## el futuro sin cambiar el grafo.
-static func _link(astar: AStar3D) -> void:
-	_speeds.clear()
-	for xi in range(STREET_X_MIN, STREET_X_MAX + 1):
-		for zi in range(STREET_Z_MIN, STREET_Z_MAX + 1):
-			var id := _id(xi, zi)
-			if xi < STREET_X_MAX:
-				_connect(astar, id, _id(xi + 1, zi), SPEED_EAST_WEST)
-			if zi < STREET_Z_MAX:
-				_connect(astar, id, _id(xi, zi + 1), SPEED_NORTH_SOUTH)
-
-
-static func _connect(astar: AStar3D, from_id: int, to_id: int, speed: float) -> void:
-	# La lámina del puerto no tiene colisión: una calle que la cruce hundiría a
-	# los coches, así que esa arista no existe y las rutas la rodean.
-	if _over_water(_points[from_id], _points[to_id]):
-		return
-	astar.connect_points(from_id, to_id, false)
-	astar.connect_points(to_id, from_id, false)
-	_speeds[_edge_key(from_id, to_id)] = speed
-	_speeds[_edge_key(to_id, from_id)] = speed
-
-
-## ¿El segmento entre dos cruces toca la bahía (x 330..470, |z| <= 110)? Las
-## calles van alineadas con los ejes, así que comparar la caja que envuelve
-## ambos puntos con el rectángulo del agua basta para descartar el tramo.
-static func _over_water(a: Vector3, b: Vector3) -> bool:
-	var min_x := minf(a.x, b.x)
-	var max_x := maxf(a.x, b.x)
-	var min_z := minf(a.z, b.z)
-	var max_z := maxf(a.z, b.z)
-	return max_x >= CityConfig.HARBOR_WATER_X and min_x <= CityConfig.HARBOR_MAX_X \
-		and max_z >= -CityConfig.HARBOR_HALF_Z and min_z <= CityConfig.HARBOR_HALF_Z
-
-
-static func _id(xi: int, zi: int) -> int:
-	return (xi - STREET_X_MIN) * STREET_ROWS + (zi - STREET_Z_MIN)
-
-
-static func _edge_key(from_id: int, to_id: int) -> int:
-	return from_id * POINT_COUNT + to_id
-
-
-## ¿El nodo es una salida válida? Ni cae en la bahía ni quedó aislado al
-## descartar las aristas que la cruzan.
-static func _usable(astar: AStar3D, id: int) -> bool:
-	if astar.get_point_connections(id).is_empty():
-		return false
-	return not CityConfig.over_water(astar.get_point_position(id), 1.0)
-
-
-## Id del cruce seco con conexiones más cercano a una posición.
-static func _nearest_dry_id(position3: Vector3) -> int:
-	var ids := RoadGraphIndex.nearest(graph(), position3, 1)
-	return ids[0] if not ids.is_empty() else -1
-
-
-## Nodo de la ciudad más cercano a un punto, limitado a los bordes. Si el
-## redondeo cae en agua o en un nodo aislado, prueba la vecindad y, si hace
-## falta, recorre todo el grafo.
 static func _nearest_id(position3: Vector3) -> int:
-	var astar := graph()
-	var xi := clampi(roundi((position3.x - CityConfig.STREET_X0) / CityConfig.PITCH),
-		STREET_X_MIN, STREET_X_MAX)
-	var zi := clampi(roundi((position3.z - CityConfig.STREET_Z0) / CityConfig.PITCH),
-		STREET_Z_MIN, STREET_Z_MAX)
-	var rounded := _id(xi, zi)
-	if _usable(astar, rounded):
-		return rounded
-	var reference := Vector3(position3.x, CityConfig.ROAD_Y, position3.z)
-	var best_id := -1
-	var best_dist := INF
-	for dx in range(-2, 3):
-		for dz in range(-2, 3):
-			var nx := xi + dx
-			var nz := zi + dz
-			if nx < STREET_X_MIN or nx > STREET_X_MAX \
-					or nz < STREET_Z_MIN or nz > STREET_Z_MAX:
-				continue
-			var candidate := _id(nx, nz)
-			if not _usable(astar, candidate):
-				continue
-			var dist := astar.get_point_position(candidate).distance_to(reference)
-			if dist < best_dist:
-				best_dist = dist
-				best_id = candidate
-	if best_id >= 0:
-		return best_id
-	return _nearest_dry_id(position3)
+	return RoadGraphIndex.nearest(graph(), position3, 1)[0]
 
 
 ## Lista compartida de solo lectura: iterarla no asigna memoria.
@@ -156,48 +48,46 @@ static func crossings() -> Array[Vector3]:
 		return _crossings
 	var astar := graph()
 	for id in astar.get_point_count():
-		if _usable(astar, id):
-			_crossings.append(astar.get_point_position(id))
+		_crossings.append(astar.get_point_position(id))
 	_crossings.make_read_only()
 	return _crossings
 
 
-## Cruce seco con conexiones más cercano a un punto, ignorando la altura.
+## Nodo vial más cercano a un punto, ignorando la altura.
 static func nearest_crossing(point: Vector3) -> Vector3:
-	var astar := graph()
-	var id := _nearest_dry_id(point)
-	if id < 0:
-		return astar.get_point_position(_id(STREET_X_MIN, STREET_Z_MIN))
-	return astar.get_point_position(id)
+	return graph().get_point_position(_nearest_id(point))
 
 
-## Velocidad permitida de la arista dirigida entre los cruces más cercanos a
+## ¿El nodo más cercano es un cruce de calles? Los puntos de paso de un tramo
+## largo y las vueltas sin cruce responden que no: ahí nadie se detiene.
+static func is_junction(point: Vector3) -> bool:
+	var id := _nearest_id(point)
+	return CorridorGraph.exits[id] >= JUNCTION_EXITS
+
+
+## Velocidad permitida de la arista dirigida entre los nodos más cercanos a
 ## cada posición. Devuelve 0 si no hay arista entre ellos.
 static func edge_speed(from: Vector3, to: Vector3) -> float:
-	graph()
-	return float(_speeds.get(_edge_key(_nearest_id(from), _nearest_id(to)), 0.0))
+	var from_id := _nearest_id(from)
+	var key := CorridorGraph.edge_key(from_id, _nearest_id(to))
+	return float(CorridorGraph.speeds.get(key, 0.0))
 
 
-## ¿El punto cae sobre un cruce con la tolerancia dada en cada eje?
+## ¿El punto cae sobre un cruce de calles con la tolerancia dada en cada eje?
 static func near_crossing(position3: Vector3, tolerance: float) -> bool:
-	var xi := clampi(roundi((position3.x - CityConfig.STREET_X0) / CityConfig.PITCH),
-		STREET_X_MIN, STREET_X_MAX)
-	var zi := clampi(roundi((position3.z - CityConfig.STREET_Z0) / CityConfig.PITCH),
-		STREET_Z_MIN, STREET_Z_MAX)
-	var x := CityConfig.STREET_X0 + float(xi) * CityConfig.PITCH
-	var z := CityConfig.STREET_Z0 + float(zi) * CityConfig.PITCH
-	return absf(position3.x - x) < tolerance and absf(position3.z - z) < tolerance
+	var id := _nearest_id(position3)
+	var node := graph().get_point_position(id)
+	return CorridorGraph.exits[id] >= JUNCTION_EXITS \
+		and absf(position3.x - node.x) < tolerance and absf(position3.z - node.z) < tolerance
 
 
-## Cruce vecino al que apunta un rumbo desde el cruce más cercano. `avoid` es
-## el cruce del que se viene: se evita la media vuelta salvo que sea la única
+## Nodo vecino al que apunta un rumbo desde el nodo más cercano. `avoid` es el
+## nodo del que se viene: se evita la media vuelta salvo que sea la única
 ## salida.
 static func next_crossing(from: Vector3, heading: Vector3,
 		avoid: Vector3 = Vector3.INF) -> Vector3:
 	var astar := graph()
 	var id := _nearest_id(from)
-	if not _usable(astar, id):
-		id = _nearest_dry_id(from)
 	var origin := astar.get_point_position(id)
 	var direction := Vector3(heading.x, 0.0, heading.z)
 	if direction.length() < 0.01:
@@ -215,9 +105,7 @@ static func next_crossing(from: Vector3, heading: Vector3,
 			best_score = score
 			best_id = target
 	if best_id < 0:
-		if avoid == Vector3.INF:
-			return origin
-		return next_crossing(from, heading)
+		return origin if avoid == Vector3.INF else next_crossing(from, heading)
 	return astar.get_point_position(best_id)
 
 
