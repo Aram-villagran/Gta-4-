@@ -10,6 +10,13 @@ func freeze(tree: SceneTree, except: Node = null) -> void:
 		if node == except or node.process_mode == Node.PROCESS_MODE_DISABLED: continue
 		node.process_mode = Node.PROCESS_MODE_DISABLED
 		_frozen.append(node)
+## Duerme a los transeúntes y al clima ya presentes hasta thaw(): el disparo de un pandillero hostil o una
+## tormenta espontánea harían huir al peatón de la prueba. Llamar antes de crear los propios.
+func calm(tree: SceneTree) -> void:
+	for node in tree.get_nodes_in_group(&"pedestrians") + tree.get_nodes_in_group(&"weather_system"):
+		if node.process_mode == Node.PROCESS_MODE_DISABLED: continue
+		node.process_mode = Node.PROCESS_MODE_DISABLED
+		_frozen.append(node)
 ## Peatón que elige el juego sin que un transeúnte ambiental se cuele más cerca que el de la prueba.
 func nearest_alone(tree: SceneTree, npc, player: Node3D, keep: Array[Node]) -> Node3D:
 	for ped in tree.get_nodes_in_group(npc.GROUP) + tree.get_nodes_in_group(npc.FIGURANTS):

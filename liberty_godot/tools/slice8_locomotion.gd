@@ -120,6 +120,7 @@ func npc_spawn_step() -> void:
 	_check.call(_npc != null, "el mundo monta NpcInteraction")
 	if _npc == null or _player == null: return
 	_traffic.freeze(_tree)  # que ningún coche atropelle al peatón de la prueba
+	_traffic.calm(_tree)  # ni un disparo o una tormenta ambiental lo haga huir
 	_ws.select_slot(WeaponSlots.UNARMED)
 	_a = _spawn(_front(1.2))
 func npc_talk_step() -> void:
