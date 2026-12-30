@@ -19,6 +19,15 @@ const HALF_HEIGHT := 0.72
 const DENT_VIEW_M := 60.0
 ## Tramo máximo de chapa sin vértices al subdividir una caja.
 const BOX_STEP_M := 0.3
+## Cada cuánto se revisan la suciedad y los arañazos de la pintura.
+const WEAR_STEP_S := 0.25
+const PAINTED_NODES: Array[NodePath] = [^"Chassis", ^"BezierShell", ^"BodyShell"]
+const DISTRICT_NAMES := {
+	DistrictEconomySolver.CENTRO: "Centro",
+	DistrictEconomySolver.RESIDENCIAL: "Residencial",
+	DistrictEconomySolver.INDUSTRIAL: "Industrial",
+	DistrictEconomySolver.PUERTO: "Puerto",
+}
 const ENGINE_PROPERTIES: Array[StringName] = [&"engine_factor", &"engine_force_factor"]
 
 ## Vértices en reposo de las mallas compartidas: leerlos de la GPU cuesta milisegundos.
@@ -29,6 +38,9 @@ var glass: PackedFloat32Array = VehicleGlassState.create_glass_stress()
 var steer_pull := 0.0
 ## Potencia que deja el agua: 1 en seco, 0 con el motor inundado.
 var water_power := 1.0
+var wear := VehicleSurfaceWearController.new()
+var _painted: Array[GeometryInstance3D] = []
+var _wear_time := 0.0
 var _half := Vector3(0.95, HALF_HEIGHT, 2.25)
 var _shells: Array[Dictionary] = []
 var _engine_property := &""
@@ -55,6 +67,7 @@ func hit(vehicle: Node3D, change: Vector3) -> void:
 	var impulse := BASE_IMPULSE + excess * IMPULSE_PER_MPS
 	var point := _contact(push, excess)
 	VehicleZoneDamage.apply_impact_impulse(zones, point, impulse, _half)
+	_scratch(vehicle)
 	var glass_impulse := BASE_IMPULSE + excess * IMPULSE_PER_MPS * GLASS_GAIN
 	var shattered: int = VehicleGlassState.apply_impact_to_glass(
 		glass, point, glass_impulse, _half)
@@ -77,6 +90,40 @@ func repair(vehicle: Node3D) -> void:
 		if is_instance_valid(shell["node"]):
 			shell["node"].mesh = shell["original"]
 	_shells.clear()
+	wear.reset_clean()
+	_push_wear(vehicle)
+
+
+## Ensucia la pintura según el barrio y la velocidad.
+func step(vehicle: Node3D, speed: float, delta: float) -> void:
+	_wear_time += delta
+	if _wear_time < WEAR_STEP_S:
+		return
+	var at := vehicle.global_position
+	var district: int = DistrictEconomySolver.district_at(at.x, at.z)
+	wear.step_wear(speed, DISTRICT_NAMES.get(district, "Centro"), _wear_time)
+	_wear_time = 0.0
+	_push_wear(vehicle)
+
+
+## Las seis zonas de daño pasan a arañazos: el capó cuenta como morro y el maletero
+## como zaga, y cada costado raya su lado delante y detrás.
+func _scratch(vehicle: Node3D) -> void:
+	var left := zones[VehicleZoneDamage.Zone.LEFT_SIDE]
+	var right := zones[VehicleZoneDamage.Zone.RIGHT_SIDE]
+	var nose := maxf(zones[VehicleZoneDamage.Zone.FRONT_BUMPER], zones[VehicleZoneDamage.Zone.HOOD_ENGINE])
+	var tail := maxf(zones[VehicleZoneDamage.Zone.REAR_BUMPER], zones[VehicleZoneDamage.Zone.TRUNK])
+	wear.set_zone_damages(left, nose, right, left, tail, right)
+	_push_wear(vehicle)
+
+
+func _push_wear(vehicle: Node3D) -> void:
+	_painted.clear()
+	for path in PAINTED_NODES:
+		var node := vehicle.get_node_or_null(path) as GeometryInstance3D
+		if node != null:
+			_painted.append(node)
+	wear.apply_to_material(_painted)
 
 
 ## Punto de la caja opuesto al empuje. Cuanto más fuerte, más arriba: un toque se queda

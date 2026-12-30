@@ -116,8 +116,12 @@ func _check_traffic_brake_releases() -> void:
 	car.set("_state", "drive")
 	car.set("_braking", true)
 	car.set("_state_timer", 0.0)
+	# Sin rumbo no hay parada de cruce: junto a uno, el coche frena con razón.
+	var waypoint: Vector3 = car.get("_next_waypoint")
+	car.set("_next_waypoint", Vector3.INF)
 	car.call("_update_state", 0.0)
 	var braking: bool = bool(car.get("_braking"))
+	car.set("_next_waypoint", waypoint)
 	sensor.target_position = reach
 	sensor.enabled = was_enabled
 	sensor.force_raycast_update()

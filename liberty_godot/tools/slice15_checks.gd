@@ -25,8 +25,7 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_district = district
 	_check = check_cb
 
-func finished() -> bool:
-	return _done
+func finished() -> bool: return _done
 
 func advance(_delta: float) -> void:
 	if _started or _check.is_null():
@@ -149,9 +148,9 @@ func _chassis() -> void:
 			"%s: en curva a la izquierda se inclina hacia fuera %.2f° (tope %.1f°)"
 			% [m, rad_to_deg(c.roll()), rad_to_deg(float(p["roll_max"]))])
 		c.free()
-	var ls: Dictionary = stat["ls400"]
-	var co: Dictionary = stat["corolla"]
-	var gt: Dictionary = stat["aston_gt"]
+	_chassis_ranking(stat["ls400"], stat["corolla"], stat["aston_gt"])
+
+func _chassis_ranking(ls: Dictionary, co: Dictionary, gt: Dictionary) -> void:
 	_check.call(ls["peak"] > co["peak"] and co["peak"] > gt["peak"],
 		"recorrido de cabeceo ls400 %.2f° > corolla %.2f° > aston_gt %.2f°"
 		% [rad_to_deg(ls["peak"]), rad_to_deg(co["peak"]), rad_to_deg(gt["peak"])])
@@ -231,12 +230,12 @@ func _car_hooks() -> void:
 		collider_ok = collider_ok and not (node is CollisionShape3D or node is VehicleWheel3D)
 	_check.call(collider_ok, "la suspensión visual no mueve colisionadores ni ruedas")
 	_check.call(car.get("_assist") != null, "el tráfico conduce con SteerAssist")
-	var paint: Material = null
+	_car_paint(car)
+	car.queue_free()
+
+func _car_paint(car: Node3D) -> void:
 	var shell := car.get_node_or_null("Chassis") as MeshInstance3D
-	if shell != null and shell.mesh != null:
-		paint = shell.get_active_material(0)
-		if paint == null and shell.mesh is PrimitiveMesh:
-			paint = (shell.mesh as PrimitiveMesh).material
+	var paint: Material = shell.get_active_material(0) if shell != null and shell.mesh != null else null
 	_check.call(paint is ShaderMaterial and (paint as ShaderMaterial).shader == AS.shader(),
 		"la carrocería usa la pintura automotriz compartida")
 	var surfaces := 0
@@ -252,16 +251,15 @@ func _car_hooks() -> void:
 	print("  info superficies del ls400 (≈ draw calls): %d, %d con pintura automotriz" % [surfaces, painted])
 	_check.call(painted >= 1 and passes == 0,
 		"la pintura sustituye 1:1 el material de %d paneles y ninguna superficie lleva next_pass" % painted)
-	car.queue_free()
 
 ## [153] AutomotiveShader: compila, comparte material y no añade pases.
 func _shader() -> void:
 	print("[153] 5D: pintura PBR automotriz y asfalto mojado")
 	var names: Array = AS.shader().get_shader_uniform_list().map(func(u): return String(u["name"]))
-	var wanted := ["albedo_color", "fresnel_amount", "flake_amount", "wear", "wetness", "night"]
+	var wanted := ["u_base_color", "u_clearcoat", "u_flake_strength", "wear", "wetness", "night"]
 	_check.call(wanted.all(func(n): return names.has(n)),
-		"el shader automotriz compila con %d uniforms (Fresnel, escama, desgaste, lluvia, noche)" % names.size())
-	var code: String = AS.SHADER_CODE
+		"el shader automotriz compila con %d uniforms (laca, escama, desgaste, lluvia, noche)" % names.size())
+	var code: String = AS.shader().code
 	_check.call(not code.contains("ALPHA") and not code.contains("hint_screen_texture") and not code.contains("hint_depth_texture"),
 		"opaco y sin leer pantalla ni profundidad: sin pases extra ni SSR")
 	var base := {"color": Color(0.55, 0.1, 0.12), "finish": 1.0}
@@ -271,17 +269,20 @@ func _shader() -> void:
 	var worn: ShaderMaterial = AS.paint({"color": base["color"], "finish": 0.4}, "aston_gt")
 	_check.call(a == b and a.next_pass == null and a.shader == c.shader,
 		"coches iguales comparten material, sin next_pass y un único Shader (%d pinturas en caché)" % AS.cache_size())
-	_check.call(float(a.get_shader_parameter("flake_amount")) > float(c.get_shader_parameter("flake_amount")),
+	_check.call(float(a.get_shader_parameter("u_flake_strength")) > float(c.get_shader_parameter("u_flake_strength")),
 		"el aston_gt lleva más escama metálica que el corolla")
 	_check.call(float(worn.get_shader_parameter("wear")) > 0.8 and float(a.get_shader_parameter("wear")) == 0.0
-		and float(worn.get_shader_parameter("roughness_amount")) > float(a.get_shader_parameter("roughness_amount"))
-		and float(worn.get_shader_parameter("fresnel_amount")) < float(a.get_shader_parameter("fresnel_amount")),
-		"el desgaste del barrio (finish 0,4) sube la rugosidad y apaga el Fresnel")
+		and float(worn.get_shader_parameter("u_roughness")) > float(a.get_shader_parameter("u_roughness"))
+		and float(worn.get_shader_parameter("u_clearcoat")) < float(a.get_shader_parameter("u_clearcoat")),
+		"el desgaste del barrio (finish 0,4) sube la rugosidad y apaga la laca")
 	var prev := Vector2(AS.wetness(), AS.night())
 	AS.set_environment(1.0, 1.0)
 	_check.call(float(a.get_shader_parameter("wetness")) == 1.0 and float(worn.get_shader_parameter("night")) == 1.0,
 		"lluvia y noche llegan a todas las pinturas de la caché")
 	AS.set_environment(prev.x, prev.y)
+	_asphalt()
+
+func _asphalt() -> void:
 	var asphalt := PbrMaterials.asphalt()
 	var keep := Vector2(PbrMaterials._wet_amount, PbrMaterials._night_amount)
 	var spec := []

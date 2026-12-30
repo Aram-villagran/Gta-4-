@@ -247,7 +247,8 @@ func is_in_water(node) -> bool:
 	if node == null or not (node is Node3D) or not is_instance_valid(node):
 		return false
 	var position3: Vector3 = node.global_position
-	return _inside_xz(position3) and position3.y <= water_surface_y()
+	return _inside_xz(position3) and position3.y <= HarborWaveSolver.sample_water_height(
+		position3.x, position3.z, _time, _shore_x())
 
 func floating_time(node) -> float:
 	if node == null or not (node is Node3D) or not is_instance_valid(node):
