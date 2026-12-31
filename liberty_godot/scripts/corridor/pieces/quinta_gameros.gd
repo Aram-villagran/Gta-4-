@@ -67,7 +67,7 @@ static func _techo(f: F, e: Dictionary, lod: int) -> void:
 		f.box(Vector3(x, y + 6.0, CASA.z), Vector3(1.6, 3.6, 1.0), "b")
 
 
-## Buharda de ojo de buey con copete curvo; la central es mayor.
+## Buharda de ojo de buey con copete curvo, la central es mayor.
 static func _buharda(f: F, e: Dictionary, p: Vector3, mayor: float) -> void:
 	var a := 1.2 + mayor * 0.7
 	var h := 2.5 + mayor * 0.9

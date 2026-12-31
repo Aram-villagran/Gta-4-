@@ -18,7 +18,7 @@ static func losa(f: F, r: Rect2, y: float) -> void:
 	C.encima(f, r.position.x, r.end.x, y, r.position.y, r.end.y)
 
 
-## Piso enlosado; de cerca lleva una retícula de bandas de cantera cada `modulo` metros.
+## Piso enlosado, de cerca lleva una retícula de bandas de cantera cada `modulo` metros.
 static func piso(f: F, r: Rect2, lod: int, modulo := 9.0) -> void:
 	f.ambient(0.95, 0.95)
 	f.paint(F.Layer.SIDEWALK, LOSA)

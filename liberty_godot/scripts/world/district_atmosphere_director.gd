@@ -5,6 +5,7 @@ extends Node3D
 ## velocidad limitada, así que cruzar de barrio, o zigzaguear en la frontera, nunca
 ## da un salto. Con tormenta o bajo tierra el barrio cede y los factores vuelven a 1.
 
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const Presets := preload("res://scripts/core/graphics_presets.gd")
 const AmbientParticles := preload("res://scripts/world/ambient_particles.gd")
@@ -61,7 +62,7 @@ func _ready() -> void:
 	timer.name = "Tick"
 	timer.wait_time = TICK
 	timer.autostart = true
-	timer.timeout.connect(tick.bind(TICK))
+	timer.timeout.connect(LightFrame.run.bind(tick.bind(TICK)))
 	add_child(timer)
 
 

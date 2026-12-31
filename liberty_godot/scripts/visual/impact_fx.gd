@@ -8,6 +8,7 @@ const LooseBody := preload("res://scripts/visual/loose_body.gd")
 const DEBRIS_COPIES := 8
 const DEBRIS_TIME := 12.0
 
+static var _tracer_material: StandardMaterial3D
 static var _debris: Array = []
 static var _debris_turn := 0
 static var _ground_ray: PhysicsRayQueryParameters3D = null
@@ -38,7 +39,7 @@ static func glass(at: Vector3, normal: Vector3) -> void:
 
 ## Vapor breve al reventar una llanta.
 ## shortcut: `_parent` ya no se usa, quitarlo cuando harbor_vehicle_water.gd deje de pasarlo.
-static func steam(_parent: Node, at: Vector3) -> void:
+static func steam(at: Vector3) -> void:
 	FxPool.play(FxPool.STEAM, at)
 
 
@@ -87,3 +88,26 @@ static func _build_debris() -> RigidBody3D:
 	collision.shape = BoxShape3D.new()
 	body.add_child(collision)
 	return body
+
+
+## Trazo breve de un disparo, con material compartido.
+static func tracer(root: Node, from: Vector3, to: Vector3) -> void:
+	var line := MeshInstance3D.new()
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	mesh.surface_add_vertex(from)
+	mesh.surface_add_vertex(to)
+	mesh.surface_end()
+	line.mesh = mesh
+	if _tracer_material == null:
+		_tracer_material = StandardMaterial3D.new()
+		_tracer_material.albedo_color = Color(1.0, 0.9, 0.3, 1.0)
+		_tracer_material.emission_enabled = true
+		_tracer_material.emission = Color(1.0, 0.8, 0.2, 1.0)
+		_tracer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	line.material_override = _tracer_material
+	root.add_child(line)
+	# Tween del trazo, no del oficial: si lo liberan antes, el trazo se borra igual.
+	var tween := line.create_tween()
+	tween.tween_interval(0.08)
+	tween.tween_callback(line.queue_free)

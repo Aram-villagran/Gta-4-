@@ -43,7 +43,7 @@ const PLAZAS: Dictionary[StringName, String] = {
 	&"ep_mirador": "res://scripts/corridor/pieces/ep_mirador.gd",
 }
 const ANCLAS: Dictionary[StringName, StringName] = {
-	&"farol": &"farol_colonial", &"arbol": &"encino_urbano", &"palma": &"palma", &"banca": &"banca",
+	&"farol": &"farol_colonial", &"arbol": &"encino_urbano", &"palma": &"palma", &"banca": &"banca", &"mata": &"gobernadora",
 }
 ## Predios de pieza única que ya traen su propia banqueta amueblada.
 const AJENOS: Array[Rect2] = [Rect2(-95.0, 3295.0, 190.0, 196.0), Rect2(-95.0, 4855.0, 190.0, 340.0), Rect2(-60.0, -5000.0, 320.0, 550.0), Rect2(-420.0, -4450.0, 220.0, 300.0)]

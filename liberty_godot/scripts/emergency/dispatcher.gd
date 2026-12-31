@@ -6,6 +6,7 @@ extends Node3D
 const AmbulanceScript := preload("res://scripts/emergency/ambulance.gd")
 const FireTruckScript := preload("res://scripts/emergency/fire_truck.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const RoadGraph := preload("res://scripts/world/road_graph.gd")
 
 const AMBULANCE_COOLDOWN := 8.0
 const FIRE_COOLDOWN := 10.0
@@ -184,7 +185,7 @@ func _on_vehicle_destroyed(vehicle) -> void:
 		_fire_timer = FIRE_COOLDOWN
 
 
-## Busca un punto de calzada a 30-45 m del incidente; si falla, usa un desvío.
+## Busca un punto de calzada a 30-45 m del incidente, si falla, usa un desvío.
 func _spawn_position_near(base: Vector3) -> Vector3:
 	if not is_inside_tree():
 		return _dry_crossing(base, false)
@@ -211,10 +212,10 @@ func _spawn_position_near(base: Vector3) -> Vector3:
 	return _dry_crossing(base, true)
 
 
-## Cruce seco más cercano; con raycast confirma que hay suelo de calzada.
+## Cruce seco más cercano, con raycast confirma que hay suelo de calzada.
 func _dry_crossing(base: Vector3, use_raycast: bool) -> Vector3:
 	var dry: Array[Vector3] = []
-	for point in CityConfig.crossings():
+	for point in RoadGraph.crossings():
 		if not CityConfig.over_water(point, HARBOR_MARGIN):
 			dry.append(point)
 	if dry.is_empty():

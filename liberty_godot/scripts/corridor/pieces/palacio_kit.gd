@@ -53,7 +53,7 @@ static func muro_xf(centro: Transform3D, talla: Vector2, lado: int, hacia: float
 	return centro * Transform3D(Basis(Vector3.UP, lado * PI * 0.5), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(-w * 0.5, 0.0, hacia * h * 0.5))
 
 
-## `paso` > 0 abre la crujía central a esa hondura; -1 la deja sin fondo (lado del patio).
+## `paso` > 0 abre la crujía central a esa hondura, -1 la deja sin fondo (lado del patio).
 static func muro(f: F, w: float, d: Dictionary, e: Dictionary, esquina: float, paso: float, noble: bool) -> void:
 	# Las caras secundarias llevan crujías más anchas para no gastar vértices donde no luce.
 	var n := maxi(1, roundi(w / float(d["crujia"] if noble else d.get("crujia_atras", d["crujia"]))))

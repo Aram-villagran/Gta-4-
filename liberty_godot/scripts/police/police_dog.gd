@@ -2,6 +2,7 @@ extends CharacterBody3D
 ## Perro policía K-9: cuadrúpedo rápido que persigue al jugador y lo muerde.
 ## No salta ni vuela: solo corre en horizontal y cae con la gravedad.
 
+const PoliceReserve := preload("res://scripts/police/police_reserve.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
 
 const RUN_SPEED := 9.0
@@ -58,7 +59,14 @@ func _physics_process(delta: float) -> void:
 
 
 func _leave() -> void:
-	queue_free()
+	PoliceReserve.leave(self)
+
+
+## Vuelve al servicio desde la reserva.
+func revive() -> void:
+	_lifetime = LIFETIME
+	_bite_timer = 0.0
+	velocity = Vector3.ZERO
 
 
 ## Velocidad horizontal suavizada para que el giro no sea instantáneo.

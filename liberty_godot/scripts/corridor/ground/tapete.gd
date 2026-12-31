@@ -8,7 +8,7 @@ const Shape := preload("res://scripts/corridor/ground/terrain_shape.gd")
 const Lejano := preload("res://scripts/corridor/lots/lejano.gd")
 
 const LARGO := 825.0
-## Distancia al límite de cada hilera; las de atrás van más separadas y con casas mayores.
+## Distancia al límite de cada hilera, las de atrás van más separadas y con casas mayores.
 const HILERAS: Array[float] = [14.0, 40.0, 68.0, 98.0, 130.0, 165.0, 205.0, 250.0, 305.0, 370.0, 445.0, 530.0, 630.0, 750.0]
 const CUADRA := 96.0
 const CALLE := 11.0
@@ -72,7 +72,7 @@ static func _casa(f: F, marco: Transform3D, p: Vector3, ancho: float, rng: Rando
 	_volumen(f, Vector3(ancho, h, fondo), [F.Layer.STUCCO, color], rng.randf() < 0.3)
 
 
-## Frente con vanos, azotea y costados; el tinaco rompe la línea del remate.
+## Frente con vanos, azotea y costados, el tinaco rompe la línea del remate.
 static func _volumen(f: F, t: Vector3, m: Array, tinaco: bool) -> void:
 	Lejano.vanos(f, m, t.x, t.y)
 	f.paint(m[0], (m[1] as Color) * 0.86).ambient(0.7, 1.0)

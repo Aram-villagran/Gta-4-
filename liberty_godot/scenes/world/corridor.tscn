@@ -73,25 +73,6 @@ directional_shadow_mode = 1
 directional_shadow_max_distance = 90.0
 light_angular_distance = 1.2
 
-[node name="ClubEntrance" type="Node3D" parent="." groups=["club_entrance"]]
-position = Vector3(-18, 0.18, 5410)
-
-[node name="ClubSign" type="Label3D" parent="ClubEntrance"]
-position = Vector3(0, 3.0, 0)
-billboard = 1
-text = "CLUB THE TRIANGLE"
-font_size = 56
-modulate = Color(1, 0.35, 0.75, 1)
-outline_size = 8
-outline_modulate = Color(0.05, 0.02, 0.08, 1)
-
-[node name="ClubNeon" type="OmniLight3D" parent="ClubEntrance" groups=["night_lights"]]
-position = Vector3(0, 2.6, -1)
-light_color = Color(1, 0.35, 0.75, 1)
-light_energy = 3.0
-omni_range = 10.0
-shadow_enabled = false
-
 [node name="Player" parent="." instance=ExtResource("2_player")]
 position = Vector3(16, 0.95, 5440)
 

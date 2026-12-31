@@ -64,7 +64,9 @@ func _ready() -> void:
 	slots.name = "SaveSlotManager"
 	slots.add_to_group(&"save_slots")
 	add_child(slots)
-	# Apagado salvo con --bot-qa. Va después de los guardados porque los redirige.
+	# Solo con --bot-qa. Va después de los guardados porque los redirige.
+	if not OS.get_cmdline_user_args().has("--bot-qa"):
+		return
 	var bot := Node.new()
 	bot.name = "AutoPlaytesterBot"
 	bot.set_script(load("res://tools/playtester/auto_playtester_bot.gd"))

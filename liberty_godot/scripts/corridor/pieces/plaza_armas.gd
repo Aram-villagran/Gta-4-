@@ -220,7 +220,20 @@ static func anchors() -> Dictionary[StringName, PackedFloat32Array]:
 	for spot in _mirrored(PALMS):
 		if not _blocks_temple(spot):
 			palms.append(Vector3(spot.x, spot.y, spot.x * 1.7))
-	return {&"farol": _flat(lamps), &"palma": _flat(palms), &"banca": _flat(seats)}
+	return {&"farol": _flat(lamps), &"palma": _flat(palms), &"banca": _flat(seats), &"mata": _shrubs()}
+
+
+## Matas bajas repartidas en las jardineras, lejos de la guarnición y sin alinearse.
+static func _shrubs() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var plots: Array[PackedVector2Array] = []
+	for bed in beds(false):
+		plots.append_array(Geometry2D.offset_polygon(bed, -1.2))
+	for i in 140:
+		var spot := Vector2(fposmod(i * 0.7549, 1.0), fposmod(i * 0.5698, 1.0)) * GARDEN.size + GARDEN.position
+		if plots.any(func(plot: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(spot, plot)):
+			out.append_array([spot.x, spot.y, i * 2.4])
+	return out
 
 
 ## Verdadero si el punto cae en el cono de vista entre el jugador recién llegado y el templo.

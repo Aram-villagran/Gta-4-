@@ -2,7 +2,7 @@ extends Node3D
 ## Humanoide Quaternius rigueado: Model + AnimationPlayer + AnimationTree.
 ## El AnimationTree mueve la locomoción con un BlendSpace1D y el AnimationPlayer
 ## reproduce las acciones puntuales. El rol decide la ropa del protagonista y de la
-## policía; la de los civiles la pone NpcAppearance.
+## policía, la de los civiles la pone NpcAppearance.
 
 @export var role := "civil"
 ## Uniforme del rol "officer": "mx" o "tx". Se puede cambiar en cualquier momento.
@@ -38,6 +38,7 @@ const CIVIL_TINTS: Array[Color] = [
 ]
 const OFFICER_TINT := Color(0.94, 0.84, 0.76)
 const BROWS := Color(0.16, 0.12, 0.1)
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const RigLod := preload("res://scripts/visual/rig_lod.gd")
 const RigLibrary := preload("res://scripts/visual/rig_library.gd")
 const StreetClothes := preload("res://scripts/pedestrian/npc_street_clothes.gd")
@@ -188,6 +189,7 @@ func _role_tint() -> Color:
 func _build_nodes() -> void:
 	_player = AnimationPlayer.new()
 	_player.name = "AnimationPlayer"
+	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	add_child(_player)
 	_player.root_node = NodePath("../Model")
 	_player.add_animation_library(LIBRARY_NAME, _library())
@@ -227,13 +229,13 @@ func _clip_length(state: String) -> float:
 ## Posición de mezcla para una rapidez real: inversa de la curva medida.
 func _speed_blend(speed: float) -> float:
 	return _tabla(BLEND_SPEEDS, BLEND_POSITIONS, clampf(speed, 0.0, SPRINT_NATURAL))
-## Mezcla objetivo: el paseo fija el Walk (0) y solo el reposo baja al Idle (-1);
+## Mezcla objetivo: el paseo fija el Walk (0) y solo el reposo baja al Idle (-1),
 ## con esprint manda la tabla medida para repartir Jog y Sprint.
 func _blend_objetivo() -> float:
 	if _forced: return _forced_blend
 	if _sprinting: return _speed_blend(_speed)
 	return lerpf(-1.0, 0.0, clampf(_speed / WALK_NATURAL, 0.0, 1.0))
-## m/s que implica la pose mezclada actual; escala su reproducción sin patinar.
+## m/s que implica la pose mezclada actual, escala su reproducción sin patinar.
 func _natural_speed(blend: float) -> float:
 	return _tabla(BLEND_POSITIONS, BLEND_SPEEDS, clampf(blend, -1.0, 2.0))
 ## Interpolación lineal de una tabla de dos columnas crecientes.
@@ -254,8 +256,7 @@ func _actualizar_lod() -> void:
 func _tick_action(delta: float) -> void:
 	if _action_left <= 0.0: return
 	_action_left -= delta
-	if _action_left <= 0.0:
-		_release_action()
+	if _action_left <= 0.0: _release_action()
 ## Un cuerpo sin física (dormido por el simulador) conserva su pose sin gastar.
 func _congelado(body: Node) -> bool:
 	if body is CharacterBody3D and not (body as CharacterBody3D).is_physics_processing():
@@ -275,15 +276,13 @@ func _process(delta: float) -> void:
 	_lod_t += delta
 	if _lod_t >= RigLod.PERIODO: _actualizar_lod()
 	if _lod >= SimLevels.INTERVAL: return
-	if _lod == SimLevels.SIMPLIFIED:
-		_paso += delta
-		if _paso < 0.034: return
-		delta = _paso
-		_paso = 0.0
+	_paso += delta
+	if not LightFrame.now() or (_lod == SimLevels.SIMPLIFIED and _paso < 0.034): return
+	delta = _paso
+	_paso = 0.0
 	if _congelado(body): return
 	if body is CharacterBody3D:
-		var velocity := (body as CharacterBody3D).velocity
-		_speed = Vector2(velocity.x, velocity.z).length()
+		_speed = Vector2(body.velocity.x, body.velocity.z).length()
 	if _has_external:
 		_speed = maxf(_speed, _external_speed)
 	var target := _blend_objetivo()
@@ -297,4 +296,5 @@ func _process(delta: float) -> void:
 		_player.speed_scale = factor
 		_tree.active = true
 		_tree.advance(delta * factor)
+	else: _player.advance(delta)
 	_tick_action(delta)

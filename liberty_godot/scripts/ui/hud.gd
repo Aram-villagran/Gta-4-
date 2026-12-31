@@ -2,6 +2,7 @@ extends CanvasLayer
 ## HUD: velocidad, marcha, prompt contextual, salud, chaleco, dinero,
 ## indicador táctico minimalista y arma/balas actuales.
 
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const Builders := preload("res://scripts/ui/hud_builders.gd")
 const SpeedUnits := preload("res://scripts/ui/speed_units.gd")
 
@@ -234,7 +235,7 @@ func _process(delta: float) -> void:
 	if _eliminated != null:
 		_eliminated.visible = GlobalSignals.is_player_dead
 	_text_accum += delta
-	if _text_accum >= TEXT_INTERVAL:
+	if _text_accum >= TEXT_INTERVAL and (LightFrame.now() or _text_accum > 0.2):
 		_text_accum = 0.0
 		_update_texts()
 

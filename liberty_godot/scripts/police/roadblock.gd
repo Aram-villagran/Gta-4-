@@ -8,22 +8,22 @@ extends Node3D
 ## no acumule pasos.
 
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
-const BezierCarBody := preload("res://scripts/vehicles/visual/bezier_car_body.gd")
-const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
+const PATROL_SCENE := preload("res://scenes/police/police_patrol.tscn")
 const SpikeStrip := preload("res://scripts/world/spike_strip.gd")
-const AutomotiveShader := preload("res://scripts/vehicle/automotive_shader.gd")
+const Reserve := preload("res://scripts/police/police_reserve.gd")
 const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
 
-const POLICE_BLUE := Color(0.05, 0.12, 0.42)
 const CRUISER_OFFSET_X := 2.3
-# Altura de reposo de un sedán de la fábrica (suspensión + radio de rueda).
-const CRUISER_REST_HEIGHT := 0.93
+# Altura de reposo de la patrulla (suspensión + radio de rueda).
+const CRUISER_REST_HEIGHT := 0.9
 const OFFICER_OFFSET_X := 2.0
 const OFFICER_OFFSET_Z := 2.6
 const OFFICER_HEIGHT := 0.3
 const SPIKE_OFFSET_Z := -6.0
 const STEP_COUNT := 7
 
+## Jurisdicción, se fija antes de entrar al árbol: patrulla y uniforme de &"mx" o &"tx".
+var country := &"mx"
 var _cruisers: Array = []
 var _officers: Array = []
 var _built := 0
@@ -78,7 +78,9 @@ func _notification(what: int) -> void:
 
 
 func _build_cruiser(side: float) -> VehicleBody3D:
-	var cruiser: VehicleBody3D = TrafficFactory.create("sedan")
+	var cruiser := PATROL_SCENE.instantiate() as VehicleBody3D
+	cruiser.set_meta(&"variant", "tx" if country == &"tx" else "")
+	cruiser.set_meta(&"country", country)
 	cruiser.name = "CruiserLeft" if side < 0.0 else "CruiserRight"
 	# Congelado en el sitio: es una barrera, no tráfico circulando.
 	cruiser.freeze = true
@@ -93,33 +95,38 @@ func _add_cruiser() -> void:
 	var cruiser := _pending
 	_pending = null
 	add_child(cruiser)
-	# El _ready del vehículo lo registra como tráfico y Godot reactiva su proceso al
-	# entrar en el árbol: se corrigen las dos cosas después.
+	# Godot reactiva el proceso al entrar en el árbol: se apaga después.
 	cruiser.set_physics_process(false)
-	cruiser.remove_from_group("traffic")
-	cruiser.add_to_group("police")
-	cruiser.get_node(^"VehicleLights").make_police()
-	_paint_police_blue(cruiser)
 	_cruisers.append(cruiser)
-
-
-func _paint_police_blue(cruiser: VehicleBody3D) -> void:
-	var chassis := cruiser.get_node_or_null("Chassis") as MeshInstance3D
-	if chassis == null:
-		return
-	var material := AutomotiveShader.paint({"color": POLICE_BLUE}, "police")
-	BezierCarBody.tint(cruiser, material)
-	# La malla es propia de cada sedán de la fábrica: se tiñe también por dentro.
-	var primitive := chassis.mesh as PrimitiveMesh
-	if primitive != null:
-		primitive.material = material
 
 
 func _spawn_officer(side: float) -> void:
 	var player = get_tree().get_first_node_in_group("player")
-	_officers.append(OfficerDeployer.spawn_at(self, player,
-		Vector3(OFFICER_OFFSET_X * side, OFFICER_HEIGHT, OFFICER_OFFSET_Z),
-		"OfficerLeft" if side < 0.0 else "OfficerRight"))
+	var officer := OfficerDeployer.spawn_at(self, player, _post(side),
+		"OfficerLeft" if side < 0.0 else "OfficerRight")
+	officer.set(&"country", country)
+	officer.set_meta(Reserve.KIND, &"puesto")  # tras caer espera aquí mismo
+	_officers.append(officer)
+
+
+func _post(side: float) -> Vector3:
+	return Vector3(OFFICER_OFFSET_X * side, OFFICER_HEIGHT, OFFICER_OFFSET_Z)
+
+
+## Sirve para volver a montarse: entero y sin patrullas destruidas.
+func usable() -> bool:
+	return _built == STEP_COUNT and officer_count() == 2 and cruiser_count() == 2 \
+		and not _cruisers.any(func(car: Node) -> bool: return car.is_in_group(&"wrecks"))
+
+
+## Vuelve de la reserva: los oficiales, sanos y en su puesto.
+func revive() -> void:
+	var player = get_tree().get_first_node_in_group("player")
+	for i in _officers.size():
+		Reserve.wake(_officers[i])
+		_officers[i].position = _post(-1.0 if i == 0 else 1.0)
+		_officers[i].rotation = Vector3.ZERO
+		_officers[i].revive(player)
 
 
 func _place_spike_strip() -> void:

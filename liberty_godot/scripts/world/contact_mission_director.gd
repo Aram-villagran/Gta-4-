@@ -7,6 +7,7 @@ extends Node3D
 ## visible en contact_mission_view.gd, los vehículos en contact_motor_pool.gd y los
 ## favores en contact_perks.gd.
 
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const Solver := preload("res://scripts/world/contact_arc_solver.gd")
 const ContactNpc := preload("res://scripts/world/contact_npc.gd")
 const View := preload("res://scripts/world/contact_mission_view.gd")
@@ -59,7 +60,7 @@ func _ready() -> void:
 	timer.wait_time = TICK
 	timer.process_callback = Timer.TIMER_PROCESS_PHYSICS
 	timer.autostart = true
-	timer.timeout.connect(tick.bind(TICK))
+	timer.timeout.connect(LightFrame.run.bind(tick.bind(TICK)))
 	add_child(timer)
 
 

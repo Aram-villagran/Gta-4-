@@ -108,7 +108,7 @@ func box(center: Vector3, size: Vector3, skip := "b") -> void:
 
 
 ## Viga recta entre dos puntos con sección rectangular (brazos inclinados, barandales).
-## `up` orienta el canto; con `taper` la sección del extremo final se escala.
+## `up` orienta el canto, con `taper` la sección del extremo final se escala.
 func beam(from: Vector3, to: Vector3, width: float, depth: float, up := Vector3.UP, taper := 1.0) -> void:
 	var axis := (to - from).normalized()
 	var side := axis.cross(up)

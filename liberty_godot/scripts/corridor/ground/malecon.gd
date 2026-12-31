@@ -44,7 +44,7 @@ static func build(f: Forge, area: Rect2, lod: int) -> void:
 	f.xf = Transform3D.IDENTITY
 
 
-## Pasto a ras con guarnición; sobre él van los árboles del reparto.
+## Pasto a ras con guarnición, sobre él van los árboles del reparto.
 static func _prado(f: Forge, r: Rect2, lod: int) -> void:
 	if lod == 0:
 		f.paint(Forge.Layer.CONCRETE, Color(0.86, 0.82, 0.74)).ambient(0.85, 1.0)

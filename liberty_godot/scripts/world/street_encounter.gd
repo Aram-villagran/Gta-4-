@@ -4,6 +4,7 @@ extends StaticBody3D
 ## aleja. Paga una vez y no vuelve a salir otro hasta pasar el enfriamiento y la
 ## distancia de dynamic_encounter_solver.gd. Se consulta una vez por segundo.
 
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const Solver := preload("res://scripts/world/dynamic_encounter_solver.gd")
 const Contracts := preload("res://scripts/world/street_contract_solver.gd")
@@ -63,7 +64,7 @@ func _ready() -> void:
 	var timer := Timer.new()
 	timer.wait_time = TICK_S
 	timer.autostart = true
-	timer.timeout.connect(tick)
+	timer.timeout.connect(LightFrame.run.bind(tick))
 	add_child(timer)
 	GlobalSignals.player_respawned.connect(clear)
 

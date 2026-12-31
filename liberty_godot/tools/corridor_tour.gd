@@ -21,7 +21,7 @@ const STOPS: Dictionary[String, Array] = {
 	"noche_el_paso": [Vector3(6.0, 1.85, -5290.0), Vector3(12.0, 18.0, -5450.0), true],
 }
 ## Lo que se queda con --solo.
-const WORLD: Array[StringName] = [&"WorldEnvironment", &"Sun", &"Moon", &"ClubEntrance", &"Player",
+const WORLD: Array[StringName] = [&"WorldEnvironment", &"Sun", &"Moon", &"Player",
 	&"SedanA", &"CameraRig", &"HUD", &"CityStreaming"]
 const WARM := 45
 const SAMPLE := 60

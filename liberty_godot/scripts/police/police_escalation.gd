@@ -4,12 +4,14 @@ extends Node3D
 ## lleva transform propio: las unidades se colocan en coordenadas globales.
 
 const RoadblockScript := preload("res://scripts/police/roadblock.gd")
+const Reserve := preload("res://scripts/police/police_reserve.gd")
+const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
 const DogScript := preload("res://scripts/police/police_dog.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
 const LaneRoute := preload("res://scripts/traffic/lane_route.gd")
-const HELICOPTER_PATH := "res://scripts/police/police_helicopter.gd"
-const ARMORED_PATH := "res://scripts/police/armored_truck.gd"
+const HelicopterScript := preload("res://scripts/police/police_helicopter.gd")
+const ArmoredScript := preload("res://scripts/police/armored_truck.gd")
 
 const ROADBLOCK_STARS := 3
 const MAX_ROADBLOCKS := 2
@@ -36,7 +38,16 @@ var _dog_timer := 0.0
 var _helicopter_timer := 0.0
 var _armored_timer := 0.0
 var _player = null
-var _script_cache := {}
+
+## Plantilla fija: dos puestos por país y dos perros.
+func _ready() -> void:
+	for country in [&"mx", &"tx"]:
+		for _i in MAX_ROADBLOCKS:
+			var block = RoadblockScript.new()
+			block.country = country
+			Reserve.add(self, block, country)
+	for _i in MAX_DOGS:
+		Reserve.add(self, DogScript.new(), &"perro")
 
 func _process(delta: float) -> void:
 	update_escalation(delta)
@@ -117,11 +128,15 @@ func spawn_roadblock_ahead() -> Node:
 		ground = _find_ground_across(center, _side_of(forward))
 	if ground == null:
 		return null
-	var roadblock = RoadblockScript.new()
-	roadblock.name = "Roadblock"
-	add_child(roadblock)
+	var country := OfficerDeployer.country_at(ground.z)
+	var roadblock = Reserve.take(self, country)
+	if roadblock == null:
+		roadblock = RoadblockScript.new()
+		roadblock.country = country
+		add_child(roadblock)
 	roadblock.global_position = ground
 	_face_toward(roadblock, WantedManager.search_center())
+	roadblock.revive()
 	_roadblocks.append(roadblock)
 	return roadblock
 
@@ -140,12 +155,7 @@ func spawn_helicopter() -> Node:
 	var player = _get_player()
 	if player == null:
 		return null
-	var helicopter_script = _script_for(HELICOPTER_PATH)
-	if helicopter_script == null:
-		return null
-	var helicopter = helicopter_script.new()
-	if helicopter == null:
-		return null
+	var helicopter = HelicopterScript.new()
 	helicopter.name = "PoliceHelicopter"
 	add_child(helicopter)
 	helicopter.global_position = WantedManager.search_center() + Vector3.UP * HELICOPTER_HEIGHT
@@ -156,17 +166,12 @@ func spawn_armored() -> Node:
 	var player = _get_player()
 	if player == null:
 		return null
-	var armored_script = _script_for(ARMORED_PATH)
-	if armored_script == null:
-		return null
 	var forward := _player_forward(player)
 	var center: Vector3 = WantedManager.search_center() + forward * ARMORED_DISTANCE
 	var ground = _find_ground_across(center, _side_of(forward))
 	if ground == null:
 		return null
-	var truck = armored_script.new()
-	if truck == null:
-		return null
+	var truck = ArmoredScript.new()
 	truck.name = "ArmoredTruck"
 	add_child(truck)
 	# Ligero despegue del suelo para que la suspensión asiente el blindado.
@@ -183,10 +188,11 @@ func spawn_dog() -> Node:
 	if ground == null and player is Node3D: ground = _find_dog_ground(player.global_position)
 	if ground == null:
 		return null
-	var dog = DogScript.new()
-	dog.name = "PoliceDog"
-	add_child(dog)
+	var dog = Reserve.take(self, &"perro")
+	if dog == null:
+		return null
 	dog.global_position = ground + Vector3.UP * 0.05
+	dog.revive()
 	_dogs.append(dog)
 	return dog
 
@@ -277,17 +283,9 @@ func _raycast_ground(candidate: Vector3):
 		return null
 	return hit.position
 
-func _script_for(path: String):
-	if _script_cache.has(path):
-		return _script_cache[path]
-	var script = load(path)
-	# Se cachea también el fallo para no repetir el error cada fotograma.
-	_script_cache[path] = script
-	return script
-
 func _prune(nodes: Array) -> void:
 	for i in range(nodes.size() - 1, -1, -1):
-		if not is_instance_valid(nodes[i]):
+		if not is_instance_valid(nodes[i]) or Reserve.is_resting(nodes[i]):
 			nodes.remove_at(i)
 
 func _free_array(nodes: Array) -> void:
@@ -297,4 +295,4 @@ func _free_array(nodes: Array) -> void:
 
 func _free_node(node) -> void:
 	if is_instance_valid(node):
-		node.queue_free()
+		Reserve.leave(node)

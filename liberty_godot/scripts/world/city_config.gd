@@ -19,11 +19,6 @@ const ROWS_MAX := CorridorMap.ROW_MAX
 const NEIGHBORHOODS: Array[StringName] = [
 	&"chihuahua", &"carretera", &"juarez", &"el_paso"]
 
-## Provisional: lo borra quien pase dispatcher.gd a RoadGraph.crossings().
-static func crossings() -> Array[Vector3]:
-	return []
-
-
 ## True si el punto cae sobre alguna calzada, con una holgura en metros.
 static func on_street(position3: Vector3, tolerance: float = 0.5) -> bool:
 	var flat := Vector2(position3.x, position3.z)

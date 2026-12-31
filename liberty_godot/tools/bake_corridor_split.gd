@@ -1,9 +1,13 @@
 extends RefCounted
 ## Parte la malla cercana de una celda en cuartos y le agrega a cada uno su malla de
-## sombra: solo posiciones, con los vértices repetidos soldados.
+## sombra: solo posiciones, con los vértices repetidos soldados. Antes quita lo que nadie
+## ve: vértices idénticos, triángulos sin área y repisas chicas por encima de la calle.
 
 const Forge := preload("res://scripts/corridor/mesh_forge.gd")
 const Map := preload("res://scripts/corridor/corridor_map.gd")
+## Desde aquí arriba, el lomo de un alféizar o moldura solo se vería desde el aire.
+const LEDGE_Y := 9.0
+const LEDGE_AREA := 0.3
 
 
 static func quarters(forge: Forge, center: Vector2) -> Array[ArrayMesh]:
@@ -11,10 +15,47 @@ static func quarters(forge: Forge, center: Vector2) -> Array[ArrayMesh]:
 	if forge.is_empty():
 		return out
 	var arrays := forge.commit().surface_get_arrays(0)
+	arrays[Mesh.ARRAY_INDEX] = _slim(arrays)
 	for indices in _sort(arrays, center):
 		if not indices.is_empty():
 			out.append(with_shadow(_mesh(_pick(arrays, indices))))
 	return out
+
+
+static func vertex_count(parts: Array[ArrayMesh]) -> int:
+	var total := 0
+	for part in parts:
+		total += part.surface_get_array_len(0)
+	return total
+
+
+## Índices sin triángulos invisibles y con los vértices iguales apuntando al primero.
+static func _slim(arrays: Array) -> PackedInt32Array:
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var source: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var first: Dictionary[Array, int] = {}
+	var same := PackedInt32Array()
+	same.resize(verts.size())
+	for i in verts.size():
+		var key := [verts[i], arrays[Mesh.ARRAY_NORMAL][i], arrays[Mesh.ARRAY_COLOR][i],
+			arrays[Mesh.ARRAY_TEX_UV][i], arrays[Mesh.ARRAY_CUSTOM0].slice(i * 4, i * 4 + 4)]
+		same[i] = first.get_or_add(key, i)
+	var out := PackedInt32Array()
+	for k in range(0, source.size(), 3):
+		if _seen(verts, arrays[Mesh.ARRAY_NORMAL][source[k]], source, k):
+			for j in 3:
+				out.append(same[source[k + j]])
+	return out
+
+
+static func _seen(verts: PackedVector3Array, normal: Vector3, source: PackedInt32Array, k: int) -> bool:
+	var a := verts[source[k]]
+	var b := verts[source[k + 1]]
+	var c := verts[source[k + 2]]
+	var area := (b - a).cross(c - a).length() * 0.5
+	if area < 0.00001:
+		return false
+	return area > LEDGE_AREA or normal.y < 0.95 or minf(a.y, minf(b.y, c.y)) < LEDGE_Y
 
 
 static func with_shadow(mesh: ArrayMesh) -> ArrayMesh:

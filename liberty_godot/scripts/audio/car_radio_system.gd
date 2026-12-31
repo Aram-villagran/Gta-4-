@@ -5,6 +5,7 @@ extends Node3D
 ## todos los coches, así que al volver a subir, aunque sea a otro, sigue la misma.
 ## Las canciones se generan una vez en segundo plano al cargar la ciudad.
 
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const SfxSynth := preload("res://scripts/audio/sfx_synth.gd")
 const MUSIC_DIR := "res://music"
 const OFF_NAME := "Radio apagada"
@@ -15,7 +16,7 @@ const BARS := 8
 const STEPS := 16
 const ROOT_HZ := 55.0
 ## Compases de 16 pasos. Batería: k bombo, s caja, h charles o güiro, "." silencio.
-## Bajo y melodía: grado del acorde del compás (1, 3, 5; 8 es la octava). La
+## Bajo y melodía: grado del acorde del compás (1, 3, 5, 8 es la octava). La
 ## melodía alterna dos compases y los acordes son [semitonos sobre la1, tercera].
 const STATIONS: Array[Dictionary] = [
 	{"name": "Cumbia Banquetera", "bpm": 92.0, "lead_wave": 0,
@@ -57,7 +58,7 @@ func _ready() -> void:
 	timer.wait_time = CHECK_INTERVAL
 	timer.autostart = true
 	timer.ignore_time_scale = true  # al morir hay cámara lenta y tardaría en callarse
-	timer.timeout.connect(_refresh)
+	timer.timeout.connect(LightFrame.run.bind(_refresh))
 	add_child(timer)
 
 
@@ -181,7 +182,7 @@ static func compose(station: Dictionary) -> AudioStreamWAV:
 	return SfxSynth._wav(mix, true)
 
 
-## Frecuencia de un grado del acorde; 0 es silencio.
+## Frecuencia de un grado del acorde, 0 es silencio.
 static func _pitch(chord: Array, degree: String) -> float:
 	var semitones := 0
 	match degree:

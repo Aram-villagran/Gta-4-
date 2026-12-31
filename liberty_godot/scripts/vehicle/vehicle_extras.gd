@@ -251,7 +251,7 @@ func blow_tire(index: int) -> void:
 	if tire != null:
 		tire.scale = Vector3(1.08, 0.62, 1.08)
 	ImpactFX.sparks(wheel.global_position, Vector3.UP)
-	ImpactFX.steam(self, wheel.global_position)
+	ImpactFX.steam(wheel.global_position)
 
 func blow_random_tire() -> int:
 	var intact: Array[int] = []

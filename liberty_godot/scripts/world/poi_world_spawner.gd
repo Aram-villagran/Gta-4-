@@ -5,6 +5,7 @@ extends Node3D
 ## jugador y suelta los lejanos. El interior de un local está en su misma vertical,
 ## así que nunca se suelta con el jugador dentro. Va a cero: posición local = mundo.
 
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const PoiTable := preload("res://scripts/world/city_poi_table.gd")
 const StreetEconomy := preload("res://scripts/world/street_economy.gd")
 const SCRIPTS := {
@@ -39,7 +40,7 @@ func _ready() -> void:
 	var timer := Timer.new()
 	timer.wait_time = REFRESH_SEC
 	timer.autostart = true
-	timer.timeout.connect(_on_timer)
+	timer.timeout.connect(LightFrame.run.bind(_on_timer))
 	add_child(timer)
 
 

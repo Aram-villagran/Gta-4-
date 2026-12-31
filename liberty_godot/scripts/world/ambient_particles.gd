@@ -24,26 +24,20 @@ const NIGHT_DIM := 0.4
 
 ## La brisa son trazos finos tendidos sobre su velocidad. El mar queda al este.
 const DUST := {"name": "Polvo", "amount": 72, "life": 6.0, "size": Vector2(2.4, 1.1),
-	"color": Color(0.86, 0.72, 0.50, 0.20), "box": BOX, "streak": false,
+	"color": Color(0.86, 0.72, 0.50, 0.20), "box": BOX,
 	"wind": Vector3(1.0, 0.06, 0.35), "spread": 12.0, "speed": Vector2(0.8, 2.2)}
-const BREEZE := {"name": "Brisa", "amount": 56, "life": 2.4, "size": Vector2(0.04, 1.8),
-	"color": Color(0.88, 0.95, 1.0, 0.55), "box": BOX, "streak": true,
-	"wind": Vector3(-1.0, 0.0, 0.2), "spread": 4.0, "speed": Vector2(4.0, 7.0)}
 const STEAM := {"name": "Vapor", "amount": 14, "life": 1.8, "size": Vector2(0.42, 0.42),
-	"color": Color(0.95, 0.95, 0.97, 0.3), "box": Vector3(0.35, 0.02, 0.2), "streak": false,
+	"color": Color(0.95, 0.95, 0.97, 0.3), "box": Vector3(0.35, 0.02, 0.2),
 	"wind": Vector3(0.12, 1.0, 0.05), "spread": 12.0, "speed": Vector2(0.45, 0.8)}
 
 var _dust: GPUParticles3D = null
-var _breeze: GPUParticles3D = null
 var _steam: Array[GPUParticles3D] = []
 var _dust_level := 0.0
-var _breeze_level := 0.0
 var _night := -1.0
 
 
 func _ready() -> void:
 	_dust = _make(DUST)
-	_breeze = _make(BREEZE)
 	for _i in STEAMERS:
 		_steam.append(_make(STEAM))
 
@@ -51,7 +45,6 @@ func _ready() -> void:
 ## Un paso del ambiente. `zone` es el barrio cuyo aire se ve, o "" si no toca.
 func step(at: Vector3, zone: StringName, night: float, delta: float) -> void:
 	_dust_level = _drive(_dust, _dust_level, zone == &"industrial", at, delta)
-	_breeze_level = _drive(_breeze, _breeze_level, zone == &"puerto", at, delta)
 	if absf(night - _night) >= 0.02 or (night != _night and (night == 0.0 or night == 1.0)):
 		_night = night
 		_dim(lerpf(1.0, NIGHT_DIM, night))
@@ -113,9 +106,6 @@ func _make(spec: Dictionary) -> GPUParticles3D:
 	var quad := emitter.draw_pass_1 as QuadMesh
 	quad.size = spec["size"]
 	var look := quad.material as StandardMaterial3D
-	if spec["streak"]:
-		look.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
-		emitter.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
 	# Se desvanecen al pegarse a la cámara: ni tapan la vista ni llenan la pantalla.
 	look.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
 	look.distance_fade_min_distance = 1.0

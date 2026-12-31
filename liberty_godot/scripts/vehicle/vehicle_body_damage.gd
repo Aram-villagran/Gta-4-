@@ -142,7 +142,7 @@ func _apply_penalties(vehicle: Node3D) -> void:
 	_apply_engine(vehicle)
 	if penalties["radiator_leaking"]:
 		var nose := vehicle.to_global(Vector3(0.0, 0.5, -_half.z * 0.85))
-		ImpactFX.steam(vehicle, nose)
+		ImpactFX.steam(nose)
 
 
 func half_extents() -> Vector3:

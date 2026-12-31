@@ -15,7 +15,6 @@ const RigLod := preload("res://scripts/visual/rig_lod.gd")
 const GROUP := &"npc_figurants"
 const EAT_CLIP := &"Idle_Torch"
 const TURN_RATE := 6.0
-const FAR := 25.0
 const FAR_EVERY := 3
 ## Segundos que se deja en el suelo a un inconsciente para que llegue la ambulancia.
 const DOWN_TIME := 40.0
@@ -39,12 +38,11 @@ func _physics_process(delta: float) -> void:
 	if not posed:
 		super(delta)
 		return
-	# Quieto y lejos del jugador le basta con 20 Hz.
-	if _player_ref != null and (Engine.get_physics_frames() + get_index()) % FAR_EVERY != 0 \
-			and global_position.distance_squared_to(_player_ref.global_position) > FAR * FAR:
-		return
 	if has_meta(&"melee_t") and MeleeReactions.tick(self, delta): return
 	if has_meta(&"talk_t") and NpcTalk.tick(self, delta): return
+	# Quieto en su puesto le basta con 20 Hz.
+	if (Engine.get_physics_frames() + get_index()) % FAR_EVERY != 0: return
+	delta *= FAR_EVERY
 	rotation.y = lerp_angle(rotation.y, _yaw, minf(TURN_RATE * delta, 1.0))
 	velocity = Vector3(0.0, 0.0 if is_on_floor() else velocity.y - GRAVITY * delta, 0.0)
 	if PedKinematics.move(self, delta, _pk): _check_vehicle_impact()

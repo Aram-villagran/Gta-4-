@@ -35,6 +35,7 @@ func _ready() -> void:
 		var roll := randf()
 		role = "civil" if roll < 0.65 else ("gawker" if roll < 0.85 else "gang")
 	_build_phone()
+	set_process(_gawking or _hostile)
 	if not GlobalSignals.shots_fired.is_connected(_on_shots_fired):
 		GlobalSignals.shots_fired.connect(_on_shots_fired)
 	if not GlobalSignals.vehicle_damaged.is_connected(_on_vehicle_damaged):
@@ -43,9 +44,6 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var parent = get_parent()
-	if parent == null or not is_instance_valid(parent):
-		_set_phone_visible(false)
-		return
 	if _incapacitated(parent):
 		_gawking = false
 		_set_phone_visible(false)
@@ -84,6 +82,7 @@ func become_hostile() -> void:
 	if role == "civil" or role == "gawker":
 		role = "brawler"
 	_hostile = true
+	set_process(true)
 	_attack_timer = 0.0
 	_chase_timer = 0.0
 
@@ -100,6 +99,7 @@ func start_gawking(origin: Vector3) -> void:
 	if _phone == null:
 		_build_phone()
 	_gawking = true
+	set_process(true)
 	_gawk_timer = GAWK_DURATION
 	_gawk_origin = origin
 	_set_phone_visible(true)
@@ -177,6 +177,7 @@ func _update_brawler(parent) -> void:
 
 func _end_gawking(repick: bool) -> void:
 	_gawking = false
+	set_process(_hostile)
 	_gawk_timer = 0.0
 	_set_phone_visible(false)
 	var parent = get_parent()
@@ -295,6 +296,5 @@ func _stop_walking(parent) -> void:
 func _face_point(parent, point: Vector3) -> void:
 	var to_point: Vector3 = point - parent.global_position
 	to_point.y = 0.0
-	if to_point.length() < 0.05:
-		return
+	if to_point.length() < 0.05: return
 	parent.rotation.y = atan2(-to_point.x, -to_point.z)

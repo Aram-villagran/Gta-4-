@@ -24,6 +24,7 @@ const SOLID := 120.0
 const SOLID_RELEASE := 200.0
 const LOOKAHEAD := 2.5
 ## Cada cuadro revisa una parte de la rejilla: la vuelta completa toma 9 cuadros.
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const VISITS := COLS * ROWS / 9
 ## Instancias por celda: la malla cercana viene en cuartos.
 const PARTS := 4
@@ -108,6 +109,8 @@ func _process(delta: float) -> void:
 		return
 	_velocity = _velocity.lerp(moved / maxf(delta, 0.001), 1.0 - exp(-4.0 * delta))
 	_ahead = here + _velocity * LOOKAHEAD
+	if not LightFrame.now():
+		return
 	for n in VISITS:
 		_visit(_cursor)
 		_cursor = (_cursor + 1) % (COLS * ROWS)

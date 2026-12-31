@@ -74,6 +74,8 @@ func is_wading() -> bool:
 
 ## `progress` va de 0 (acaba de entrar) a 1 (a punto de hundirse).
 func float_step(delta: float, time_s: float, progress: float) -> void:
+	if not vehicle.can_process():  # apagado por el simulador
+		return
 	var lift := lerpf(BUOYANCY_START, BUOYANCY_END, clampf(progress, 0.0, 1.0))
 	var displaced := vehicle.mass / Buoyancy4PointSolver.WATER_DENSITY * lift
 	var spin := vehicle.angular_velocity
@@ -132,7 +134,7 @@ func _flood(delta: float, time_s: float) -> void:
 		_body.set_water_power(vehicle, _engine.get_water_power_multiplier())
 	if _engine.engine_flooded and not was_flooded:
 		var nose := vehicle.to_global(Vector3(0.0, 0.5, -_half.z * 0.85))
-		ImpactFX.steam(vehicle.get_tree().root, nose)
+		ImpactFX.steam(nose)
 
 
 static func build_foam() -> CPUParticles3D:

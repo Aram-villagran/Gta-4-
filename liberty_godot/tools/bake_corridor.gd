@@ -63,10 +63,11 @@ func _bake_cell(cell: Vector2i) -> void:
 	Cells.build(near, cell, 0)
 	var mid := Forge.new()
 	Cells.build(mid, cell, 1)
-	_note(cell, 0, near.vertex_count(), NEAR_LIMIT)
 	_note(cell, 1, mid.vertex_count(), MID_LIMIT)
 	var pack := NearData.new()
-	pack.store(Split.quarters(near, Map.cell_rect(cell).get_center()))
+	var parts := Split.quarters(near, Map.cell_rect(cell).get_center())
+	pack.store(parts)
+	_note(cell, 0, Split.vertex_count(parts), NEAR_LIMIT)
 	_save(pack, "cells/n_%d_%d.res" % [cell.x, cell.y])
 	_save(Cells.data(cell, mid.commit()), "cells/c_%d_%d.res" % [cell.x, cell.y])
 

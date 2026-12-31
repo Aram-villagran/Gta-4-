@@ -112,6 +112,11 @@ func _physics_process(delta: float) -> void:
 	_mod.breath_target = 1.0 - smoothstep(0.15, 0.6, _speed)
 
 
+## Lo llama sim_director.gd al sacar al peatón del anillo de física.
+func settle() -> void:
+	_fade_out(true)
+
+
 ## Gira el cuerpo hacia su avance y devuelve el ángulo que aún le falta.
 func _turn_to(v: Vector3, delta: float) -> float:
 	var diff := wrapf(atan2(-v.x, -v.z) - _body.rotation.y, -PI, PI)

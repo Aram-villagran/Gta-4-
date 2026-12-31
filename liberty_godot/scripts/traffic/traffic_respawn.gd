@@ -53,8 +53,10 @@ static func relocate(car: Node3D, focus: Vector3, near: float, far: float,
 		var a := astar.get_point_position(edges[pick])
 		var b := astar.get_point_position(edges[pick + 1])
 		var spot := a.lerp(b, _rng.randf())
+		if not _in_ring(spot, focus, near, far, camera):
+			continue
 		var road := LaneRoute._class_between(a, b)
-		if not _accepts(car, road) or not _in_ring(spot, focus, near, far, camera):
+		if not _accepts(car, road):
 			continue
 		var lane := _rng.randi_range(0, CorridorMap.LANES[road] - 1)
 		spot = car.route.place(edges[pick], edges[pick + 1], lane,

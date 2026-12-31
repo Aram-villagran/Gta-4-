@@ -33,7 +33,7 @@ const LANE_WIDTH := 3.5
 
 const NS := 0
 const EW := 1
-## [eje, coordenada fija, desde, hasta, clase, nombre]; desde < hasta siempre.
+## [eje, coordenada fija, desde, hasta, clase, nombre], desde < hasta siempre.
 const ROADS: Array[Array] = [
 	# --- Chihuahua: la avenida central se corta en el Centro Histórico (4850..5200)
 	[NS, 0.0, 5200.0, 6400.0, Road.AVENIDA, "Av. Independencia"],

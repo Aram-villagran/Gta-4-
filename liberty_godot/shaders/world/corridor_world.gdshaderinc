@@ -24,6 +24,10 @@ const float TILING[15] = float[](
 // Promedio lineal del verde de cada capa: ahorra leer el último mip en cada píxel.
 const float MEAN[15] = float[](
 	0.106, 0.177, 0.093, 0.159, 0.114, 0.1435, 0.286, 0.364, 0.046, 0.205, 0.229, 0.448, 0.085, 0.091, 0.261);
+// Rugosidad media de cada capa (su desviación no pasa de 0.06). Al no depender de la textura,
+// la prepasada de normales que pide el SSAO se ahorra leer el color.
+const float ROUGH[15] = float[](
+	0.768, 0.861, 0.540, 0.787, 0.526, 0.816, 0.506, 0.917, 0.797, 0.694, 0.630, 0.702, 0.913, 0.860, 0.620);
 const vec3 SAND_DUST = vec3(0.50, 0.38, 0.26);
 const vec3 LAMP_WARM = vec3(1.0, 0.72, 0.42);
 // Centro del charco de una luminaria y promedio de la calle: ganan a la luna sin quemar.
@@ -131,7 +135,7 @@ void fragment() {
 		}
 		float macro = textureLod(albedo_rough, vec3(uv * 0.09 + 0.37, float(layer)), 4.0).g;
 		vec3 color = base.rgb * tint;
-		float rough = base.a;
+		float rough = ROUGH[layer];
 		if (mode == TERRAIN) {
 			// b mezcla la arena del valle con la roca de la sierra.
 			vec3 rock = texture(albedo_rough, vec3(v_world.xz * 0.02 + v_world.y * 0.013, 13.0)).rgb;

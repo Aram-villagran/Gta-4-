@@ -3,11 +3,13 @@ extends Node3D
 ## se crea al arrancar con cuatro mexicanas y cuatro texanas, y sale a la calle
 ## la de la jurisdicción donde está el jugador. Vuelven a la reserva sin testigos.
 
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const PATROL_SCENE := preload("res://scenes/police/police_patrol.tscn")
 const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
 const RoadGraphIndex := preload("res://scripts/world/road_graph_index.gd")
 const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
+const PoliceReserve := preload("res://scripts/police/police_reserve.gd")
 const LaneRoute := preload("res://scripts/traffic/lane_route.gd")
 const VehicleSwapEvasion := preload("res://scripts/police/vehicle_swap_evasion.gd")
 
@@ -44,11 +46,12 @@ func _ready() -> void:
 			add_child(patrol)
 			_rest(patrol)
 			patrols.append(patrol)
+	OfficerDeployer.stock(self, MAX_PATROLS * OfficerDeployer.SIDE_OFFSETS.size())
 	GlobalSignals.vehicle_destroyed.connect(_on_vehicle_destroyed)
 	var sweep := Timer.new()
 	sweep.wait_time = 0.5
 	sweep.autostart = true
-	sweep.timeout.connect(_sweep)
+	sweep.timeout.connect(LightFrame.run.bind(_sweep))
 	add_child(sweep)
 
 
@@ -130,10 +133,9 @@ func _sweep() -> void:
 	for patrol in patrols:
 		if patrol.visible and not patrol.controlled and _is_done(patrol, here):
 			_rest(patrol)
-	# shortcut: los oficiales se crean al bajar de la patrulla, pasar a reserva si se nota el tirón.
 	for officer in get_tree().get_nodes_in_group(&"police_officers"):
 		if officer.get_parent() == self and officer.global_position.distance_to(here) > OFFICER_FAR:
-			officer.queue_free()
+			PoliceReserve.leave(officer)
 
 
 func _is_done(patrol: VehicleBody3D, here: Vector3) -> bool:

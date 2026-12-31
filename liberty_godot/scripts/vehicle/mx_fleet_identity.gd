@@ -19,17 +19,17 @@ const MODELS: Array[Dictionary] = [
 ]
 ## Porcentaje de cada arquetipo por barrio de CityConfig, en el orden del enum.
 const MIX := {
-	&"centro": [34, 8, 34, 14, 10],
-	&"residencial": [44, 16, 24, 10, 6],
-	&"industrial": [20, 42, 5, 3, 30],
-	&"puerto": [20, 38, 5, 7, 30],
+	&"chihuahua": [34, 8, 34, 14, 10],
+	&"el_paso": [44, 16, 24, 10, 6],
+	&"carretera": [20, 42, 5, 3, 30],
+	&"juarez": [20, 38, 5, 7, 30],
 }
 
 
-## Mezcla [id canónico, peso] de un barrio: suma 1.0. Barrio desconocido -> centro.
+## Mezcla [id canónico, peso] de un barrio: suma 1.0. Clave desconocida -> chihuahua.
 static func models(neighborhood: StringName) -> Array:
 	var out := []
-	var shares: Array = MIX.get(neighborhood, MIX[&"centro"])
+	var shares: Array = MIX.get(neighborhood, MIX[&"chihuahua"])
 	for archetype in MODELS.size():
 		for id in MODELS[archetype]:
 			out.append([id, float(shares[archetype]) * 0.01 * float(MODELS[archetype][id])])

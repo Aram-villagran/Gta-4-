@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Menú de calidad gráfica (F2): Baja, Media y Alta, al estilo de la consola de
 ## trucos. La tabla vive en graphics_presets.gd, aquí solo hay interfaz, entrada
-## y persistencia. En herramientas y tests no se activa ni aplica nada.
+## y persistencia, más el cambio de ventana (F11). En herramientas y tests no se activa ni aplica nada.
 
 const Presets := preload("res://scripts/core/graphics_presets.gd")
 const TITLES := {"baja": "Baja", "media": "Media", "alta": "Alta"}
@@ -26,6 +26,9 @@ func _ready() -> void:
 	if not _interactive:
 		set_process_unhandled_input(false)
 		return
+	# Exclusiva ahorra 0.5 ms por cuadro. Las herramientas (--script) eligen su propia ventana.
+	if get_tree().get_script() == null and not Engine.is_embedded_in_editor():
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
 	_current = Presets.load_id()
 	_build_ui()
 	Presets.apply(get_tree(), get_viewport(), _current)
@@ -60,7 +63,7 @@ func _build_ui() -> void:
 		button.pressed.connect(_pick.bind(id))
 		box.add_child(button)
 		_buttons[id] = button
-	box.add_child(_label("F2 o Esc — cerrar", 14, TEXT))
+	box.add_child(_label("F2 o Esc: cerrar. F11: ventana o pantalla completa", 14, TEXT))
 
 
 func _panel_style() -> StyleBoxFlat:
@@ -91,7 +94,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or event.echo or not event.pressed:
 		return
 	var key := (event as InputEventKey).physical_keycode
-	if key == KEY_F2 or (_open and key == KEY_ESCAPE):
+	if key == KEY_F11:
+		var full := DisplayServer.window_get_mode() >= DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full
+				else DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+	elif key == KEY_F2 or (_open and key == KEY_ESCAPE):
 		# Con la consola de trucos abierta no se pisa su panel.
 		if not _open and GlobalSignals.is_ui_blocking():
 			return

@@ -1,7 +1,7 @@
 extends Node3D
 ## Subida y bajada del coche: lleva al cuerpo desde el suelo hasta el asiento
 ## (y al revés) con interpolación suave, sin cambiar la visibilidad de golpe.
-## La cámara y el estado de conducción los fija game_manager; aquí solo se
+## La cámara y el estado de conducción los fija game_manager, aquí solo se
 ## mueve el personaje y se avisa al rig visual para que acompañe con un clip.
 
 const DURACION_ENTRADA := 1.05
@@ -11,11 +11,16 @@ const VELOCIDAD_MAXIMA := 2.0
 ## Fracción del tiempo que se dedica a caminar hasta la puerta.
 const FASE_PUERTA := 0.62
 const ASIENTO := Vector3(-0.37, 0.40, 0.18)
+## Del origen del personaje a la coronilla sentado, con holgura.
+const CABEZA := 0.55
+## Techo del sedán propio, que no lleva la carrocería curva.
+const TECHO := 0.55
 const PUERTA := Vector3(-1.42, 0.05, 0.35)
 const SUELO := Vector3(-1.58, 0.05, 0.42)
-## Solo el suelo estático del mundo; jugador y coche se excluyen por RID.
+## Solo el suelo estático del mundo, jugador y coche se excluyen por RID.
 const MASCARA_SUELO := 1
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
+const BezierCarBody := preload("res://scripts/vehicles/visual/bezier_car_body.gd")
 
 var _jugador: CharacterBody3D
 var _visual: Node3D
@@ -204,11 +209,18 @@ func _preparar_puntos() -> void:
 	var suelo := Vector3(SUELO.x * _lado, SUELO.y, SUELO.z)
 	_puerta = _vehiculo.global_position + base * puerta + Vector3.UP * _altura_suelo(
 		_vehiculo.global_position + base * puerta)
-	_asiento = _vehiculo.global_position + base * ASIENTO + Vector3.UP * _altura_suelo(
+	_asiento = _vehiculo.global_position + base * Vector3(ASIENTO.x, _altura_asiento(), ASIENTO.z) + Vector3.UP * _altura_suelo(
 		_vehiculo.global_position + base * Vector3(ASIENTO.x, 0.0, ASIENTO.z))
 	_suelo = _vehiculo.global_position + base * suelo + Vector3.UP * _altura_suelo(
 		_vehiculo.global_position + base * suelo)
 	_asiento_local = _vehiculo.to_local(_asiento)
+
+
+## Baja el asiento en los coches de techo bajo para que la cabeza quede dentro.
+func _altura_asiento() -> float:
+	var chapa := _vehiculo.get_node_or_null(NodePath(BezierCarBody.NODE_NAME)) as MeshInstance3D
+	var techo := TECHO if chapa == null else (chapa.transform * chapa.get_aabb()).end.y
+	return minf(ASIENTO.y, techo - CABEZA)
 
 
 ## Mientras conduce, el cuerpo (y su rig) siguen pegados al asiento del coche.

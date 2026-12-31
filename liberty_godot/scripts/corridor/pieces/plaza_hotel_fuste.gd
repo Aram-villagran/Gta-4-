@@ -32,7 +32,8 @@ static func shaft(v: Vanos, width: float, y0: float, y1: float, floors: int, bay
 				v.pane(left, sill, right, head, SPANDREL_Z + 0.03)
 			else:
 				_spandrel(v, left, right, from, sill, f)
-				v.pane(left, sill, right, head, GLASS_Z)
+				# El vidrio sube tras el antepecho: desde la calle no queda rendija de cielo.
+				v.pane(left, sill, right, head + 0.8, GLASS_Z)
 				v.forge.paint(Forge.Layer.SMOOTH, Color(0.20, 0.17, 0.14)).ambient(0.7)
 				v.wall(left, (sill + head) * 0.5 - 0.05, right, (sill + head) * 0.5 + 0.05, GLASS_Z + 0.05)
 			from = head

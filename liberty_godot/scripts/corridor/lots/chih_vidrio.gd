@@ -54,7 +54,7 @@ static func _zocalo(f: F, e: Dictionary, rng: RandomNumberGenerator, ancho: floa
 	Remates.marquesina(f, e["adorno"], ancho * 0.3, ancho * 0.7, 4.5, 2.2)
 
 
-## Cristal en una lámina por crujía y piso; las losas y las costillas dan el relieve.
+## Cristal en una lámina por crujía y piso, las losas y las costillas dan el relieve.
 static func _piel(f: F, l: Dictionary, rng: RandomNumberGenerator, ancho: float, desde: int) -> void:
 	var e: Dictionary = l["e"]
 	var n := maxi(3, roundi(ancho / 4.2))

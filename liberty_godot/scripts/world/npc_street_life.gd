@@ -5,13 +5,13 @@ extends Node3D
 ## delante cuando ni ella ni el sitio nuevo están a la vista. Todo va por un
 ## Timer. Los disparos, explosiones y atropellos llegan por señales.
 
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
 const Spots := preload("res://scripts/pedestrian/npc_social_spots.gd")
 const SpotProps := preload("res://scripts/pedestrian/npc_spot_props.gd")
 const Figurant := preload("res://scripts/pedestrian/npc_figurant.gd")
 const Barks := preload("res://scripts/pedestrian/npc_barks.gd")
 const Economy := preload("res://scripts/world/street_economy.gd")
-const Market := preload("res://scripts/world/urban_market_plaza.gd")
 const AcousticOcclusion := preload("res://scripts/ai/acoustic_occlusion.gd")
 const PED_SCENE := preload("res://scenes/pedestrian/pedestrian.tscn")
 
@@ -88,7 +88,7 @@ func _ready() -> void:
 	var timer := Timer.new()
 	timer.wait_time = TICK
 	timer.autostart = true
-	timer.timeout.connect(refresh)
+	timer.timeout.connect(LightFrame.run.bind(refresh))
 	add_child(timer)
 
 
@@ -256,7 +256,7 @@ func _free_sidewalk(at: Vector3, door_gap: float) -> bool:
 func _stalls() -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	for node in get_tree().get_nodes_in_group(&"interactables"):
-		if node is Economy.HotDogCart or node is Market.SnackStall:
+		if node is Economy.HotDogCart:
 			out.append(node)
 	return out
 

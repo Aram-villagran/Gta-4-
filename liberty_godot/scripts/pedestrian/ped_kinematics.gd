@@ -8,6 +8,8 @@ extends RefCounted
 const Niveles := preload("res://scripts/world/sim_levels.gd")
 ## Por debajo de esta normal Y un contacto no cuenta como suelo.
 const FLOOR_NORMAL_Y := 0.7
+## Más allá, quien solo pasea resuelve colisiones un tick sí y otro no.
+const ALTERNATE := 25.0
 ## Meta con el physics frame hasta el que el peatón va en física completa.
 const META_WAKE := &"pk_wake"
 ## Meta interna: frame * 2 + 1 si ese frame fue completo.
@@ -103,8 +105,10 @@ static func _needs_full(ped: CharacterBody3D, frame: int, st: int, state: State)
 		return true
 	var was_full := (st & 1) == 1
 	var limit := Niveles.RADIO[0] - (0.0 if was_full else Niveles.HISTERESIS)
-	if ped.global_position.distance_squared_to(_player_pos) < limit * limit:
-		return true
+	var d2 := ped.global_position.distance_squared_to(_player_pos)
+	if d2 < limit * limit:
+		return d2 < ALTERNATE * ALTERNATE or (frame + ped.get_instance_id()) % 2 == 0 \
+			or ped.call(&"get_state") != "walk"
 	if frame < int(ped.get_meta(META_WAKE, 0)):
 		return true
 	# Fuera del mapa solo hay objetos de prueba (misma regla que sim_director).

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Palacio Municipal frente a la Plaza de Armas: cantera, tres pisos y mansardas de pizarra
-## en las esquinas y al centro. Mira al oriente; aquí el frente es +Z (la pieza va girada).
+## en las esquinas y al centro. Mira al oriente, aquí el frente es +Z (la pieza va girada).
 
 const C := preload("res://scripts/corridor/kit/caras.gd")
 const F := preload("res://scripts/corridor/mesh_forge.gd")

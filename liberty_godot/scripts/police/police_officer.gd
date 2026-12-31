@@ -4,8 +4,10 @@ extends CharacterBody3D
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 const MeleeReactions := preload("res://scripts/combat/melee_reactions.gd")
+const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
 const PlayerCover := preload("res://scripts/combat/player_cover.gd")
 const SquadCover := preload("res://scripts/police/squad_cover.gd")
+const PoliceReserve := preload("res://scripts/police/police_reserve.gd")
 const StreetClothes := preload("res://scripts/pedestrian/npc_street_clothes.gd")
 
 ## Velocidad de carrera persiguiendo y de ronda con cero estrellas.
@@ -23,8 +25,6 @@ const GRAVITY := 9.8
 const HEALTH := 60.0
 const CORPSE_TIME := 12.0  # segundos que el cuerpo queda en escena antes de liberarse
 
-# Material del trazador compartido por todos los disparos (antes uno nuevo por tiro).
-static var _tracer_material: StandardMaterial3D
 ## Uniforme: &"mx" (México) o &"tx" (Texas). Vale antes o después de entrar al árbol.
 @export var country := &"mx": set = set_country
 var _player_target = null
@@ -42,6 +42,7 @@ var _mesh: Node3D = null
 var _ray_query := PhysicsRayQueryParameters3D.new()
 var _ray_exclude: Array[RID] = []
 var _no_exclude: Array[RID] = []
+var _layers := Vector2i.ZERO
 var _avoid_timer := 0.0
 var _avoid_vector := Vector3.ZERO
 
@@ -51,6 +52,7 @@ func _ready() -> void:
 	add_to_group("peds_hostile")
 	_collision_shape = $CollisionShape3D
 	_mesh = $Visual
+	_layers = Vector2i(collision_layer, collision_mask)
 	set_country(country)
 	if not GlobalSignals.wanted_level_changed.is_connected(_on_wanted_changed):
 		GlobalSignals.wanted_level_changed.connect(_on_wanted_changed)
@@ -235,29 +237,7 @@ func _shoot_at_target() -> void:
 
 	# Efecto de disparo
 	SfxManager.play_gunshot(0, from)
-	_spawn_shot_tracer(from, to)
-
-
-func _spawn_shot_tracer(from: Vector3, to: Vector3) -> void:
-	var line := MeshInstance3D.new()
-	var mesh := ImmediateMesh.new()
-	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-	mesh.surface_add_vertex(from)
-	mesh.surface_add_vertex(to)
-	mesh.surface_end()
-	line.mesh = mesh
-	if _tracer_material == null:
-		_tracer_material = StandardMaterial3D.new()
-		_tracer_material.albedo_color = Color(1.0, 0.9, 0.3, 1.0)
-		_tracer_material.emission_enabled = true
-		_tracer_material.emission = Color(1.0, 0.8, 0.2, 1.0)
-		_tracer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	line.material_override = _tracer_material
-	get_tree().root.add_child(line)
-	# Tween del trazo, no del oficial: si lo liberan antes, el trazo se borra igual.
-	var tween := line.create_tween()
-	tween.tween_interval(0.08)
-	tween.tween_callback(line.queue_free)
+	ImpactFX.tracer(get_tree().root, from, to)
 
 
 func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bool = false) -> void:
@@ -270,6 +250,29 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, from_player: bo
 		_die(impulse, from_player)
 
 
+## Acabado el ragdoll. Si entretanto volvió al servicio, no se toca.
+func _leave() -> void:
+	if not _active:
+		PoliceReserve.leave(self)
+
+
+## Vuelve al servicio desde la reserva, sano y sin memoria del turno anterior.
+func revive(target) -> void:
+	_health = HEALTH
+	_active = true
+	_has_los = false
+	velocity = Vector3.ZERO
+	reset_combat()
+	_player_target = target
+	collision_layer = _layers.x
+	collision_mask = _layers.y
+	_collision_shape.disabled = false
+	_mesh.visible = true
+	add_to_group("police_officers")
+	add_to_group("peds_hostile")
+	set_physics_process(true)
+
+
 ## Muerte por el jugador: delito `police_killed` (+40 en ThreatRules).
 func _die(impulse: Vector3, from_player: bool = false) -> void:
 	if from_player:
@@ -280,7 +283,7 @@ func _die(impulse: Vector3, from_player: bool = false) -> void:
 	# hostil, y se libera cuando acaba su ragdoll.
 	remove_from_group("police_officers")
 	remove_from_group("peds_hostile")
-	get_tree().create_timer(CORPSE_TIME, false).timeout.connect(queue_free)
+	get_tree().create_timer(CORPSE_TIME, false).timeout.connect(_leave)
 	if _collision_shape:
 		_collision_shape.disabled = true
 	if _mesh:

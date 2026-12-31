@@ -3,6 +3,7 @@ extends Node
 ## y curiosidad, más una memoria de 8 s de lo visto y oído. Se monta como nodo
 ## hijo "Traits" (igual que "Roles"), no mueve al peatón ni toca su física.
 
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const AcousticOcclusion := preload("res://scripts/ai/acoustic_occlusion.gd")
 const MEMORY_TIME := 8.0
 const MAX_MEMORY := 12
@@ -54,7 +55,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_think_timer -= delta
-	if _think_timer <= 0.0:
+	if _think_timer <= 0.0 and LightFrame.now():
 		_think_timer = THINK_INTERVAL
 		_think()
 

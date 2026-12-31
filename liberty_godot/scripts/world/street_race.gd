@@ -51,6 +51,7 @@ func _ready() -> void:
 		_segments.append(length)
 		_loop_length += length
 	RaceProps.build_circuit(self)
+	$NeonPosts.visible = false
 	RaceProps.build_finish_line(self)
 	_build_racers()
 func setup(anchor: Vector3 = Vector3.ZERO) -> void:
@@ -109,6 +110,7 @@ func start_race(player, bet: int = 100) -> String:
 	_result = ""
 	_finished = false
 	_active = true
+	$NeonPosts.visible = true
 	_player_laps = 0
 	_next_checkpoint = 0
 	_player_ref = vehicle
@@ -142,6 +144,7 @@ func finish_race(player_won: bool) -> String:
 		return _result
 	_finished = true
 	_active = false
+	$NeonPosts.visible = false
 	if player_won:
 		_payout = _bet * 2
 		GlobalMoney.add(_payout)

@@ -2,6 +2,7 @@ extends Control
 ## Minimapa vectorial del corredor: gira con el jugador y se aleja al correr.
 ## Por cuadro solo se mueven nodos ya creados. Los grupos se consultan a 5 Hz.
 
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const Roads := preload("res://scripts/ui/minimap_roads.gd")
 const Icon := preload("res://scripts/ui/minimap_icon.gd")
 const Atlas := preload("res://scripts/ui/minimap_atlas.gd")
@@ -27,6 +28,7 @@ const POLICE_SLOTS := 12
 
 var _player: Node3D = null
 var _vehicle: Node3D = null
+var _elapsed := 0.0
 var _time := 0.0
 var _refresh := 0.0
 var _heading := 0.0
@@ -106,6 +108,11 @@ func set_vehicle(vehicle: Node3D) -> void:
 
 
 func _process(delta: float) -> void:
+	_elapsed += delta
+	if not (_fresh or LightFrame.now()):
+		return
+	delta = _elapsed
+	_elapsed = 0.0
 	var target := _current_target()
 	_roads.visible = target != null
 	if target == null:

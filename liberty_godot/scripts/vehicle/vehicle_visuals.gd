@@ -6,9 +6,11 @@ extends Node3D
 
 const SignalLights := preload("res://scripts/vehicle/vehicle_signal_lights.gd")
 const CurvedSkin := preload("res://scripts/vehicles/visual/curved_skin.gd")
-const FAR_EVERY := 6
+const LightFrame := preload("res://scripts/core/light_frame.gd")
+const FAR_PERIOD := 0.1
 
 var _body: VehicleBody3D = null
+var _elapsed := 0.0
 var _signals := SignalLights.new()
 
 
@@ -20,13 +22,13 @@ func _ready() -> void:
 	_signals.bind(_body)
 
 
-func _physics_process(delta: float) -> void:
-	if _body == null:
-		return
-	if not _body.freeze:
-		_signals.step(delta)
+func _process(delta: float) -> void:
+	_elapsed += delta
+	if _body == null or not LightFrame.now():
 		return
 	# Congelado va a más de 55 m: las llantas ya no se dibujan y a las luces les
 	# basta con 10 Hz.
-	if (Engine.get_physics_frames() + get_instance_id()) % FAR_EVERY == 0:
-		_signals.step(delta * FAR_EVERY)
+	if _body.freeze and _elapsed < FAR_PERIOD:
+		return
+	_signals.step(_elapsed)
+	_elapsed = 0.0

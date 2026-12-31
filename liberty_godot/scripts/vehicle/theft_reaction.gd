@@ -2,7 +2,7 @@ extends Node
 ## Reacción del conductor civil cuando le roban el coche: se queda quieto,
 ## arranca en pánico o baja a pelear. Se añade como hijo de los vehículos de
 ## tráfico con el nombre "TheftReaction". Nunca impide subir al coche: el
-## jugador siempre puede robarlo; esto solo describe la respuesta del dueño.
+## jugador siempre puede robarlo, esto solo describe la respuesta del dueño.
 
 const ROLE_NONE := "none"
 const ROLE_PANIC := "panic"
@@ -89,6 +89,7 @@ func intercept(player) -> bool:
 	_used = true
 	if _role == ROLE_PANIC:
 		_panic_timer = PANIC_TIME
+		set_physics_process(true)
 		return true
 	if _role == ROLE_FIGHT:
 		_spawn_brawler(player)
@@ -102,6 +103,7 @@ func intercept(player) -> bool:
 ## durante el arranque en pánico. Al agotarse se suelta solo si nadie conduce.
 func _physics_process(delta: float) -> void:
 	if _panic_timer <= 0.0:
+		set_physics_process(false)
 		return
 	var vehicle := get_parent()
 	if not (vehicle is VehicleBody3D) or not is_instance_valid(vehicle):
@@ -139,7 +141,7 @@ func _spawn_brawler(player) -> Node:
 	return brawler
 
 
-## El peatón nace en el mundo del vehículo; si el padre no sirve, se usa la
+## El peatón nace en el mundo del vehículo, si el padre no sirve, se usa la
 ## escena actual y, en último caso, la raíz del árbol.
 func _host_node() -> Node:
 	var vehicle := get_parent()

@@ -26,7 +26,12 @@ const FILL_TIME := 1.0
 const FILL_NEAR := 25.0
 ## Un coche parado este tiempo sin que nadie lo vea se da por atascado.
 const STUCK_TIME := 40.0
+const LightFrame := preload("res://scripts/core/light_frame.gd")
 const RECYCLE_PAUSE := 0.3
+## Sin sitio libre, espera antes de volver a buscar: cada búsqueda cuesta casi 1 ms.
+const RETRY_PAUSE := 0.1
+## A partir de aquí el peatón avanza en una de cada dos visitas (10 Hz).
+const PED_HALF_RATE := 100.0
 const PED_RETRY := 1.0
 ## Hueco para lo que aparece sin avisar: piezas sueltas, figurantes de una escena.
 const SPARE := 4
@@ -39,6 +44,7 @@ var _car_still := PackedFloat32Array()
 var _ped_ring := PackedInt32Array()
 var _visits := PackedInt32Array()
 var _generation := 0
+var _owed := 0
 var _tick := 0
 var _focus := Vector3.INF
 var _camera: Camera3D = null
@@ -76,7 +82,21 @@ func car_ring(index: int) -> int:
 	return _car_ring[index]
 
 
+## Un paso por tick, en un cuadro sin física. Si no llega ninguno se hace aquí.
 func _physics_process(delta: float) -> void:
+	_owed += 1
+	if _owed > 2:
+		_owed -= 1
+		_step(delta)
+
+
+func _process(_delta: float) -> void:
+	if _owed > 0 and LightFrame.now():
+		_owed -= 1
+		_step(1.0 / Engine.physics_ticks_per_second)
+
+
+func _step(delta: float) -> void:
 	if not AiScheduler.has_focus():
 		return
 	_tick += 1
@@ -155,9 +175,10 @@ func _is_spare(i: int, ring: int) -> bool:
 
 func _recycle_car(i: int, ring: int) -> void:
 	var filling := _fill > 0.0
-	if _budget <= 0 and not filling:
+	if not filling and (_budget <= 0 or _pause > 0.0):
 		return
 	_budget -= 1
+	_pause = RETRY_PAUSE
 	_generation += 1
 	# Mismo hueco, misma zona y misma vuelta dan siempre el mismo coche y carril.
 	var seed_value := hash(Vector3i(i, floori(_focus.z / Niveles.RADIO[1]), _generation))
@@ -197,6 +218,10 @@ func _set_near_parts(car: Node, near: bool) -> void:
 	var sound := car.get_node_or_null(^"VehicleAudio")
 	if sound != null:
 		sound.process_mode = Node.PROCESS_MODE_INHERIT if near else Node.PROCESS_MODE_DISABLED
+	# El balanceo se apaga solo a 45 m: aquí ya está a cero.
+	var chassis := car.get_node_or_null(^"ChassisDynamics")
+	if chassis != null:
+		chassis.set_physics_process(near)
 	var extras := car.get_node_or_null(^"VehicleExtras")
 	if extras != null and extras.is_physics_processing() != near:
 		extras.set_physics_process(near)
@@ -223,8 +248,12 @@ func _visit_ped(i: int) -> void:
 	var ring := Niveles.Anillo.FISICA if distance < limit else Niveles.Anillo.CARRIL
 	if ring != _ped_ring[i]:
 		_set_ped_ring(i, ring)
-	if ring == Niveles.Anillo.CARRIL:
+	if ring != Niveles.Anillo.CARRIL:
+		return
+	if distance < PED_HALF_RATE:
 		ped.far_step(STEP, _seen(ped))
+	elif (_tick / SLICES + i) % 2 == 0:
+		ped.far_step(STEP * 2.0, _seen(ped))
 
 
 func _recycle_ped(i: int, asleep: bool) -> void:
@@ -243,6 +272,10 @@ func _set_ped_ring(i: int, ring: int) -> void:
 	ped.visible = ring != Niveles.Anillo.DORMIDO
 	ped.process_mode = Node.PROCESS_MODE_INHERIT if ped.visible else Node.PROCESS_MODE_DISABLED
 	ped.set_physics_process(ring == Niveles.Anillo.FISICA)
+	var animator: Node = ped.get_node_or_null(^"PedAnimator")
+	if animator != null:
+		animator.set_physics_process(ring == Niveles.Anillo.FISICA)
+		if ring != Niveles.Anillo.FISICA: animator.settle()
 	# Fuera del anillo de física el paso va a 20 Hz: interpolarlo solo cuesta.
 	ped.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT \
 		if ring == Niveles.Anillo.FISICA else Node.PHYSICS_INTERPOLATION_MODE_OFF

@@ -4,6 +4,7 @@ extends SceneTree
 ##   godot --path liberty_godot --resolution 1920x1080 --disable-vsync --script res://tools/corridor_gate.gd
 ## Opciones tras "--": --segundos=N --tramos=chihuahua,puente --modo=N (WindowMode) --foto=C:/ruta/prefijo
 ##   --off=trafico,peatones,policia,hud,slice7,sombras,mundo,emergencias,audio (perfil por eliminación)
+## Con "-d" en la línea y --perfil imprime además el costo por función (falsea los tiempos del tramo)
 
 const SCENE := "res://scenes/world/corridor.tscn"
 ## Nombre -> salida (x del carril, z) y velocidad de crucero (m/s), siempre hacia el norte.
@@ -51,13 +52,17 @@ class Marca extends Node:
 var _seconds := 30.0
 var _names: Array[String] = []
 var _off: PackedStringArray = []
-var _mode := -1
+## El juego abre en pantalla completa exclusiva (graphics_menu.gd): la puerta mide igual.
+var _mode := DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 var _photo := ""
+var _profile := false
 var _car: VehicleBody3D = null
 var _end: Marca = null
 var _lane := 0.0
 var _stuck := 0.0
 var _failed := false
+## Cuerpos de la escena, al día por señal: recorrer el árbol en plena medición la falseaba.
+var _all_bodies: Array[Node] = []
 
 
 func _initialize() -> void:
@@ -67,6 +72,7 @@ func _initialize() -> void:
 		elif arg.begins_with("--tramos="): _names.assign(arg.get_slice("=", 1).split(","))
 		elif arg.begins_with("--off="): _off = arg.get_slice("=", 1).split(",")
 		elif arg.begins_with("--foto="): _photo = arg.get_slice("=", 1)
+		elif arg == "--perfil": _profile = EngineDebugger.is_active()
 		elif arg.begins_with("--modo="): _mode = int(arg.get_slice("=", 1))
 	_run()
 
@@ -83,6 +89,9 @@ func _run() -> void:
 	await create_timer(START_WAIT * 0.5).timeout
 	_turn_off()
 	_mount_marks()
+	for kind: String in ["RigidBody3D", "CharacterBody3D"]:
+		_all_bodies.append_array(current_scene.find_children("*", kind, true, false))
+	node_added.connect(_on_added)
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	print("PUERTA %s modo %d escala %.2f | descartado: arranque %.0f s y %.0f s tras cada reubicación | apagado: %s" % [
 		root.size, DisplayServer.window_get_mode(), root.scaling_3d_scale, START_WAIT, MOVE_WAIT, ",".join(_off)])
@@ -169,6 +178,9 @@ func _measure(leg: String) -> void:
 	_end.suma_fisica = 0.0
 	_end.suma_motor = 0.0
 	_end.pasos = 0
+	var steps := 0
+	var calm := Vector2.ZERO
+	if _profile: EngineDebugger.profiler_enable(&"scripts", true, [96])
 	var start := Time.get_ticks_usec()
 	var last := start
 	while last - start < _seconds * 1e6:
@@ -177,6 +189,9 @@ func _measure(leg: String) -> void:
 		var ms := (now - last) / 1000.0
 		last = now
 		times.append(ms)
+		# Cuadros sin paso de física: su media dice cuánto pesa la GPU sola.
+		if _end.pasos == steps: calm += Vector2(ms, 1.0)
+		steps = _end.pasos
 		var gpu := RenderingServer.viewport_get_measured_render_time_gpu(view)
 		sums.gpu += gpu
 		sums.render += RenderingServer.viewport_get_measured_render_time_cpu(view)
@@ -187,6 +202,8 @@ func _measure(leg: String) -> void:
 		if ms > GOALS.tiron:
 			hitches.append("%.1fms(t%.1f z%.0f gpu%.1f)" % [ms, (now - start) / 1e6, _car.global_position.z, gpu])
 		_steer(LEGS[leg][2], ms / 1000.0)
+	if _profile: EngineDebugger.profiler_enable(&"scripts", false)
+	print("  sin física: %d cuadros a %.2f ms" % [calm.y, calm.x / maxf(calm.y, 1.0)])
 	_report(leg, times, sums, tops, hitches, from)
 	if _photo != "": root.get_texture().get_image().save_png("%s_%s.png" % [_photo, leg])
 
@@ -194,12 +211,16 @@ func _measure(leg: String) -> void:
 ## Misma cuenta que corridor_sim_checks.gd: con Jolt el monitor del motor da siempre 0.
 func _bodies() -> int:
 	var total := 0
-	for kind: String in ["RigidBody3D", "CharacterBody3D"]:
-		for body in current_scene.find_children("*", kind, true, false):
-			var still: bool = body is RigidBody3D and (body.sleeping
-				or body.freeze and not body.is_in_group(&"vehicles"))
-			total += int(body.can_process() and not still)
+	for body: Variant in _all_bodies:
+		if not is_instance_valid(body) or not body.is_inside_tree(): continue
+		var still: bool = body is RigidBody3D and (body.sleeping
+			or body.freeze and not body.is_in_group(&"vehicles"))
+		total += int(body.can_process() and not still)
 	return total
+
+
+func _on_added(node: Node) -> void:
+	if (node is RigidBody3D or node is CharacterBody3D) and not _all_bodies.has(node): _all_bodies.append(node)
 
 
 func _draws() -> int:
