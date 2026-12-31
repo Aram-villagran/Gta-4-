@@ -10,6 +10,10 @@ const Water := preload("res://scripts/corridor/ground/water_forge.gd")
 const Lots := preload("res://scripts/corridor/lots/lot_forge.gd")
 const Open := preload("res://scripts/corridor/ground/explanadas.gd")
 const Signs := preload("res://scripts/corridor/pieces/senales.gd")
+const Frontera := preload("res://scripts/corridor/ground/frontera.gd")
+const Tranvia := preload("res://scripts/corridor/ground/tranvia_calle.gd")
+const I10 := preload("res://scripts/corridor/ground/i10.gd")
+const Plazas := preload("res://scripts/corridor/ground/ep_plazas.gd")
 const Props := preload("res://scripts/corridor/props/prop_layout.gd")
 const Armas := preload("res://scripts/corridor/pieces/plaza_armas.gd")
 const Jacinto := preload("res://scripts/corridor/pieces/san_jacinto.gd")
@@ -23,19 +27,22 @@ const ALIAS: Dictionary[StringName, Array] = {
 	&"aduana_cbp": ["aduana", &"build_cbp", &"build_cbp_boxes"],
 	&"puente_paso_del_norte": ["puente", &"build", &"build_boxes"],
 	&"puente_cordova": ["puente", &"build", &"build_boxes"],
+	&"ep_cortez": ["ep_torres", &"cortez", &"cortez_boxes"],
+	&"ep_bassett": ["ep_torres", &"bassett", &"bassett_boxes"],
+	&"ep_campus_norte": ["ep_campus", &"build_norte", &"norte_boxes"],
 }
 ## Van aparte (estrella) o ya las dibuja el terreno lejano (cerro grande).
 const SKIP: Array[StringName] = [&"estrella", &"cerro_grande"]
 ## Un edificio tapa la vista si pasa de esta altura y de este frente.
-const OCC_HEIGHT := 5.0
+const OCC_HEIGHT := 4.3
 const OCC_SIDE := 7.0
 const OCC_INSET := 0.35
-const OCC_MAX := 20
+const OCC_MAX := 28
 const BOX_FACES: Array[int] = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]
 
 
 static func build(forge: Forge, cell: Vector2i, lod: int) -> void:
-	for source: GDScript in [Road, Terrain, Water, Open, Lots, Signs]:
+	for source: GDScript in [Road, Terrain, Water, Open, Frontera, Tranvia, I10, Plazas, Lots, Signs]:
 		forge.xf = Transform3D.IDENTITY
 		source.call(&"build_cell", forge, cell, lod)
 	for site: StringName in sites_in(cell):
@@ -63,7 +70,7 @@ static func data(cell: Vector2i, mid: ArrayMesh) -> CellData:
 	var out := CellData.new()
 	out.mid = mid
 	var lots := Lots.boxes_cell(cell)
-	for source: GDScript in [Road, Terrain, Water, Open, Signs]:
+	for source: GDScript in [Road, Terrain, Water, Open, Frontera, Tranvia, I10, Plazas, Signs]:
 		out.boxes.append_array(source.call(&"boxes_cell", cell))
 	out.boxes.append_array(lots)
 	for site: StringName in sites_in(cell):

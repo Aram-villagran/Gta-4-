@@ -145,8 +145,8 @@ static func _lamp(forge: Forge, side: float, z: float) -> void:
 	forge.quad(Vector3(x, 0.44, z + w), Vector3(x, 0.44, z - w), Vector3(x, 0.575, z - w), Vector3(x, 0.575, z + w))
 
 
-## Malla peatonal: postes con la punta doblada hacia adentro, hilos horizontales
-## y varillas. Los hilos corren 28 m de un tirón para gastar pocos vértices.
+## Malla peatonal: postes con la punta doblada hacia adentro, hilos horizontales.
+## Los hilos corren 28 m de un tirón para gastar pocos vértices.
 static func _mesh(forge: Forge, side: float) -> void:
 	var x := side * 9.92
 	forge.paint(Forge.Layer.SMOOTH, STEEL, Forge.Mode.METAL, 200, 100).ambient(0.8, 1.0)
@@ -161,10 +161,6 @@ static func _mesh(forge: Forge, side: float) -> void:
 		_wire(forge, Vector3(x, WALK_Y + 0.28 + 0.18 * i, 0.0), side)
 	for i in 4:
 		_wire(forge, Vector3(x - side * 0.14 * (i + 1), WALK_Y + FENCE_H + 0.105 * (i + 1), 0.0), side)
-	for i in 112:
-		var z := -HALF_LENGTH + PANEL / 3.0 * (i + i / 2 + 1)
-		var foot := Vector3(x, WALK_Y + 0.12, z)
-		_flat(forge, foot, foot + Vector3(0.0, FENCE_H - 0.12, 0.0), Vector3(0.0, 0.0, 0.012 * side))
 
 
 static func _wire(forge: Forge, middle: Vector3, side: float) -> void:

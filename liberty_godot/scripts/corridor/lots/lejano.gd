@@ -5,12 +5,14 @@ extends RefCounted
 const C := preload("res://scripts/corridor/kit/caras.gd")
 const Casco := preload("res://scripts/corridor/lots/casco.gd")
 const F := preload("res://scripts/corridor/mesh_forge.gd")
+const Kit := preload("res://scripts/corridor/pieces/ep_kit.gd")
 const NIVEL := 3.4
 
 
-static func predio(f: F, l: Dictionary) -> void:
-	if not l.has("e"):
+static func predio(f: F, lote: Dictionary) -> void:
+	if not lote.has("e"):
 		return
+	var l := Casco.retira(lote)
 	var h: float = l["h"]
 	var e: Dictionary = l["e"]
 	for cara: Array in Casco.calles(l):
@@ -24,12 +26,17 @@ static func predio(f: F, l: Dictionary) -> void:
 	f.paint(F.Layer.CONCRETE, Color(0.62, 0.6, 0.56))
 	f.ambient(0.9, 0.9)
 	C.encima(f, 0.0, l["ancho"], h, -l["fondo"], 0.4)
+	if l.has("cumbre"):
+		Kit.faldon(f, [0.0, l["ancho"], -l["fondo"], 0.0], h + 0.02, l["cumbre"], 0.5, l["teja"])
 	_costado(f, l, C.DERECHA, l["vec_der"], l["esq_der"])
 	_costado(f, l, C.IZQUIERDA, l["vec_izq"], l["esq_izq"])
 	f.xf = C.cara(l["xf"], l["ancho"], l["fondo"], C.ATRAS)
-	C.pinta(f, l["e"]["ciego"])
-	f.ambient(0.7, 1.0)
-	C.pano(f, 0.0, l["ancho"], 0.0, h, 0.0)
+	if l["tipo"] in [&"torre", &"ladrillo"]:
+		vanos(f, l["e"]["muro"], l["ancho"], h)
+	else:
+		C.pinta(f, l["e"]["ciego"])
+		f.ambient(0.7, 1.0)
+		C.pano(f, 0.0, l["ancho"], 0.0, h, 0.0)
 	f.xf = Transform3D.IDENTITY
 
 

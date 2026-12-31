@@ -28,6 +28,24 @@ static func calles(l: Dictionary) -> Array[Array]:
 	return out
 
 
+## El mismo edificio corrido `retiro` metros hacia adentro del predio.
+## Con `flanco` queda además suelto de sus vecinos (casas).
+static func retira(l: Dictionary) -> Dictionary:
+	var r: float = l.get("retiro", 0.0)
+	var casa := l.duplicate()
+	if r <= 0.0:
+		return casa
+	casa["xf"] = (l["xf"] as Transform3D).translated_local(Vector3(0.0, 0.0, -r))
+	casa["fondo"] = l["fondo"] - r
+	for v: StringName in [&"vec_izq", &"vec_der"]:
+		casa[v] = [l[v][0], maxf(l[v][1] - r, 0.0)]
+	var g: float = l.get("flanco", 0.0)
+	if g > 0.0:
+		casa.merge({"xf": (casa["xf"] as Transform3D).translated_local(Vector3(g, 0.0, 0.0)), "ancho": l["ancho"] - 2.0 * g,
+			"esq_izq": false, "esq_der": false, "vec_izq": [0.0, 1.0], "vec_der": [0.0, 1.0]}, true)
+	return casa
+
+
 ## Medianeras, trasera y azotea. Llamar con el estilo ya decidido.
 static func cierra(f: F, l: Dictionary, rng: RandomNumberGenerator, trastos := true) -> void:
 	var e: Dictionary = l["e"]

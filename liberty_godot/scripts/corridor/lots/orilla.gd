@@ -21,6 +21,11 @@ static func planea(l: Dictionary, rng: RandomNumberGenerator) -> void:
 	if suerte < 0.1 and not (l["esq_izq"] or l["esq_der"]):
 		Baldio.planea(l, rng)
 		return
+	edificio(l, rng, suerte)
+
+
+## `suerte` elige: casa (< 0.55), taller (< 0.8) o nave.
+static func edificio(l: Dictionary, rng: RandomNumberGenerator, suerte: float) -> void:
 	var color := COLORES[rng.randi() % COLORES.size()]
 	var muro := [F.Layer.STUCCO, color]
 	if l["sector"] == 3 and rng.randf() < 0.5:

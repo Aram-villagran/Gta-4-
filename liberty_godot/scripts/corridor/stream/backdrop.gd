@@ -8,6 +8,8 @@ const SKYLINE := preload("res://shaders/world/corridor_skyline.gdshader")
 const WATER := preload("res://shaders/world/corridor_water.gdshader")
 const NIGHT := &"night"
 const WETNESS := &"wetness"
+## Desde la carretera y las otras ciudades ya no se distinguen casas.
+const TAPETE_VISIBLE := 2400.0
 
 var _skyline := ShaderMaterial.new()
 var _night := -1.0
@@ -21,6 +23,8 @@ func _init(parent: Node3D, world: WorldData) -> void:
 		_skyline.set_shader_parameter(key, shared.get_shader_parameter(key))
 	_add(parent, "Horizonte", world.skyline, _skyline)
 	_add(parent, "Sierras", world.far, shared)
+	for i in world.tapete.size():
+		_add(parent, "Tapete%d" % i, world.tapete[i], shared).visibility_range_end = TAPETE_VISIBLE
 	var water := ShaderMaterial.new()
 	water.shader = WATER
 	for i in Map.WATER_RECT.size():

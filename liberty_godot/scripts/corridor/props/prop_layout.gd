@@ -7,6 +7,11 @@ const Blocks := preload("res://scripts/corridor/city_blocks.gd")
 const Layout := preload("res://scripts/corridor/ground/road_layout.gd")
 const Open := preload("res://scripts/corridor/ground/explanadas.gd")
 const Desierto := preload("res://scripts/corridor/props/prop_desierto.gd")
+const Malecon := preload("res://scripts/corridor/ground/malecon.gd")
+const Frontera := preload("res://scripts/corridor/ground/frontera.gd")
+const Tranvia := preload("res://scripts/corridor/ground/tranvia_calle.gd")
+const Explanadas := preload("res://scripts/corridor/ground/explanadas.gd")
+const Plazas := preload("res://scripts/corridor/ground/ep_plazas.gd")
 
 ## El asfalto pinta un charco de luz cada 40 m, centrado en 20 + 40k de la coordenada
 ## de mundo: las luminarias caen justo encima.
@@ -22,12 +27,26 @@ const MAGUEY := 11.0
 const PLAZAS: Dictionary[StringName, String] = {
 	&"plaza_armas": "res://scripts/corridor/pieces/plaza_armas.gd",
 	&"san_jacinto": "res://scripts/corridor/pieces/san_jacinto.gd",
+	&"palacio_gobierno": "res://scripts/corridor/pieces/palacio_gobierno.gd",
+	&"plaza_mayor": "res://scripts/corridor/pieces/plaza_mayor.gd",
+	&"san_francisco": "res://scripts/corridor/pieces/san_francisco.gd",
+	&"quinta_gameros": "res://scripts/corridor/pieces/quinta_gameros.gd",
+	&"quinta_luz": "res://scripts/corridor/pieces/quinta_luz.gd",
+	&"acueducto": "res://scripts/corridor/pieces/acueducto.gd",
+	&"palomar": "res://scripts/corridor/pieces/palomar.gd",
+	&"ep_condado": "res://scripts/corridor/pieces/ep_condado.gd",
+	&"ep_chavez": "res://scripts/corridor/pieces/ep_chavez.gd",
+	&"ep_union_depot": "res://scripts/corridor/pieces/ep_union_depot.gd",
+	&"ep_estadio": "res://scripts/corridor/pieces/ep_estadio.gd",
+	&"ep_sagrado": "res://scripts/corridor/pieces/ep_sagrado.gd",
+	&"ep_campus": "res://scripts/corridor/pieces/ep_campus.gd",
+	&"ep_mirador": "res://scripts/corridor/pieces/ep_mirador.gd",
 }
 const ANCLAS: Dictionary[StringName, StringName] = {
 	&"farol": &"farol_colonial", &"arbol": &"encino_urbano", &"palma": &"palma", &"banca": &"banca",
 }
 ## Predios de pieza única que ya traen su propia banqueta amueblada.
-const AJENOS: Array[Rect2] = [Rect2(-95.0, 4855.0, 190.0, 340.0), Rect2(-60.0, -5000.0, 320.0, 550.0), Rect2(-420.0, -4450.0, 220.0, 300.0)]
+const AJENOS: Array[Rect2] = [Rect2(-95.0, 3295.0, 190.0, 196.0), Rect2(-95.0, 4855.0, 190.0, 340.0), Rect2(-60.0, -5000.0, 320.0, 550.0), Rect2(-420.0, -4450.0, 220.0, 300.0)]
 
 
 ## Nombre del prop -> tramos de x, y, z, giro, escala en coordenadas de mundo.
@@ -42,6 +61,11 @@ static func placements(cell: Vector2i) -> Dictionary[StringName, PackedFloat32Ar
 					_banqueta(out, area, block, lado)
 	_plazas(out, area)
 	_jardineras(out, area)
+	var suelta := func(nombre: StringName, p: Vector3, giro: float) -> void: pon(out, area, nombre, p, giro)
+	Malecon.reparte(suelta, area)
+	Frontera.reparte(suelta, area)
+	Explanadas.autos(suelta, area)
+	Plazas.reparte(suelta, area)
 	Desierto.siembra(out, area)
 	return out
 
@@ -78,7 +102,9 @@ static func _luminarias(out: Dictionary[StringName, PackedFloat32Array], area: R
 	var giro := PI * 0.5 if road[0] == Map.NS else 0.0
 	var s := _primero(tramo.x, FASE)
 	while s < tramo.y:
-		pon(out, area, &"luminaria_doble", _punto(road, s), giro)
+		var p := _punto(road, s)
+		if not (road[0] == Map.NS and Tranvia.ocupa(p.x, p.z)):
+			pon(out, area, &"luminaria_doble", p, giro)
 		s += PASO
 
 
@@ -140,8 +166,10 @@ static func _ranura(out: Dictionary[StringName, PackedFloat32Array], area: Rect2
 	var giro := GIROS[lado]
 	if fase == 20:
 		# La avenida ya se alumbra desde el camellón.
-		if not avenida:
+		if not avenida or Tranvia.ocupa(p.x, p.z):
 			pon(out, area, &"luminaria_calle", p, giro)
+	elif fase == 0 and not mexico and lado == 3 and not avenida and p.z > -5200.0:
+		pon(out, area, &"poste_us", p, 0.0)
 	elif fase == 0 and mexico and lado % 2 == 0:
 		pon(out, area, &"poste_cfe", p, giro)
 	elif fase == 10 or fase == 30:
@@ -169,6 +197,8 @@ static func _mueble(out: Dictionary[StringName, PackedFloat32Array], area: Rect2
 		pon(out, area, &"puesto_periodicos" if mexico else &"buzon", p, giro + PI)
 	elif azar < 0.27 and not mexico:
 		pon(out, area, &"hidrante_us", p, giro)
+	elif azar < 0.62 and not mexico and p.z > Map.Z_JUAREZ - 1300.0:
+		pon(out, area, &"parquimetro", p, giro)
 
 
 ## Señal de alto donde una calle local llega a la esquina, a la derecha del que llega y
@@ -202,7 +232,7 @@ static func _jardineras(out: Dictionary[StringName, PackedFloat32Array], area: R
 static func _plazas(out: Dictionary[StringName, PackedFloat32Array], area: Rect2) -> void:
 	for sitio: StringName in PLAZAS:
 		var centro: Vector3 = Map.SITES[sitio][0]
-		if not area.grow(90.0).has_point(Vector2(centro.x, centro.z)) or not ResourceLoader.exists(PLAZAS[sitio]):
+		if not area.grow(130.0).has_point(Vector2(centro.x, centro.z)) or not ResourceLoader.exists(PLAZAS[sitio]):
 			continue
 		var pieza: GDScript = load(PLAZAS[sitio])
 		if pieza == null or not pieza.has_method("anchors"):

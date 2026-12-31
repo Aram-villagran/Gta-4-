@@ -12,10 +12,10 @@ const TAPER := 60.0
 enum End { OPEN, JUNCTION, PLAIN, TAPER }
 
 ## Glorieta de la Puerta de Chihuahua: orilla exterior del anillo e isla central.
-const RING := Rect2(-60.5, 4989.5, 121.0, 121.0)
-const ISLAND := Rect2(-49.5, 5000.5, 99.0, 99.0)
+const RING := Rect2(-60.5, 3339.5, 121.0, 121.0)
+const ISLAND := Rect2(-49.5, 3350.5, 99.0, 99.0)
 ## Las dos manzanas que rodean la glorieta, medidas a la guarnición.
-const PLAZA := Rect2(-94.5, 4855.5, 189.0, 339.0)
+const PLAZA := Rect2(-94.5, 3295.5, 189.0, 195.5)
 const ISLAND_RADIUS := 24.0
 ## Plazoleta de cobro y explanada del parador: piso de asfalto en vez de desierto.
 const TOLL_PAD := Rect2(-20.0, 1950.0, 40.0, 100.0)

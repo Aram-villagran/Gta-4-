@@ -8,7 +8,7 @@ const Layout := preload("res://scripts/corridor/ground/road_layout.gd")
 const Kit := preload("res://scripts/corridor/pieces/cantera_kit.gd")
 
 const LOT_X := Rect2(-407.5, -4437.5, 199.0, 287.5)
-const LOT_EP := Rect2(-91.5, -5441.5, 79.0, 133.0)
+const LOT_EP := Rect2(-91.5, -5891.5, 79.0, 133.0)
 const TILE := Vector2(14.2, 14.35)
 const GAP := 0.3
 const LIFT := Map.CURB + 0.014
@@ -40,6 +40,7 @@ static func boxes_cell(cell: Vector2i) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	for bed: Rect2 in beds(Map.cell_rect(cell)):
 		Layout.push_box(out, bed, Map.CURB + BED_TALL, BED_TALL + 0.2)
+	autos(func(_n: StringName, p: Vector3, _g: float) -> void: Layout.push_box(out, Rect2(p.x - 2.3, p.z - 0.9, 4.6, 1.8), 1.6, 1.6), Map.cell_rect(cell))
 	return out
 
 
@@ -118,3 +119,20 @@ static func _bed(forge: Forge, r: Rect2, lod: int) -> void:
 	for side: float in [-1.0, 1.0]:
 		var pick := Layout.chance(mid.x + side, mid.z)
 		Kit.agave(forge, mid + top + Vector3(side * r.size.x * 0.32, 0.0, 0.0), lerpf(0.7, 1.1, pick), pick * TAU)
+
+
+## Autos del estacionamiento del centro de El Paso, uno por cajón ocupado.
+static func autos(pon: Callable, area: Rect2) -> void:
+	const TIPOS: Array[StringName] = [&"auto_sedan", &"auto_camioneta", &"auto_van", &"auto_sedan"]
+	if not area.intersects(LOT_EP):
+		return
+	var lot := LOT_EP.grow(-MARGIN)
+	for row: int in 4:
+		for lado: float in [-1.0, 1.0]:
+			var x := _row(row) + lado * DEEP * 0.5
+			for k: int in floori(lot.size.y / STALL):
+				var z := lot.position.y + (k + 0.5) * STALL
+				var azar := Layout.chance(x, z)
+				var jardin := row > 0 and k % ISLAND_EVERY == 0
+				if not jardin and x > lot.position.x + 1.0 and x < lot.end.x - 1.0 and azar < 0.45:
+					pon.call(TIPOS[int(azar * 100.0) % 4], Vector3(x, 0.17, z), lado * PI * 0.5)

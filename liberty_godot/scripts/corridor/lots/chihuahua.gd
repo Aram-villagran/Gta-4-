@@ -18,11 +18,12 @@ const MADERAS: Array[Color] = [Color(0.26, 0.13, 0.07), Color(0.13, 0.22, 0.17),
 
 
 static func planea(l: Dictionary, rng: RandomNumberGenerator) -> void:
+	edificio(l, rng, rng.randf())
+
+
+## `suerte` elige el tipo: setentero en lo bajo, casona a la mitad y comercio arriba.
+static func edificio(l: Dictionary, rng: RandomNumberGenerator, suerte: float) -> void:
 	var esquina: bool = l["esq_izq"] or l["esq_der"]
-	var suerte := rng.randf()
-	if suerte < 0.07 and not esquina:
-		Baldio.planea(l, rng)
-		return
 	var cantera := [F.Layer.ASHLAR, CANTERAS[rng.randi() % CANTERAS.size()]]
 	var estuco := [F.Layer.STUCCO, ESTUCOS[rng.randi() % ESTUCOS.size()]]
 	var madera := MADERAS[rng.randi() % MADERAS.size()]

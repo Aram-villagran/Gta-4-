@@ -69,6 +69,9 @@ static func _suelo(f: F, m: Dictionary) -> void:
 ## Corazón de las manzanas anchas: estacionamiento y naves de segunda fila.
 static func _corazon(f: F, m: Dictionary) -> void:
 	var p := Reparto.patio(m)
+	if m["curb"].end.y <= Reparto.SUNSET_Z:
+		_traspatios(f, p)
+		return
 	if minf(p.size.x, p.size.y) < 40.0:
 		return
 	f.xf = Transform3D(Basis.IDENTITY, Vector3(p.position.x, PISO, p.end.y))
@@ -79,11 +82,25 @@ static func _corazon(f: F, m: Dictionary) -> void:
 	f.xf = Transform3D.IDENTITY
 
 
+## Sunset Heights: detrás de las casas hay césped y bardas de madera, no naves.
+static func _traspatios(f: F, p: Rect2) -> void:
+	if minf(p.size.x, p.size.y) < 8.0:
+		return
+	f.xf = Transform3D(Basis.IDENTITY, Vector3(p.position.x, PISO, p.end.y))
+	f.paint(F.Layer.DIRT, Color(0.62, 0.8, 0.42)).ambient(0.9, 0.9)
+	C.encima(f, 1.0, p.size.x - 1.0, 0.03, 1.0 - p.size.y, -1.0)
+	f.paint(F.Layer.SMOOTH, Color(0.46, 0.34, 0.24)).ambient(0.6, 1.0)
+	var n := maxi(1, floori(p.size.y / 16.0))
+	for i in n + 1:
+		f.box(Vector3(p.size.x * 0.5, 0.9, -1.0 - i * (p.size.y - 2.0) / n), Vector3(p.size.x - 2.0, 1.8, 0.08))
+	f.xf = Transform3D.IDENTITY
+
+
 ## [marco, ancho, fondo, color] de las naves del corazón de la manzana.
 static func _naves(m: Dictionary) -> Array[Array]:
 	var p := Reparto.patio(m)
 	var out: Array[Array] = []
-	if minf(p.size.x, p.size.y) < 40.0:
+	if minf(p.size.x, p.size.y) < 40.0 or m["curb"].end.y <= Reparto.SUNSET_Z:
 		return out
 	var rng := RandomNumberGenerator.new()
 	rng.seed = m["seed"] + 7

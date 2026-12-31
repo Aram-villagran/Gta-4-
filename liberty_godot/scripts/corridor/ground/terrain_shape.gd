@@ -22,6 +22,9 @@ const RIDGES: Array[Dictionary] = [
 	{"a": Vector2(900, -8950), "b": Vector2(2600, -9400), "height": 520.0, "width": 1500.0},
 	{"a": Vector2(3300, -3000), "b": Vector2(3700, 200), "height": 190.0, "width": 900.0},
 	{"a": Vector2(-3300, 700), "b": Vector2(-3600, 2400), "height": 230.0, "width": 900.0},
+	# Cerro Coronel al oriente y Santa Rosa al sur, dentro de la mancha urbana.
+	{"a": Vector2(1330, 4980), "b": Vector2(1420, 5230), "height": 175.0, "width": 560.0},
+	{"a": Vector2(-260, 7280), "b": Vector2(80, 7340), "height": 150.0, "width": 620.0},
 	{"a": Vector2(2700, 3300), "b": Vector2(3300, 5600), "height": 260.0, "width": 950.0},
 ]
 

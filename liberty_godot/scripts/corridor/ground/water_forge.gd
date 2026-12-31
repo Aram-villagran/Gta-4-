@@ -9,6 +9,7 @@ const Shape := preload("res://scripts/corridor/ground/terrain_shape.gd")
 const Grid := preload("res://scripts/corridor/ground/grid.gd")
 const Dam := preload("res://scripts/corridor/ground/water_dam.gd")
 const Channel := preload("res://scripts/corridor/ground/water_channel.gd")
+const Malecon := preload("res://scripts/corridor/ground/malecon.gd")
 
 ## Perfil de la orilla: (distancia al borde, altura). A los 10 m, donde empieza la lámina,
 ## el fondo todavía queda por encima del nivel para que el agua no muestre su canto.
@@ -33,6 +34,7 @@ static func build_cell(forge: Forge, cell: Vector2i, lod: int) -> void:
 		if lod == 0:
 			_boulders(forge, area)
 		Dam.build(forge, area, lod)
+		Malecon.build(forge, area, lod)
 	if Map.CHANNEL.intersects(area):
 		Channel.build(forge, area, lod)
 	forge.xf = Transform3D.IDENTITY
@@ -124,6 +126,7 @@ static func boxes_cell(cell: Vector2i) -> PackedFloat32Array:
 	if Layout.LAKE.intersects(area):
 		_basin_boxes(out, area)
 		Dam.boxes(out, area)
+		Malecon.boxes(out, area)
 	if Map.CHANNEL.intersects(area):
 		Channel.boxes(out, area)
 	return out

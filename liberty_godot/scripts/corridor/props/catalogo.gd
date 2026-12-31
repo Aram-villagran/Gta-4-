@@ -8,6 +8,7 @@ const Arboles := preload("res://scripts/corridor/props/arboles.gd")
 const Plantas := preload("res://scripts/corridor/props/plantas.gd")
 const Mobiliario := preload("res://scripts/corridor/props/mobiliario.gd")
 const Urbano := preload("res://scripts/corridor/props/urbano.gd")
+const Frontera := preload("res://scripts/corridor/props/frontera_props.gd")
 
 const PROPS: Dictionary[StringName, GDScript] = {
 	&"farol_colonial": Luminarias, &"luminaria_doble": Luminarias, &"luminaria_calle": Luminarias, &"semaforo": Luminarias,
@@ -15,6 +16,8 @@ const PROPS: Dictionary[StringName, GDScript] = {
 	&"ocotillo": Plantas, &"nopal": Plantas, &"yuca": Plantas, &"gobernadora": Plantas,
 	&"banca": Mobiliario, &"bote": Mobiliario, &"buzon": Mobiliario, &"puesto_periodicos": Mobiliario, &"parada_camion": Mobiliario,
 	&"poste_cfe": Urbano, &"senal_alto": Urbano, &"senal_stop": Urbano, &"hidrante_us": Urbano, &"barda_cruz": Urbano,
+	&"valla_tramo": Frontera, &"torre_luz": Frontera, &"poste_us": Frontera, &"parquimetro": Frontera, &"carrizo": Frontera,
+	&"auto_sedan": Frontera, &"auto_camioneta": Frontera, &"auto_van": Frontera,
 }
 
 

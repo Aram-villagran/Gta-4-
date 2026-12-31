@@ -1,5 +1,5 @@
 extends RefCounted
-## Torres de 10 a 16 niveles junto a la plaza San Jacinto: basamento de piedra a doble
+## Torres de 10 a 20 niveles junto a la plaza San Jacinto: basamento de piedra a doble
 ## altura, fuste de ladrillo o concreto con machones corridos y corona remetida.
 
 const C := preload("res://scripts/corridor/kit/caras.gd")
@@ -15,7 +15,7 @@ static func planea(l: Dictionary, rng: RandomNumberGenerator) -> void:
 	var deco := rng.randf() < 0.6
 	var muro := [F.Layer.BRICK_TAN, Color(0.95, 0.84, 0.72)] if deco else [F.Layer.CONCRETE, Color(0.86, 0.84, 0.8)]
 	var faja := [F.Layer.BRICK_TAN, Color(0.72, 0.6, 0.5)] if deco else [F.Layer.SMOOTH, Color(0.13, 0.19, 0.22)]
-	l.merge({"tipo": &"torre", "giro": &"tienda", "deco": deco, "niveles": 10 + rng.randi() % 7,
+	l.merge({"tipo": &"torre", "giro": &"tienda", "deco": deco, "niveles": 10 + rng.randi() % 11,
 		"pb": 8.85, "alto": Fachada.PISO, "marquesina": 0.0})
 	l["e"] = Fachada.estilo(muro, piedra, Color(0.18, 0.16, 0.14), Color(0.3, 0.2, 0.12),
 		{"base": piedra, "antepecho": faja, "luz": 0.24})
@@ -29,7 +29,7 @@ static func construye(f: F, l: Dictionary) -> void:
 	for cara: Array in caras:
 		f.xf = cara[0]
 		_basamento(f, l, rng, cara[1])
-		_fuste(f, l, rng, cara[1], 0, 3.6)
+		_fuste(f, l, rng, cara[1], 0, 6.2)
 	for lado: int in [C.DERECHA, C.ATRAS, C.IZQUIERDA]:
 		if (lado == C.DERECHA and l["esq_der"]) or (lado == C.IZQUIERDA and l["esq_izq"]):
 			continue
@@ -40,7 +40,7 @@ static func construye(f: F, l: Dictionary) -> void:
 		C.pinta(f, e["ciego"])
 		f.ambient(0.5, 1.0)
 		C.pano(f, 0.0, ancho, 0.0, l["pb"] + ciegos * l["alto"], 0.0)
-		_fuste(f, l, rng, ancho, ciegos, 5.6)
+		_fuste(f, l, rng, ancho, ciegos, 16.0)
 	f.xf = l["xf"]
 	_corona(f, l)
 	f.xf = Transform3D.IDENTITY
@@ -48,7 +48,7 @@ static func construye(f: F, l: Dictionary) -> void:
 
 static func _basamento(f: F, l: Dictionary, rng: RandomNumberGenerator, ancho: float) -> void:
 	var e: Dictionary = l["e"]
-	var n := maxi(2, roundi(ancho / 5.4))
+	var n := maxi(2, roundi(ancho / 7.0))
 	var crujia := ancho / n
 	var huecos := []
 	for i in n:

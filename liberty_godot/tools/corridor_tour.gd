@@ -10,7 +10,7 @@ const SCENE := "res://scenes/world/corridor.tscn"
 const STOPS: Dictionary[String, Array] = {
 	"inicio": [Vector3.ZERO, Vector3.ZERO, false],
 	"catedral": [Vector3(47.0, 1.85, 5352.0), Vector3(50.0, 14.0, 5290.0), false],
-	"puerta": [Vector3(14.0, 1.85, 5120.0), Vector3(0.0, 10.0, 5050.0), false],
+	"puerta": [Vector3(14.0, 1.85, 3475.0), Vector3(0.0, 10.0, 3400.0), false],
 	"presa": [Vector3(-455.0, 2.6, 4950.0), Vector3(-620.0, 2.0, 4850.0), false],
 	"caseta": [Vector3(9.0, 1.85, 2075.0), Vector3(0.0, 5.0, 2000.0), false],
 	"carretera": [Vector3(6.0, 1.85, 1000.0), Vector3(3.0, 4.0, 800.0), false],
@@ -30,6 +30,7 @@ const NIGHT_TIME := 330.0
 
 var _out := "user://tour"
 var _names: Array[String] = []
+var _paradas: Dictionary[String, Array] = STOPS.duplicate()
 var _drive := false
 var _solo := false
 
@@ -41,11 +42,24 @@ func _initialize() -> void:
 			_out = arg.trim_prefix("--out=")
 		elif arg.begins_with("--only="):
 			_names.assign(arg.trim_prefix("--only=").split(","))
+		elif arg.begins_with("--at="):
+			_mira(arg.trim_prefix("--at="))
 		elif arg == "--drive":
 			_drive = true
 		elif arg == "--solo":
 			_solo = true
 	_run()
+
+
+## Paradas sueltas: --at=nombre:x,y,z>x,y,z+nombre:... (ojo y punto de mira).
+func _mira(texto: String) -> void:
+	_names.clear()
+	for parada in texto.split("+"):
+		var nombre := parada.get_slice(":", 0)
+		var ojo := parada.get_slice(":", 1).get_slice(">", 0).split_floats(",")
+		var mira := parada.get_slice(">", 1).split_floats(",")
+		_paradas[nombre] = [Vector3(ojo[0], ojo[1], ojo[2]), Vector3(mira[0], mira[1], mira[2]), false]
+		_names.append(nombre)
 
 
 func _run() -> void:
@@ -72,7 +86,7 @@ func _run() -> void:
 
 
 func _visit(stop: String, camera: Camera3D, stream: Node) -> void:
-	var data: Array = STOPS[stop]
+	var data: Array = _paradas[stop]
 	var player_view: bool = data[0] == Vector3.ZERO
 	for layer in current_scene.find_children("*", "CanvasLayer", true, false):
 		layer.visible = player_view

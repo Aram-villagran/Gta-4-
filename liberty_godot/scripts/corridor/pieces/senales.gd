@@ -40,6 +40,10 @@ const SIGNS: Array[Array] = [
 	[Kind.BANDERA_US, ["I-10 WEST", "LAS CRUCES"], 6.8, Vector3(9.8, 0.0, -6040.0), 0.0],
 	[Kind.BANDERA_US, ["I-10 EAST", "DOWNTOWN"], 6.8, Vector3(-9.8, 0.0, -6160.0), PI],
 	[Kind.BANDERA_US, ["PUENTE INTERNACIONAL", "CD. JUÁREZ"], 6.8, Vector3(-9.8, 0.0, -5240.0), PI],
+	[Kind.PORTICO, ["EXIT 19", "MESA STREET"], 9.0, Vector3(-420.0, 0.0, -5560.0), 0.0],
+	[Kind.PORTICO, ["JUÁREZ - PUENTE", "NEXT EXIT"], 9.0, Vector3(-420.0, 0.0, -5400.0), PI],
+	[Kind.PORTICO, ["EXIT 18", "UNIVERSITY AVE"], 9.0, Vector3(-420.0, 0.0, -5960.0), 0.0],
+	[Kind.BANDERA_US, ["DOWNTOWN", "EL PASO"], 6.8, Vector3(9.8, 0.0, -4960.0), 0.0],
 ]
 
 

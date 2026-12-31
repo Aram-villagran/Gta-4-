@@ -18,9 +18,14 @@ const W := 4
 const E := 8
 ## Orilla exterior de cada ciudad: una crujía de lotes detrás de la última calle.
 const REGIONS: Array[Rect2] = [
-	Rect2(-480.0, 3440.0, 860.0, 3020.0),
-	Rect2(-480.0, -4690.0, 860.0, 2250.0),
-	Rect2(-480.0, -6960.0, 860.0, 2130.0),
+	Rect2(-480.0, 3240.0, 1120.0, 3220.0),
+	# Al poniente la presa El Rejón parte en dos la ciudad.
+	Rect2(-640.0, 3440.0, 160.0, 1110.0), Rect2(-640.0, 5440.0, 160.0, 1020.0),
+	# Al poniente de la aduana la ciudad arranca detrás del malecón.
+	Rect2(-480.0, -4652.0, 380.0, 202.0), Rect2(-100.0, -4690.0, 480.0, 240.0), Rect2(-480.0, -4450.0, 860.0, 2010.0),
+	# El Paso en cuatro cuartos: cada uno con su propia traza.
+	Rect2(-480.0, -6100.0, 280.0, 1220.0), Rect2(-200.0, -6100.0, 860.0, 1220.0),
+	Rect2(-480.0, -6960.0, 480.0, 860.0), Rect2(0.0, -6960.0, 660.0, 860.0),
 ]
 
 static var _all: Array[Dictionary] = []

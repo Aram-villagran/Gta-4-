@@ -11,17 +11,22 @@ extends RefCounted
 
 const Blocks := preload("res://scripts/corridor/city_blocks.gd")
 const Map := preload("res://scripts/corridor/corridor_map.gd")
-const Chihuahua := preload("res://scripts/corridor/lots/chihuahua.gd")
+const Chihuahua := preload("res://scripts/corridor/lots/chih_barrios.gd")
 const Juarez := preload("res://scripts/corridor/lots/juarez.gd")
 const ElPaso := preload("res://scripts/corridor/lots/el_paso.gd")
 const Orilla := preload("res://scripts/corridor/lots/orilla.gd")
+const SegundoBarrio := preload("res://scripts/corridor/lots/segundo_barrio.gd")
+const Sunset := preload("res://scripts/corridor/lots/sunset.gd")
 const PISO := Map.CURB
 const FONDO := 30.0
 const PATIO := 16.0
 ## Frente máximo buscado: los predios texanos del centro son más anchos que los mexicanos.
 const FRENTE := 22.5
-const FRENTE_TEXANO := 26.5
+const FRENTE_TEXANO := 36.0
 const RETIRO := 8.0
+## El Paso: al sur de la primera línea es Segundo Barrio y al norte de la otra, Sunset Heights.
+const BARRIO_Z := -5150.0
+const SUNSET_Z := -6100.0
 
 
 static func predios(m: Dictionary) -> Array[Dictionary]:
@@ -101,7 +106,13 @@ static func _tira(yaw: float, x: float, z: float, largo: float, fondo: float, iz
 
 
 static func _reparte(tramo: Dictionary, m: Dictionary, rng: RandomNumberGenerator, out: Array[Dictionary]) -> void:
-	var anchos := _anchos(tramo["largo"], FRENTE_TEXANO if m["sector"] == Map.Sector.EL_PASO else FRENTE, rng)
+	var buscado := FRENTE
+	if m["sector"] == Map.Sector.CHIHUAHUA:
+		buscado = Chihuahua.frente(tramo["xf"].origin)
+	elif m["sector"] == Map.Sector.EL_PASO:
+		var z: float = (tramo["xf"] as Transform3D).origin.z
+		buscado = 26.0 if z > BARRIO_Z else (24.5 if z < SUNSET_Z else FRENTE_TEXANO)
+	var anchos := _anchos(tramo["largo"], buscado, rng)
 	var primero := out.size()
 	var avenida := _es_avenida(tramo)
 	var x := 0.0
@@ -138,7 +149,10 @@ static func _es_avenida(tramo: Dictionary) -> bool:
 
 
 static func familia(l: Dictionary) -> GDScript:
-	if l["orilla"]:
+	if l["sector"] == Map.Sector.EL_PASO:
+		var z: float = (l["xf"] as Transform3D).origin.z
+		return SegundoBarrio if z > BARRIO_Z else (Sunset if z < SUNSET_Z else ElPaso)
+	if l["orilla"] and l["sector"] != Map.Sector.CHIHUAHUA:
 		return Orilla
 	match l["sector"]:
 		Map.Sector.CHIHUAHUA:

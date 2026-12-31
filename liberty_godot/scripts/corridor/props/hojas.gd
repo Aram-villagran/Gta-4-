@@ -87,6 +87,54 @@ static func copa(forge: Forge, centro: Vector3, radio: Vector3, semilla: float) 
 		forge._indices.append_array([base, b, a, b, b + LADOS, a, a, b + LADOS, a + LADOS, b + LADOS, top, a + LADOS])
 
 
+## Follaje de ramilletes: cada uno nace en un núcleo oscuro y abre tres hojas claras.
+## Los pies se unen entre sí para tapar el hueco del centro sin gastar más vértices.
+static func follaje(forge: Forge, centro: Vector3, radio: Vector3, total: int, verde: Color, semilla: float) -> void:
+	var base := forge.vertex_count()
+	var pies := PackedVector3Array()
+	var talla := (radio.x + radio.z) * 1.07 / sqrt(total)
+	for i: int in total:
+		var dir := rumbo(i, total, -0.95).rotated(Vector3.UP, semilla * 2.0)
+		pies.append(centro + dir * radio * lerpf(0.5, 0.85, ruido(i + semilla)))
+		var eje := (dir + Vector3(ruido(i + 1.3) - 0.5, ruido(i + 2.7) - 0.55, ruido(i + 3.1) - 0.5) * 1.1).normalized()
+		var lado := eje.cross(Vector3.UP if absf(eje.y) < 0.9 else Vector3.RIGHT).normalized().rotated(eje, ruido(i + 5.0) * PI)
+		var tono := lerpf(0.82, 1.3, ruido(i + 9.0 + semilla))
+		_ramito(forge, pies[i], eje * talla * lerpf(0.8, 1.3, ruido(i + 7.0)), lado * talla, dir, verde * tono)
+	for i: int in total:
+		_nucleo(forge, pies, i, base)
+
+
+## Abanico dentado de seis vértices y tres puntas que cuelgan un poco.
+static func _ramito(forge: Forge, pie: Vector3, eje: Vector3, lado: Vector3, dir: Vector3, verde: Color) -> void:
+	var base := forge.vertex_count()
+	var puntas := PackedVector3Array([Vector3.ZERO, eje * 0.5 + lado * 0.8, eje * 0.5 + lado * 0.2, eje, eje * 0.5 - lado * 0.24, eje * 0.42 - lado * 0.85])
+	for k: int in 6:
+		var punta := k % 2 == 1
+		forge.paint(Forge.Layer.SMOOTH, verde * (1.0 if punta else (0.55 if k == 0 else 0.8)))
+		var p := pie + puntas[k] + (Vector3.DOWN * 0.12 if punta else Vector3.ZERO)
+		punto(forge, p, dir + Vector3.UP * LIFT + puntas[k] * 0.4, Vector2(p.x + p.z, p.y), 0.5 if k == 0 else 1.0)
+	for k: int in range(1, 5):
+		forge._indices.append_array([base, base + k, base + k + 1, base, base + k + 1, base + k])
+
+
+static func _nucleo(forge: Forge, pies: PackedVector3Array, i: int, base: int) -> void:
+	var cerca: Array[int] = []
+	for k: int in pies.size():
+		if k != i:
+			cerca.append(k)
+	cerca.sort_custom(func(a: int, b: int) -> bool: return pies[a].distance_squared_to(pies[i]) < pies[b].distance_squared_to(pies[i]))
+	for par: Vector2i in [Vector2i(0, 1), Vector2i(1, 2), Vector2i(2, 3)]:
+		var a := base + cerca[par.x] * 6
+		var b := base + cerca[par.y] * 6
+		forge._indices.append_array([base + i * 6, a, b, base + i * 6, b, a])
+	# Hojas de relleno: van de las puntas de este ramillete al seno de sus vecinos.
+	for k: int in 2:
+		var j := base + cerca[k] * 6
+		var punta := base + i * 6 + 1 + (k % 3) * 2
+		for seno: int in [2, 4]:
+			forge._indices.append_array([punta, j, j + seno, punta, j + seno, j])
+
+
 ## Número estable entre 0 y 1.
 static func ruido(x: float) -> float:
 	return absf(fposmod(sin(x * 12.9898 + 4.1) * 43758.547, 1.0))
