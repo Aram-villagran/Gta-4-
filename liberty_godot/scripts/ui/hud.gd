@@ -2,7 +2,8 @@ extends CanvasLayer
 ## HUD: velocidad, marcha, prompt contextual, salud, chaleco, dinero,
 ## indicador táctico minimalista y arma/balas actuales.
 
-const ThreatIndicator := preload("res://scripts/ui/threat_indicator.gd")
+const Builders := preload("res://scripts/ui/hud_builders.gd")
+const SpeedUnits := preload("res://scripts/ui/speed_units.gd")
 
 @onready var _speed: Label = $Speed
 @onready var _gear: Label = $Gear
@@ -10,8 +11,8 @@ const ThreatIndicator := preload("res://scripts/ui/threat_indicator.gd")
 @onready var _health: Label = $Health
 @onready var _money: Label = $Money
 @onready var _weapon: Label = $Weapon
-@onready var _bullet_fill: ColorRect = $BulletTime/Fill
-@onready var _bullet_label: Label = $BulletTime/Label
+@onready var _bullet_fill: ColorRect = $BulletTime/Track/Fill
+@onready var _bullet: Control = $BulletTime
 @onready var _crosshair: Control = $Crosshair
 @onready var _minimap: Control = $Minimap
 @onready var _damage_feedback: Control = $DamageFeedback
@@ -23,6 +24,9 @@ const SHOT_SPREAD_PX := 6.0
 const SHOT_KICK_DECAY := 60.0
 const HITMARKER_TIME := 0.12
 const TEXT_INTERVAL := 0.07
+const TICK_DIRS: Array[Vector2] = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
+## Barra de tiempo bala: tenue en reposo, plena mientras se usa o se recarga.
+const BULLET_IDLE := Color(1, 1, 1, 0.55)
 
 var _vehicle = null
 ## Caja de cambios del coche conducido, o null si no tiene (patrulleros de la
@@ -48,8 +52,9 @@ func _ready() -> void:
 	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_build_crosshair()
 	_build_hitmarker()
-	_build_eliminated()
-	_build_threat_indicator()
+	_eliminated = Builders.eliminated(self)
+	Builders.threat_indicator(self)
+	_weapon.visible = false
 	set_vehicle(null)
 	set_prompt("")
 	_connect_signals()
@@ -106,71 +111,23 @@ func _update_bullet_time() -> void:
 	if BulletTime == null:
 		return
 	_bullet_fill.anchor_right = clampf(BulletTime.charge, 0.0, 1.0)
-	_bullet_label.modulate = Color(1, 1, 1, 1) if BulletTime.active else Color(1, 1, 1, 0.6)
-
-
-## Letrero rojo centrado que aparece entre la muerte y la reaparición.
-func _build_eliminated() -> void:
-	_eliminated = Control.new()
-	_eliminated.name = "Eliminated"
-	_eliminated.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_eliminated.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_eliminated)
-	var veil := ColorRect.new()
-	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	veil.color = Color(0.22, 0.0, 0.0, 0.32)
-	_eliminated.add_child(veil)
-	var title := Label.new()
-	title.text = "ELIMINADO"
-	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	title.offset_top = -40.0
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 84)
-	title.add_theme_color_override("font_color", Color(0.85, 0.06, 0.06))
-	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
-	title.add_theme_constant_override("outline_size", 14)
-	_eliminated.add_child(title)
-	var subtitle := Label.new()
-	subtitle.text = "Reapareciendo en el hospital..."
-	subtitle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	subtitle.offset_top = 90.0
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 24)
-	subtitle.add_theme_color_override("font_color", Color(0.95, 0.75, 0.75))
-	subtitle.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
-	subtitle.add_theme_constant_override("outline_size", 6)
-	_eliminated.add_child(subtitle)
-	_eliminated.visible = false
+	_bullet.modulate = Color.WHITE if BulletTime.active or BulletTime.charge < 1.0 \
+		else BULLET_IDLE
 
 
 func _update_money(total: int) -> void:
 	_money.text = "$%d" % total
 
 
-## Arco táctico acoplado al minimapa; sustituye a las estrellas arcade.
-func _build_threat_indicator() -> void:
-	var indicator := ThreatIndicator.new()
-	indicator.name = "ThreatIndicator"
-	indicator.anchor_top = 1.0
-	indicator.anchor_bottom = 1.0
-	indicator.offset_left = 200.0
-	indicator.offset_top = -270.0
-	indicator.offset_right = 360.0
-	indicator.offset_bottom = -230.0
-	indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(indicator)
-
-
 func _on_weapon_changed(_index: int, weapon_name: String, ammo: int, ammo_max: int) -> void:
+	_weapon.visible = _armed()
 	_weapon.text = weapon_name if ammo_max <= 0 else "%s · %d" % [weapon_name, ammo]
 	_last_ammo = ammo
 
 
 ## Recargar o rellenar munición no abre la mira: solo lo hace un disparo.
 func _on_ammo_changed(_index: int, ammo: int, _ammo_max: int) -> void:
+	_weapon.visible = _armed()
 	if _weapon_system:
 		_weapon.text = "%s · %d" % [_weapon_system.get_weapon_name(), ammo]
 	if _last_ammo >= 0 and ammo < _last_ammo:
@@ -242,9 +199,12 @@ func _update_crosshair(delta: float) -> void:
 	target = maxf(target + _shot_kick, CROSSHAIR_MIN)
 	_radius = lerpf(_radius, target, 1.0 - exp(-18.0 * delta))
 	var center: Vector2 = _crosshair.size * 0.5
-	var dirs := [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
+	# Sin apuntar ni disparar queda solo el punto: el centro se mantiene despejado.
+	var open := _shot_kick > 0.0 or _aiming()
 	for i in 4:
-		var offset: Vector2 = dirs[i] * _radius - _ticks[i].size * 0.5
+		_ticks[i].visible = open
+		_halos[i].visible = open
+		var offset: Vector2 = TICK_DIRS[i] * _radius - _ticks[i].size * 0.5
 		_ticks[i].position = center + offset
 		_halos[i].position = center + offset - Vector2(1, 1)
 
@@ -253,6 +213,11 @@ func _update_crosshair(delta: float) -> void:
 func _armed() -> bool:
 	return _weapon_system == null or not _weapon_system.has_method("is_armed") \
 		or bool(_weapon_system.is_armed())
+
+
+func _aiming() -> bool:
+	return _weapon_system != null and is_instance_valid(_weapon_system) \
+		and _weapon_system.get(&"_aiming") == true
 
 
 func _process(delta: float) -> void:
@@ -281,7 +246,7 @@ func _update_texts() -> void:
 			_health.text = health
 	if _vehicle == null or not is_instance_valid(_vehicle) or not _vehicle.has_method(&"speed_kmh"):
 		return
-	var speed := "%d km/h" % roundi(_vehicle.speed_kmh())
+	var speed := SpeedUnits.text(_vehicle.speed_kmh(), _vehicle.global_position.z)
 	if _radio != null and is_instance_valid(_radio) and _radio.has_method("current_name"):
 		var station: String = _radio.current_name()
 		if station != "" and station != "Radio apagada":

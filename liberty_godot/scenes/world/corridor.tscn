@@ -1,0 +1,124 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/corridor/stream/corridor_game.gd" id="1_manager"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/vehicle/sedan.tscn" id="3_sedan"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/game/chase_camera.gd" id="5_camera"]
+[ext_resource type="Script" path="res://scripts/ui/cheat_console.gd" id="10_cheats"]
+[ext_resource type="Script" path="res://scripts/ui/graphics_menu.gd" id="13_gfx"]
+[ext_resource type="Script" path="res://scripts/corridor/stream/corridor_streamer.gd" id="14_stream"]
+[ext_resource type="Script" path="res://scripts/world/sim_director.gd" id="15_sim"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_corridor"]
+sky_top_color = Color(0.22, 0.48, 0.88, 1)
+sky_horizon_color = Color(0.68, 0.82, 0.94, 1)
+ground_bottom_color = Color(0.12, 0.13, 0.14, 1)
+ground_horizon_color = Color(0.55, 0.6, 0.66, 1)
+ground_energy_multiplier = 0.9
+
+[sub_resource type="Sky" id="Sky_corridor"]
+sky_material = SubResource("SkyMaterial_corridor")
+
+[sub_resource type="Environment" id="Environment_corridor"]
+background_mode = 2
+sky = SubResource("Sky_corridor")
+ambient_light_source = 3
+ambient_light_color = Color(0.55, 0.62, 0.75, 1)
+ambient_light_energy = 0.45
+ambient_light_sky_contribution = 0.5
+tonemap_mode = 4
+glow_enabled = true
+glow_intensity = 0.7
+glow_strength = 1.1
+glow_bloom = 0.12
+ssao_enabled = false
+ssao_radius = 1.2
+ssao_intensity = 1.6
+ssao_power = 1.5
+fog_enabled = true
+fog_light_color = Color(0.62, 0.7, 0.82, 1)
+fog_light_energy = 0.35
+fog_density = 0.0001
+fog_sky_affect = 0.0
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.006
+volumetric_fog_sky_affect = 0.0
+volumetric_fog_albedo = Color(0.6, 0.65, 0.75, 1)
+volumetric_fog_length = 110.0
+
+[node name="Corridor" type="Node3D"]
+script = ExtResource("1_manager")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." groups=["world_environment"]]
+environment = SubResource("Environment_corridor")
+
+[node name="Sun" type="DirectionalLight3D" parent="." groups=["sun"]]
+rotation = Vector3(-1.01, 0.7, 0)
+light_color = Color(1, 0.95, 0.84, 1)
+light_energy = 1.35
+shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_max_distance = 90.0
+light_angular_distance = 1.2
+
+[node name="Moon" type="DirectionalLight3D" parent="." groups=["moon"]]
+rotation = Vector3(-0.9, 0.7, 0)
+light_color = Color(0.62, 0.72, 1, 1)
+light_energy = 0.0
+shadow_enabled = false
+directional_shadow_mode = 1
+directional_shadow_max_distance = 90.0
+light_angular_distance = 1.2
+
+[node name="ClubEntrance" type="Node3D" parent="." groups=["club_entrance"]]
+position = Vector3(-18, 0.18, 5410)
+
+[node name="ClubSign" type="Label3D" parent="ClubEntrance"]
+position = Vector3(0, 3.0, 0)
+billboard = 1
+text = "CLUB THE TRIANGLE"
+font_size = 56
+modulate = Color(1, 0.35, 0.75, 1)
+outline_size = 8
+outline_modulate = Color(0.05, 0.02, 0.08, 1)
+
+[node name="ClubNeon" type="OmniLight3D" parent="ClubEntrance" groups=["night_lights"]]
+position = Vector3(0, 2.6, -1)
+light_color = Color(1, 0.35, 0.75, 1)
+light_energy = 3.0
+omni_range = 10.0
+shadow_enabled = false
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+position = Vector3(16, 0.95, 5440)
+
+[node name="SedanA" parent="." instance=ExtResource("3_sedan")]
+position = Vector3(8.4, 0.95, 5430)
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("5_camera")
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig"]
+spring_length = 4.2
+margin = 0.3
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
+current = true
+fov = 68.0
+far = 14000.0
+
+[node name="CheatConsole" type="CanvasLayer" parent="."]
+script = ExtResource("10_cheats")
+
+[node name="HUD" parent="." instance=ExtResource("4_hud")]
+
+[node name="GraphicsMenu" type="CanvasLayer" parent="."]
+layer = 2
+script = ExtResource("13_gfx")
+
+[node name="CityStreaming" type="Node3D" parent="."]
+script = ExtResource("14_stream")
+
+[node name="SimDirector" type="Node3D" parent="."]
+script = ExtResource("15_sim")

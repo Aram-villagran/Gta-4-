@@ -13,6 +13,7 @@ const PROMPT_INTERVAL := 0.1
 
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const ClubTransition := preload("res://scripts/game/club_transition.gd")
+const ExitPrompt := preload("res://scripts/ui/exit_prompt.gd")
 const MxFleetIdentity := preload("res://scripts/vehicle/mx_fleet_identity.gd")
 
 @onready var player = $Player
@@ -34,6 +35,7 @@ var _garage_text := ""
 var _hub_text := ""
 var _prompt_accum := 0.0
 var _eject_callables: Dictionary = {}
+var _exit_prompt := ExitPrompt.new()
 
 func _ready() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -69,7 +71,7 @@ func _physics_process(delta: float) -> void:
 		_prompt_accum = 0.0
 		_refresh_near()
 	if _vehicle != null:
-		hud.set_prompt(_notice if _notice_timer > 0.0 else (_garage_text if _garage_text != "" else (_hub_text if _hub_text != "" else PROMPT_EXIT)))
+		hud.set_prompt(_notice if _notice_timer > 0.0 else (_garage_text if _garage_text != "" else (_hub_text if _hub_text != "" else (PROMPT_EXIT if _exit_prompt.step(delta, ExitPrompt.kmh_of(_vehicle)) else ""))))
 		_near = null
 		_near_club = false
 		return
@@ -205,7 +207,7 @@ func _enter_vehicle(vehicle) -> void:
 			extras.set_driver(player)
 	player.board_vehicle(vehicle)
 	hud.set_vehicle(vehicle)
-	hud.set_prompt(PROMPT_EXIT)
+	_exit_prompt.board()
 	if notice != "": _notify(notice)
 	if was_traffic:
 		GlobalSignals.emit_theft_attempt(vehicle)  # solo es delito si alguien lo ve

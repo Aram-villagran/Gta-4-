@@ -43,7 +43,7 @@ func _build_label() -> void:
 	_label.offset_top = LABEL_TOP
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.add_theme_font_size_override("font_size", 18)
+	_label.add_theme_font_size_override("font_size", 16)
 	_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.8))
 	_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
 	_label.add_theme_constant_override("outline_size", 6)
@@ -64,6 +64,7 @@ func _build_beacon(beam: Mesh, crate: Mesh) -> Node3D:
 	var root := Node3D.new()
 	root.visible = false
 	root.set_meta(&"map_color", MARK_COLOR)
+	root.set_meta(&"map_label", "Destino")
 	add_child(root)
 	var column := MeshInstance3D.new()
 	column.mesh = beam
@@ -77,6 +78,8 @@ func _build_beacon(beam: Mesh, crate: Mesh) -> Node3D:
 	root.add_child(box)
 	var tag := Label3D.new()
 	tag.name = "Tag"
+	# El objetivo ya se lee en el HUD y el minimapa: el texto no flota en la calle.
+	tag.visible = false
 	tag.font_size = 64
 	tag.pixel_size = 0.012
 	tag.outline_size = 14

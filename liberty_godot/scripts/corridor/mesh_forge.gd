@@ -174,6 +174,19 @@ func lathe(center: Vector3, profile: PackedVector2Array, sides := 12, arc := TAU
 			_indices.append_array([v, v + 1, v + 2, v + 2, v + 1, v + 3])
 
 
+## Vértice con normal suave propia. Devuelve su índice para `strip`.
+func vertex(p: Vector3, normal: Vector3, uv: Vector2, ao := 1.0) -> int:
+	_vertex(xf * p, (xf.basis * normal).normalized(), uv, ao)
+	return _verts.size() - 1
+
+
+## Cose dos hileras de `count` vértices seguidos hechos con `vertex`. La hilera `low` va
+## abajo y ambas de izquierda a derecha vistas desde fuera.
+func strip(low: int, high: int, count: int) -> void:
+	for i in count - 1:
+		_indices.append_array([low + i, high + i, low + i + 1, low + i + 1, high + i, high + i + 1])
+
+
 ## Copia otra malla de la fragua (o un arreglo de superficies) con una transformación.
 func append(other: MeshForge, transform := Transform3D.IDENTITY) -> void:
 	var base := _verts.size()

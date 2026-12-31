@@ -1,31 +1,95 @@
 extends Control
-## Radar compacto: dibuja jugador (flecha blanca), patrullas cercanas
-## (rojo/azul), Club The Triangle (morado) y Pay 'n' Spray (verde) con el
-## norte arriba. Fuera de rango las marcas se pegan al borde del anillo.
+## Minimapa vectorial del corredor: gira con el jugador y se aleja al correr.
+## Por cuadro solo se mueven nodos ya creados. Los grupos se consultan a 5 Hz.
 
-const VIEW_RADIUS := 90.0
-const BG_COLOR := Color(0.02, 0.03, 0.05, 0.74)
-const RING_COLOR := Color(0.72, 0.8, 0.92, 0.55)
-const PLAYER_COLOR := Color(0.95, 0.97, 1.0)
-const POLICE_RED := Color(0.98, 0.24, 0.2)
-const POLICE_BLUE := Color(0.3, 0.55, 1.0)
+const Roads := preload("res://scripts/ui/minimap_roads.gd")
+const Icon := preload("res://scripts/ui/minimap_icon.gd")
+const Frame := preload("res://scripts/ui/minimap_frame.gd")
+const MASK := preload("res://scripts/ui/minimap_mask.gdshader")
+
+const LAND := Color(0.16, 0.17, 0.17)
+const MARKER_COLOR := Color(0.3, 0.92, 0.42)
 const CLUB_COLOR := Color(0.76, 0.36, 1.0)
-const GARAGE_COLOR := Color(0.3, 0.92, 0.42)
-## Las consultas de grupo y los redibujos van a esta cadencia, no por frame.
-const REFRESH_INTERVAL := 1.0 / 15.0
+const POLICE_RED := Color(1.0, 0.36, 0.32)
+const POLICE_BLUE := Color(0.42, 0.66, 1.0)
+const POLICE_SCALE := Vector2(0.72, 0.72)
+## Metros visibles del centro al borde: a pie y a FAST_KMH o más.
+const VIEW_WALK := 130.0
+const VIEW_FAST := 280.0
+const FAST_KMH := 120.0
+const TURN_RATE := 14.0
+const ZOOM_RATE := 2.0
+const REFRESH_INTERVAL := 0.2
+## shortcut: con más marcas a la vista no salen las sobrantes, subir si pasa.
+const MARKER_SLOTS := 24
+const POLICE_SLOTS := 12
 
 var _player: Node3D = null
 var _vehicle: Node3D = null
 var _time := 0.0
-var _club: Node3D = null
-var _garage: Node3D = null
-var _markers: Array[Node3D] = []
-var _police: Array[Node3D] = []
 var _refresh := 0.0
+var _heading := 0.0
+var _view := VIEW_WALK
+var _fresh := true
+var _center := Vector2.ZERO
+var _radius := 80.0
+var _map := Transform2D.IDENTITY
+var _origin := Vector2.ZERO
+var _roads: Roads = null
+var _frame: Frame = null
+var _north: Icon = null
+var _mask: ShaderMaterial = null
+var _markers: Array[Icon] = []
+var _police: Array[Icon] = []
+
+
+func _ready() -> void:
+	_mask = ShaderMaterial.new()
+	_mask.shader = MASK
+	_roads = Roads.new()
+	_roads.name = "Roads"
+	_roads.material = _mask
+	add_child(_roads)
+	_fill_pool(_markers, MARKER_SLOTS)
+	_fill_pool(_police, POLICE_SLOTS)
+	for icon in _police:
+		icon.scale = POLICE_SCALE
+	_frame = Frame.new()
+	add_child(_frame)
+	_north = Icon.new()
+	add_child(_north)
+	_north.assign(null, Icon.Kind.NORTE, Color.WHITE)
+	item_rect_changed.connect(_fit)
+	_fit()
+
+
+func _fill_pool(pool: Array[Icon], count: int) -> void:
+	for i in count:
+		var icon := Icon.new()
+		icon.visible = false
+		add_child(icon)
+		pool.append(icon)
+
+
+## La máscara trabaja en coordenadas del lienzo: cambia si se mueve el control.
+func _fit() -> void:
+	_center = size * 0.5
+	_radius = minf(size.x, size.y) * 0.5 - 4.0
+	_mask.set_shader_parameter(&"center", global_position + _center)
+	_mask.set_shader_parameter(&"radius", _radius)
+	_frame.position = _center
+	_frame.radius = _radius
+	_frame.queue_redraw()
+	queue_redraw()
+
+
+func _draw() -> void:
+	draw_circle(_center, _radius, LAND, true, -1.0, true)
 
 
 func set_player(player: Node3D) -> void:
 	_player = player
+	_fresh = true
 
 
 func set_vehicle(vehicle: Node3D) -> void:
@@ -33,29 +97,17 @@ func set_vehicle(vehicle: Node3D) -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta
-	_refresh -= delta
-	if _refresh > 0.0:
+	var target := _current_target()
+	_roads.visible = target != null
+	if target == null:
 		return
-	_refresh += REFRESH_INTERVAL
-	_update_cache()
-	queue_redraw()
-
-
-## Refresco a 15 Hz: aquí viven las consultas de grupo que antes hacía _draw().
-func _update_cache() -> void:
-	_markers.clear()
-	for node in get_tree().get_nodes_in_group("map_markers"):
-		if node is Node3D and is_instance_valid(node):
-			_markers.append(node as Node3D)
-	_police.clear()
-	for node in get_tree().get_nodes_in_group("police"):
-		if node is Node3D and is_instance_valid(node):
-			_police.append(node as Node3D)
-	if _club == null or not is_instance_valid(_club):
-		_club = get_tree().get_first_node_in_group("club_entrance") as Node3D
-	if _garage == null or not is_instance_valid(_garage):
-		_garage = get_tree().get_first_node_in_group("pay_n_spray") as Node3D
+	_time += delta
+	_follow(target, delta)
+	_refresh -= delta
+	if _refresh <= 0.0:
+		_refresh = REFRESH_INTERVAL
+		_refresh_icons()
+	_place_icons()
 
 
 func _current_target() -> Node3D:
@@ -66,64 +118,78 @@ func _current_target() -> Node3D:
 	return null
 
 
-func _draw() -> void:
-	var center := size * 0.5
-	var radius := minf(size.x, size.y) * 0.5 - 3.0
-	draw_circle(center, radius, BG_COLOR)
-	draw_arc(center, radius, 0.0, TAU, 48, RING_COLOR, 2.0, true)
-
-	var target := _current_target()
-	if target == null:
-		return
-	var origin: Vector3 = target.global_position
-
-	_draw_club_and_garage(center, radius, origin)
-	_draw_markers(center, radius, origin)
-	_draw_police(center, radius, origin)
-	_draw_player(center, target)
-
-
-## Marcas genéricas: cualquier nodo del grupo "map_markers" con su color en la
-## meta "map_color" sale en el radar (los locales entrables se registran así).
-func _draw_markers(center: Vector2, radius: float, origin: Vector3) -> void:
-	for node in _markers:
-		if is_instance_valid(node):
-			var color: Color = node.get_meta("map_color", GARAGE_COLOR)
-			draw_circle(_blip(center, radius, origin, node.global_position), 3.5, color)
+## Rumbo arriba. En `_fresh` se coloca de golpe para no girar desde el norte.
+func _follow(target: Node3D, delta: float) -> void:
+	var at := target.global_position
+	var forward := -target.global_basis.z
+	var kmh := 0.0
+	if target == _vehicle and target.has_method(&"speed_kmh"):
+		kmh = absf(target.call(&"speed_kmh"))
+	var view := lerpf(VIEW_WALK, VIEW_FAST, clampf(kmh / FAST_KMH, 0.0, 1.0))
+	var heading := _heading
+	if Vector2(forward.x, forward.z).length_squared() > 0.01:
+		heading = -PI * 0.5 - atan2(forward.z, forward.x)
+	if _fresh:
+		_fresh = false
+		_heading = heading
+		_view = view
+	_heading = lerp_angle(_heading, heading, 1.0 - exp(-TURN_RATE * delta))
+	_view = lerpf(_view, view, 1.0 - exp(-ZOOM_RATE * delta))
+	_origin = Vector2(at.x, at.z)
+	_map = Transform2D(_heading, Vector2.ONE * (_radius / _view), 0.0, _center)
+	_map.origin = _center - _map.basis_xform(_origin)
+	_roads.transform = _map
+	_north.position = _center + Vector2.UP.rotated(_heading) * _radius
 
 
-func _draw_club_and_garage(center: Vector2, radius: float, origin: Vector3) -> void:
-	if _club != null and is_instance_valid(_club):
-		draw_circle(_blip(center, radius, origin, _club.global_position), 4.0, CLUB_COLOR)
-	if _garage != null and is_instance_valid(_garage):
-		draw_circle(_blip(center, radius, origin, _garage.global_position), 4.0, GARAGE_COLOR)
+func _refresh_icons() -> void:
+	var used := 0
+	for node in get_tree().get_nodes_in_group(&"map_markers"):
+		used = _offer(_markers, used, node as Node3D, Icon.kind_for(node),
+			node.get_meta(&"map_color", MARKER_COLOR))
+	var club := get_tree().get_first_node_in_group(&"club_entrance") as Node3D
+	used = _offer(_markers, used, club, Icon.Kind.CLUB, CLUB_COLOR)
+	var spray := get_tree().get_first_node_in_group(&"pay_n_spray") as Node3D
+	if spray != null and not spray.is_in_group(&"map_markers"):
+		used = _offer(_markers, used, spray, Icon.Kind.TALLER, MARKER_COLOR)
+	_release_from(_markers, used)
+	used = 0
+	for node in get_tree().get_nodes_in_group(&"police"):
+		used = _offer(_police, used, node as Node3D, Icon.Kind.POLICIA, Color.WHITE)
+	_release_from(_police, used)
 
 
-func _draw_police(center: Vector2, radius: float, origin: Vector3) -> void:
+## Ocupa el siguiente icono libre si el nodo se vería. Devuelve los ocupados.
+func _offer(pool: Array[Icon], used: int, node: Node3D, kind: Icon.Kind, color: Color) -> int:
+	if node == null or used >= pool.size():
+		return used
+	var at := node.global_position
+	if not Icon.is_sticky(kind) and Vector2(at.x, at.z).distance_to(_origin) > _view * 1.2:
+		return used
+	pool[used].assign(node, kind, color)
+	return used + 1
+
+
+func _release_from(pool: Array[Icon], first: int) -> void:
+	for i in range(first, pool.size()):
+		pool[i].release()
+
+
+func _place_icons() -> void:
+	for icon in _markers:
+		_place(icon)
 	var color := POLICE_RED if fmod(_time, 0.5) < 0.25 else POLICE_BLUE
-	for node in _police:
-		if is_instance_valid(node):
-			draw_circle(_blip(center, radius, origin, node.global_position), 3.0, color)
+	for icon in _police:
+		_place(icon)
+		icon.modulate = color
 
 
-func _draw_player(center: Vector2, target: Node3D) -> void:
-	var forward: Vector3 = -target.global_transform.basis.z
-	var direction := Vector2(forward.x, forward.z)
-	if direction.length() < 0.01:
-		direction = Vector2(0.0, 1.0)
-	direction = direction.normalized()
-	var side := Vector2(-direction.y, direction.x)
-	var tip := center + direction * 7.0
-	var left := center - direction * 4.0 + side * 4.0
-	var right := center - direction * 4.0 - side * 4.0
-	draw_colored_polygon(PackedVector2Array([tip, left, right]), PLAYER_COLOR)
-
-
-## Convierte una posición del mundo en un punto del radar, pegado al borde
-## si queda fuera del radio visible.
-func _blip(center: Vector2, radius: float, origin: Vector3, world: Vector3) -> Vector2:
-	var scale := radius / VIEW_RADIUS
-	var offset := Vector2(world.x - origin.x, world.z - origin.z) * scale
-	if offset.length() > radius - 4.0:
-		offset = offset.normalized() * (radius - 4.0)
-	return center + offset
+func _place(icon: Icon) -> void:
+	if icon.source == null or not is_instance_valid(icon.source):
+		icon.visible = false
+		return
+	var at := icon.source.global_position
+	var offset := _map * Vector2(at.x, at.z) - _center
+	var rim := _radius - Icon.DISC - 2.0
+	icon.visible = icon.sticky or offset.length_squared() < rim * rim
+	icon.position = _center + offset.limit_length(rim)

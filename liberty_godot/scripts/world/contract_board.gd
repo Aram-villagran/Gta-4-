@@ -27,7 +27,6 @@ func _ready() -> void:
 	Props.add_box(self, "Cabin", Vector3(0.9, 2.1, 0.6), Vector3(0.0, 1.05, 0.0), PbrMaterials.metal())
 	Props.add_box(self, "Screen", Vector3(0.6, 0.8, 0.04), Vector3(0.0, 1.35, 0.32),
 		Props.neon_material(MAP_COLOR, 1.8))
-	Props.add_label(self, "CONTRATOS", Vector3(0.0, 2.5, 0.0), 32, MAP_COLOR)
 	var box := BoxShape3D.new()
 	box.size = Vector3(0.9, 2.1, 0.6)
 	var shape := CollisionShape3D.new()

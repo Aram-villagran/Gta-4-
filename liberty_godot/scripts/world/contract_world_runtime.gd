@@ -221,7 +221,6 @@ func _build_beacon() -> void:
 	Props.add_box(beacon, "Beam", Vector3(1.2, BEACON_HEIGHT, 1.2),
 		Vector3(0.0, BEACON_HEIGHT * 0.5, 0.0), light).cast_shadow = \
 		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	Props.add_label(beacon, "DESTINO", Vector3(0.0, 3.2, 0.0), 64, MAP_COLOR)
 	_crate = Props.add_box(beacon, "Crate", Vector3(0.9, 0.9, 0.9),
 		Vector3(0.0, 0.45, 0.0), PbrMaterials.wood())
 
@@ -235,7 +234,7 @@ func _build_label() -> void:
 	label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	label.offset_top = 24.0
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 22)
+	label.add_theme_font_size_override("font_size", 17)
 	label.add_theme_color_override("font_color", MAP_COLOR)
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
 	label.add_theme_constant_override("outline_size", 6)

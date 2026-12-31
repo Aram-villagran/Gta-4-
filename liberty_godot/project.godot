@@ -30,6 +30,13 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
+common/max_physics_steps_per_frame=2
+common/physics_interpolation=true
+
 [rendering]
 
 anti_aliasing/quality/msaa_3d=0
@@ -37,6 +44,7 @@ anti_aliasing/quality/screen_space_aa=2
 anti_aliasing/quality/use_taa=false
 environment/defaults/default_clear_color=Color(0.015, 0.016, 0.022, 1)
 environment/glow/upscale_mode=0
+environment/ssao/half_size=true
 environment/volumetric_fog/volume_size=48
 environment/volumetric_fog/volume_depth=48
 lights_and_shadows/directional_shadow/size=2048

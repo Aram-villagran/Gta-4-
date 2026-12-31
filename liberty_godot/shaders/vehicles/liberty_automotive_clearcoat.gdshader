@@ -15,21 +15,49 @@ uniform float night : hint_range(0.0, 1.0) = 0.0;
 
 // Estado de cada coche: va por instancia para no romper el material compartido.
 // Zonas: x = izquierda, y = centro, z = derecha.
-instance uniform vec4 u_dirt_color : source_color = vec4(0.36, 0.31, 0.25, 1.0);
-instance uniform float u_dirt_amount : hint_range(0.0, 1.0) = 0.12;
+// El polvo por defecto es el del desierto de Chihuahua: ocre claro.
+instance uniform vec4 u_dirt_color : source_color = vec4(0.62, 0.49, 0.35, 1.0);
+instance uniform float u_dirt_amount : hint_range(0.0, 1.0) = 0.2;
 instance uniform vec3 u_zone_damage_front = vec3(0.0);
 instance uniform vec3 u_zone_damage_rear = vec3(0.0);
+// Energía de pilotos: x = calavera, y = reversa, z = izquierda, w = derecha.
+instance uniform vec4 u_lamps = vec4(0.25, 0.0, 0.0, 0.0);
+
+// Piezas codificadas en COLOR.a * 20 (BodySink). 20 es chapa: una malla sin
+// color de vértice se lee como blanco opaco y se pinta igual que siempre.
+const int PART_PAINT = 20;
+const int PART_GLOSS = 19;
+const int PART_GRILLE = 17;
+const int PART_METAL = 16;
+const int PART_GLASS = 14;
+const int PART_HEAD = 12;
+const int PART_TAIL = 10;
+const int PART_REVERSE = 8;
+const int PART_LEFT = 6;
+const int PART_RIGHT = 4;
 
 const float FLAKE_CELLS = 90.0;
 
 varying vec3 v_local_pos;
 varying vec3 v_local_norm;
 varying float v_flake_fade;
+varying flat int v_part;
+varying flat vec3 v_tint;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
 	p += dot(p, p + 45.32);
 	return fract(p.x * p.y);
+}
+
+// Manchas de polvo: ruido de valor barato, una sola octava.
+float dust_noise(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float low = mix(hash21(cell), hash21(cell + vec2(1.0, 0.0)), f.x);
+	float high = mix(hash21(cell + vec2(0.0, 1.0)), hash21(cell + vec2(1.0, 1.0)), f.x);
+	return mix(low, high, f.y);
 }
 
 // smoothstep con los bordes invertidos no está definido en GLSL: el peso
@@ -79,6 +107,8 @@ float scratch_sdf_mask(vec2 uv_p, float dmg) {
 void vertex() {
 	v_local_pos = VERTEX;
 	v_local_norm = NORMAL;
+	v_part = int(round(COLOR.a * 20.0));
+	v_tint = pow(COLOR.rgb, vec3(2.2));
 	v_flake_fade = 1.0 - smoothstep(5.0, 16.0, -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z);
 }
 
@@ -88,7 +118,8 @@ void fragment() {
 	float lower_body = 1.0 - smoothstep(-0.5, 0.1, v_local_pos.y);
 	float upward_dust = clamp(norm.y * 0.45, 0.0, 0.45);
 	float dirt_level = clamp(u_dirt_amount + wear * 0.2, 0.0, 1.0) * (1.0 - 0.4 * wetness);
-	float dirt_mask = clamp(dirt_level * (0.35 + lower_body * 0.75 + upward_dust), 0.0, 0.88);
+	float patches = 0.55 + 0.9 * dust_noise(scratch_plane(v_local_pos, norm) * 3.2);
+	float dirt_mask = clamp(dirt_level * (0.35 + lower_body * 1.1 + upward_dust) * patches, 0.0, 0.88);
 
 	vec3 flake_cell = floor(v_local_pos * FLAKE_CELLS);
 	float flake = hash21(flake_cell.xy + flake_cell.z * vec2(0.37, 0.71)) - 0.5;
@@ -105,4 +136,35 @@ void fragment() {
 	SPECULAR = clamp(0.5 + 0.15 * wetness + 0.15 * night, 0.0, 1.0);
 	CLEARCOAT = clamp(mix(u_clearcoat, 1.0, wetness * 0.6) * (1.0 - surface_wear * 0.95), 0.0, 1.0);
 	CLEARCOAT_ROUGHNESS = mix(u_clearcoat_roughness, 0.68, surface_wear) * (1.0 - 0.4 * wetness);
+	if (v_part < PART_PAINT) {
+		// Todo lo que no es chapa: color fijo, sin escamas ni imprimación.
+		vec3 tint = v_tint;
+		bool shiny = v_part == PART_GLOSS || v_part == PART_GLASS || v_part <= PART_HEAD;
+		float dust = dirt_mask * (v_part <= PART_GLASS ? 0.35 : 0.9);
+		if (v_part == PART_GRILLE) {
+			tint *= 0.25 + 1.1 * step(0.45, fract(v_local_pos.y * 24.0));
+		}
+		ALBEDO = mix(tint, u_dirt_color.rgb, dust);
+		METALLIC = v_part == PART_METAL ? 0.85 * (1.0 - dust) : 0.0;
+		ROUGHNESS = mix(shiny ? 0.06 : (v_part == PART_METAL ? 0.24 : 0.72), 0.9, dust);
+		SPECULAR = v_part == PART_GLASS ? 0.9 : 0.5;
+		CLEARCOAT = v_part == PART_GLOSS ? 0.7 * (1.0 - dust) : 0.0;
+		float glow = 0.0;
+		if (v_part == PART_HEAD) {
+			glow = 0.35 + 2.4 * night;
+		} else if (v_part == PART_TAIL) {
+			glow = u_lamps.x;
+		} else if (v_part == PART_REVERSE) {
+			glow = u_lamps.y;
+		} else if (v_part == PART_LEFT) {
+			glow = u_lamps.z;
+		} else if (v_part == PART_RIGHT) {
+			glow = u_lamps.w;
+		}
+		// Costillas de la lente: apagada, un faro sigue leyéndose como faro.
+		if (v_part <= PART_HEAD) {
+			ALBEDO *= 0.72 + 0.28 * step(0.3, fract(v_local_pos.x * 28.0));
+		}
+		EMISSION = v_tint * glow;
+	}
 }

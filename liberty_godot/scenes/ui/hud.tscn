@@ -12,20 +12,22 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -320.0
-offset_top = -124.0
+offset_left = -420.0
+offset_top = -112.0
 offset_right = -32.0
-offset_bottom = -64.0
+offset_bottom = -60.0
 grow_horizontal = 0
 grow_vertical = 0
 theme_override_colors/font_color = Color(0.93, 0.95, 1, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.6)
 theme_override_constants/shadow_offset_x = 2
 theme_override_constants/shadow_offset_y = 2
-theme_override_font_sizes/font_size = 46
+theme_override_font_sizes/font_size = 36
 text = "0 km/h"
 horizontal_alignment = 2
 vertical_alignment = 1
+theme_override_colors/font_outline_color = Color(0.02, 0.03, 0.04, 0.9)
+theme_override_constants/outline_size = 8
 
 [node name="Gear" type="Label" parent="."]
 anchor_left = 1.0
@@ -33,16 +35,18 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -320.0
-offset_top = -62.0
+offset_top = -60.0
 offset_right = -32.0
-offset_bottom = -30.0
+offset_bottom = -32.0
 grow_horizontal = 0
 grow_vertical = 0
 theme_override_colors/font_color = Color(0.75, 0.8, 0.9, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 16
 text = "Marcha 1"
 horizontal_alignment = 2
 vertical_alignment = 1
+theme_override_colors/font_outline_color = Color(0.02, 0.03, 0.04, 0.9)
+theme_override_constants/outline_size = 6
 
 [node name="Prompt" type="Label" parent="."]
 anchor_left = 0.0
@@ -56,37 +60,43 @@ offset_bottom = -164.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_colors/font_color = Color(1, 0.86, 0.55, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
 vertical_alignment = 1
+theme_override_colors/font_outline_color = Color(0.02, 0.03, 0.04, 0.9)
+theme_override_constants/outline_size = 7
 
 [node name="Health" type="Label" parent="."]
 anchor_left = 0.0
 anchor_top = 1.0
 anchor_right = 0.0
 anchor_bottom = 1.0
-offset_left = 32.0
-offset_top = -128.0
-offset_right = 420.0
-offset_bottom = -96.0
+offset_left = 222.0
+offset_top = -84.0
+offset_right = 560.0
+offset_bottom = -56.0
 grow_vertical = 0
-theme_override_colors/font_color = Color(0.95, 0.4, 0.4, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(1, 0.62, 0.6, 1)
+theme_override_font_sizes/font_size = 17
 text = "Salud: 100 · Chaleco: 0"
+theme_override_colors/font_outline_color = Color(0.02, 0.03, 0.04, 0.9)
+theme_override_constants/outline_size = 6
 
 [node name="Money" type="Label" parent="."]
 anchor_left = 0.0
 anchor_top = 1.0
 anchor_right = 0.0
 anchor_bottom = 1.0
-offset_left = 32.0
-offset_top = -92.0
-offset_right = 420.0
-offset_bottom = -60.0
+offset_left = 222.0
+offset_top = -56.0
+offset_right = 560.0
+offset_bottom = -28.0
 grow_vertical = 0
-theme_override_colors/font_color = Color(0.35, 0.85, 0.4, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.5, 0.95, 0.55, 1)
+theme_override_font_sizes/font_size = 17
 text = "$100"
+theme_override_colors/font_outline_color = Color(0.02, 0.03, 0.04, 0.9)
+theme_override_constants/outline_size = 6
 
 [node name="Weapon" type="Label" parent="."]
 anchor_left = 1.0
@@ -94,53 +104,63 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -320.0
-offset_top = -160.0
+offset_top = -144.0
 offset_right = -32.0
-offset_bottom = -128.0
+offset_bottom = -114.0
 grow_horizontal = 0
 grow_vertical = 0
 theme_override_colors/font_color = Color(0.82, 0.86, 0.92, 1)
-theme_override_font_sizes/font_size = 20
-text = "Manos libres"
+theme_override_font_sizes/font_size = 18
+text = ""
 horizontal_alignment = 2
 vertical_alignment = 1
+theme_override_colors/font_outline_color = Color(0.02, 0.03, 0.04, 0.9)
+theme_override_constants/outline_size = 6
 
 [node name="BulletTime" type="Control" parent="."]
-anchor_left = 0.5
+anchor_left = 0.0
 anchor_top = 1.0
-anchor_right = 0.5
+anchor_right = 0.0
 anchor_bottom = 1.0
-offset_left = -140.0
-offset_top = -254.0
-offset_right = 140.0
-offset_bottom = -214.0
+offset_left = 222.0
+offset_top = -106.0
+offset_right = 342.0
+offset_bottom = -92.0
 mouse_filter = 2
 
-[node name="Label" type="Label" parent="BulletTime"]
-anchor_right = 1.0
-anchor_bottom = 1.0
-theme_override_colors/font_color = Color(0.62, 0.82, 1, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.6)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 1
-theme_override_font_sizes/font_size = 16
-text = "TIEMPO BALA — Q"
-horizontal_alignment = 1
-
 [node name="Back" type="ColorRect" parent="BulletTime"]
-anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -10.0
-color = Color(0, 0, 0, 0.5)
+offset_left = 16.0
+offset_top = 3.0
+offset_bottom = -3.0
+mouse_filter = 2
+color = Color(0.02, 0.03, 0.04, 0.8)
 
-[node name="Fill" type="ColorRect" parent="BulletTime"]
-anchor_top = 1.0
+[node name="Track" type="Control" parent="BulletTime"]
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -9.0
-offset_bottom = -1.0
-color = Color(0.42, 0.68, 1, 0.95)
+offset_left = 18.0
+offset_top = 5.0
+offset_right = -2.0
+offset_bottom = -5.0
+mouse_filter = 2
+
+[node name="Fill" type="ColorRect" parent="BulletTime/Track"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.45, 0.75, 1, 1)
+
+[node name="Label" type="Label" parent="BulletTime"]
+anchor_bottom = 1.0
+offset_right = 14.0
+theme_override_colors/font_color = Color(0.75, 0.9, 1, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.03, 0.04, 0.9)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 13
+text = "Q"
+vertical_alignment = 1
 
 [node name="Crosshair" type="Control" parent="."]
 anchor_left = 0.5
@@ -179,9 +199,9 @@ color = Color(1, 1, 1, 1)
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 24.0
-offset_top = -334.0
-offset_right = 192.0
-offset_bottom = -166.0
+offset_top = -208.0
+offset_right = 208.0
+offset_bottom = -24.0
 grow_vertical = 0
 mouse_filter = 2
 script = ExtResource("2_minimap")
