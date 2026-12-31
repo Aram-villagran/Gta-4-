@@ -23,10 +23,12 @@ var _climb_normal := Vector3.ZERO; var _auto_timer := 0.0
 var _climb_timer := 0.0; var _slide_timer := 0.0
 var _climbing := false; var _sliding := false
 var _slide_vehicle = null; var _ladder_index := -1
+var _ray_query := PhysicsRayQueryParameters3D.new()  # reutilizada en cada rayo
 
 func _ready() -> void:
 	add_to_group("parkour")
 	_player = get_parent() as CharacterBody3D
+	if _player != null: _ray_query.exclude = [_player.get_rid()]
 	_metal = StandardMaterial3D.new()
 	_metal.albedo_color = Color(0.075, 0.082, 0.09)
 	_metal.metallic = 0.72; _metal.roughness = 0.46
@@ -191,15 +193,14 @@ func _forward() -> Vector3:
 	forward.y = 0.0
 	return Vector3.FORWARD if forward.length_squared() < 0.0001 else forward.normalized()
 
-func _cast_ray(origin: Vector3, direction: Vector3, distance: float,
-		mask: int) -> Dictionary:
+func _cast_ray(origin: Vector3, direction: Vector3, distance: float, mask: int) -> Dictionary:
 	var world := get_world_3d()
 	if world == null:
 		return {}
-	var query := PhysicsRayQueryParameters3D.create(origin,
-		origin + direction * distance, mask)
-	query.exclude = [_player.get_rid()]
-	return world.direct_space_state.intersect_ray(query)
+	_ray_query.from = origin
+	_ray_query.to = origin + direction * distance
+	_ray_query.collision_mask = mask
+	return world.direct_space_state.intersect_ray(_ray_query)
 
 func _nearest_ladder(pos: Vector3, radius: float) -> int:
 	var best := -1; var best_distance := radius

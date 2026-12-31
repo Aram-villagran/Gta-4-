@@ -142,6 +142,8 @@ func _leg_shape(p: Vector3, _normal: Vector3, _tag: int, loose: float) -> Vector
 	# Sobre el pie la pernera cae recta: no sigue al empeine.
 	var most := lerpf(1.0, radius + 0.012, smoothstep(0.58, 0.4, p.y))
 	var length := clampf(arm.length(), minf(radius, most), most)
+	# El talón del zapato sobresale por detrás del tobillo: el bajo lo cubre.
+	axis.z += minf(arm.normalized().z, 0.0) * 0.03 * smoothstep(0.3, 0.1, p.y)
 	return axis + arm.normalized() * lerpf(length, arm.length(), smoothstep(0.68, 0.8, p.y))
 
 

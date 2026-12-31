@@ -21,7 +21,10 @@ const DENT_VIEW_M := 60.0
 const BOX_STEP_M := 0.3
 ## Cada cuánto se revisan la suciedad y los arañazos de la pintura.
 const WEAR_STEP_S := 0.25
-const PAINTED_NODES: Array[NodePath] = [^"Chassis", ^"BezierShell", ^"BodyShell"]
+const PAINTED_NODES: Array[NodePath] = [^"Chassis", ^"BezierShell", ^"BodyShell",
+	^"FarBody"]
+## Mallas que no se abollan: la de lejos y la que solo da sombra.
+const UNDENTED: Array[StringName] = [&"FarBody", &"ShadowBody"]
 const DISTRICT_NAMES := {
 	DistrictEconomySolver.CENTRO: "Centro",
 	DistrictEconomySolver.RESIDENCIAL: "Residencial",
@@ -230,6 +233,8 @@ func _collect(vehicle: Node3D, parent: Node) -> void:
 		if child is VehicleWheel3D or child is CollisionObject3D or child is Skeleton3D:
 			continue
 		var node := child as MeshInstance3D
+		if node != null and node.name in UNDENTED:
+			continue
 		if node != null and node.visible and node.mesh != null and _is_panel(vehicle, node):
 			_shells.append({"node": node, "original": node.mesh, "surfaces": _surfaces(node.mesh)})
 		_collect(vehicle, child)

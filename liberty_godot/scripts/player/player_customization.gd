@@ -1,18 +1,19 @@
 extends Node
 ## Personalización de aspecto del jugador sobre el rig visual de Quaternius.
 ##
-## El modelo base solo tiene tres mallas: "SuperHero_Male"/"Superhero_Female"
-## (cuerpo), "Eyebrows" (cejas, con su textura de pelo neutra) y "Eyes". La
-## camiseta, el pantalón y los zapatos no existen como mallas: van pintados en
-## el mismo atlas que la piel, así que el tinte de ropa se compone con el de
-## piel en la malla del cuerpo y el tinte de pelo va sobre la malla de cejas.
+## Mallas del rig: el cuerpo (piel), "Eyebrows" (cejas, con su textura de pelo
+## neutra), "Eyes" y "StreetClothes", la ropa y el cabello de
+## npc_street_clothes.gd. La ropa se colorea por instancia, sin tocar su material.
 ##
-## Cada malla recibe un StandardMaterial3D propio (duplicado del que trae el
+## Piel y cejas reciben un StandardMaterial3D propio (duplicado del que trae el
 ## rig) por material_override y se guarda el override anterior para restaurar.
+
+const StreetClothes := preload("res://scripts/pedestrian/npc_street_clothes.gd")
 
 const BODY := "cuerpo"
 const HAIR := "pelo"
 const EYES := "ojos"
+const CLOTHES := "prendas"
 
 ## Multiplicadores sobre la piel del atlas, que ya parte de un tono tostado.
 const SKIN_TONES: Array[Color] = [
@@ -41,8 +42,18 @@ const OUTFIT_TONES: Array[Color] = [
 	Color(1.06, 1.0, 0.86),
 	Color(0.82, 0.84, 0.88),
 ]
-## Peso del tono de ropa dentro del tinte del cuerpo; el resto es piel.
-const OUTFIT_WEIGHT := 0.3
+## Chamarra y pantalón de cada tono de ropa, en el orden de OUTFIT_TONES. El
+## primero es el atuendo de fábrica.
+const GARMENTS: Array[Dictionary] = [
+	StreetClothes.LOOKS[StreetClothes.PLAYER],
+	{"c_top": Color(0.1, 0.15, 0.27), "c_pants": Color(0.09, 0.09, 0.1)},
+	{"c_top": Color(0.24, 0.29, 0.16), "c_pants": Color(0.33, 0.28, 0.2)},
+	{"c_top": Color(0.36, 0.13, 0.1), "c_pants": Color(0.12, 0.17, 0.27)},
+	{"c_top": Color(0.5, 0.4, 0.26), "c_pants": Color(0.2, 0.22, 0.26)},
+	{"c_top": Color(0.07, 0.07, 0.08), "c_pants": Color(0.16, 0.17, 0.19)},
+]
+## Del multiplicador de las cejas al color propio del cabello.
+const HAIR_SHADE := 0.6
 ## Aspectos completos: nombres de calle, tonos apagados y coordinados.
 const PRESETS: Array[Dictionary] = [
 	{"nombre": "Clásico", "piel": 0, "pelo": 0, "ropa": 0},
@@ -129,11 +140,14 @@ func next_preset() -> String:
 	return current_name()
 
 
-## Devuelve cada malla a su material original y olvida los destinos.
+## Devuelve cada malla a su material original y olvida los destinos. La ropa no
+## se quita: vuelve a los colores de fábrica.
 func restore() -> void:
 	for target in _targets:
 		var node := target.get("node") as MeshInstance3D
-		if is_instance_valid(node):
+		if is_instance_valid(node) and target["kind"] == CLOTHES:
+			_paint(node, GARMENTS[0])
+		elif is_instance_valid(node):
 			node.material_override = target.get("override") as Material
 	_targets.clear()
 
@@ -142,9 +156,6 @@ func _apply() -> void:
 	if not _ensure_targets():
 		_retry_later()
 		return
-	var outfit := Color.WHITE.lerp(OUTFIT_TONES[_outfit], OUTFIT_WEIGHT)
-	var body_tint := _multiply(SKIN_TONES[_skin], outfit)
-	var hair_tint := HAIR_TONES[_hair]
 	for target in _targets:
 		var kind := String(target.get("kind", BODY))
 		if kind == EYES:
@@ -152,8 +163,27 @@ func _apply() -> void:
 		var node := target.get("node") as MeshInstance3D
 		if not is_instance_valid(node):
 			continue
+		if kind == CLOTHES:
+			_dye(node)
+			continue
 		var source := target.get("source") as StandardMaterial3D
-		node.material_override = _tinted(source, body_tint if kind == BODY else hair_tint)
+		var painted := _tinted(source, SKIN_TONES[_skin] if kind == BODY else Color.WHITE)
+		if kind != BODY and _hair > 0:
+			painted.albedo_color = HAIR_TONES[_hair]
+		node.material_override = painted
+
+
+## Colores de la ropa y del cabello vigentes sobre la prenda.
+func _dye(clothes: MeshInstance3D) -> void:
+	_paint(clothes, GARMENTS[0])
+	_paint(clothes, GARMENTS[_outfit])
+	if _hair > 0:
+		clothes.set_instance_shader_parameter("c_hair", HAIR_TONES[_hair] * HAIR_SHADE)
+
+
+func _paint(clothes: MeshInstance3D, colors: Dictionary) -> void:
+	for slot: String in colors:
+		clothes.set_instance_shader_parameter(slot, colors[slot])
 
 
 ## Si el rig aún no existe (el Visual se construye en su _ready) se reintenta
@@ -197,6 +227,8 @@ func _ensure_targets() -> bool:
 
 ## "Eyebrows" contiene "eye": el pelo se mira siempre antes que los ojos.
 func _kind_of(mesh_node: MeshInstance3D) -> String:
+	if mesh_node.name == StreetClothes.NODE_NAME:
+		return CLOTHES
 	var label := String(mesh_node.name).to_lower()
 	if mesh_node.mesh != null:
 		label += " " + mesh_node.mesh.resource_name.to_lower()

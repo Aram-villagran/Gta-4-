@@ -1,6 +1,10 @@
 extends VehicleBody3D
 ## Blindado policial de alta masa: persigue al jugador, embiste con su frontal
 ## y lanza cohetes de área. Grupos: "police", "police_armored" y "vehicles".
+const CurvedSkin := preload("res://scripts/vehicles/visual/curved_skin.gd")
+const FleetSpecs := preload("res://scripts/vehicles/visual/fleet_specs.gd")
+const AutomotiveShader := preload("res://scripts/vehicle/automotive_shader.gd")
+
 const MASS := 9000.0
 const RAM_SPEED := 22.0
 const ROCKET_COOLDOWN := 4.0
@@ -21,9 +25,6 @@ const SUSPENSION_MAX_FORCE := 60000.0
 const STROBE_INTERVAL := 0.18
 const RAY_MASK := 1
 const HULL_COLOR := Color(0.16, 0.17, 0.19, 1.0)
-const PLATE_COLOR := Color(0.3, 0.31, 0.33, 1.0)
-const GLASS_COLOR := Color(0.02, 0.03, 0.05, 1.0)
-const TIRE_COLOR := Color(0.03, 0.03, 0.035, 1.0)
 
 var _front_left: VehicleWheel3D = null
 var _front_right: VehicleWheel3D = null
@@ -166,19 +167,11 @@ func _update_strobe(delta: float) -> void:
 
 
 func _build_chassis() -> void:
-	var hull := _material(HULL_COLOR, 0.55, 0.45)
-	var plate := _material(PLATE_COLOR, 0.7, 0.35)
-	var glass := _material(GLASS_COLOR, 0.35, 0.12)
-
-	_add_box(Vector3(2.6, 2.2, 6.5), Vector3(0.0, 0.55, 0.0), hull, "Chassis")
-	_add_box(Vector3(2.7, 0.9, 0.45), Vector3(0.0, 0.05, -3.45), plate, "RamPlate")
-	_add_box(Vector3(1.9, 0.65, 0.14), Vector3(0.0, 1.15, -3.2), glass, "Windshield")
-	for side in [-1.0, 1.0]:
-		var suffix := "Right" if side > 0.0 else "Left"
-		_add_box(Vector3(0.1, 0.55, 1.7), Vector3(1.27 * side, 1.2, -1.6), glass,
-			"Window" + suffix)
-		_add_box(Vector3(0.3, 0.4, 0.3), Vector3(1.2 * side, 1.85, -1.7), plate,
-			"Mirror" + suffix)
+	var shell := MeshInstance3D.new()
+	shell.name = "Chassis"
+	add_child(shell)
+	var paint := AutomotiveShader.paint({"color": HULL_COLOR}, "police")
+	CurvedSkin.mount(self, shell, FleetSpecs.of("armored"), paint)
 
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(2.5, 1.9, 6.3)
@@ -188,22 +181,7 @@ func _build_chassis() -> void:
 	collision.position = Vector3(0.0, 0.55, 0.0)
 	add_child(collision)
 
-	var turret := CylinderMesh.new()
-	turret.top_radius = 0.8
-	turret.bottom_radius = 0.95
-	turret.height = 0.5
-	turret.radial_segments = 20
-	turret.material = plate
-	var turret_instance := MeshInstance3D.new()
-	turret_instance.name = "Turret"
-	turret_instance.mesh = turret
-	turret_instance.position = Vector3(0.0, 1.9, 0.3)
-	add_child(turret_instance)
-	_add_box(Vector3(0.18, 0.18, 1.7), Vector3(0.0, 2.0, -0.55), hull, "Barrel")
-
-
 func _build_wheels() -> void:
-	var tire_material := _material(TIRE_COLOR, 0.1, 0.92)
 	var specs := [
 		["WheelFrontLeft", -1.0, -2.2, true, false],
 		["WheelFrontRight", 1.0, -2.2, true, false],
@@ -225,27 +203,12 @@ func _build_wheels() -> void:
 		wheel.use_as_steering = spec[3]
 		wheel.use_as_traction = spec[4]
 		add_child(wheel)
-		wheel.add_child(_make_tire(tire_material))
+		CurvedSkin.mount_wheel(wheel, WHEEL_RADIUS)
 
 	_front_left = get_node("WheelFrontLeft") as VehicleWheel3D
 	_front_right = get_node("WheelFrontRight") as VehicleWheel3D
 	_rear_left = get_node("WheelRearLeft") as VehicleWheel3D
 	_rear_right = get_node("WheelRearRight") as VehicleWheel3D
-
-
-func _make_tire(tire_material: Material) -> MeshInstance3D:
-	var tire := CylinderMesh.new()
-	tire.top_radius = WHEEL_RADIUS
-	tire.bottom_radius = WHEEL_RADIUS
-	tire.height = 0.42
-	tire.radial_segments = 20
-	tire.material = tire_material
-	var tire_instance := MeshInstance3D.new()
-	tire_instance.name = "Tire"
-	tire_instance.mesh = tire
-	tire_instance.position = Vector3(0.0, -WHEEL_REST, 0.0)
-	tire_instance.rotation = Vector3(0.0, 0.0, PI * 0.5)
-	return tire_instance
 
 
 func _build_strobes() -> void:
@@ -263,36 +226,4 @@ func _make_strobe(color: Color, offset: Vector3) -> OmniLight3D:
 	light.shadow_enabled = false
 	light.position = offset
 	add_child(light)
-
-	var material := _material(color, 0.2, 0.3)
-	material.emission_enabled = true
-	material.emission = color
-	material.emission_energy_multiplier = 4.0
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.5, 0.12, 0.2)
-	mesh.material = material
-	var bulb := MeshInstance3D.new()
-	bulb.mesh = mesh
-	light.add_child(bulb)
 	return light
-
-
-func _material(color: Color, metallic: float, roughness: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.metallic = metallic
-	material.roughness = roughness
-	return material
-
-
-func _add_box(size: Vector3, offset: Vector3, material: Material,
-		node_name: String) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	var instance := MeshInstance3D.new()
-	instance.name = node_name
-	instance.mesh = mesh
-	instance.position = offset
-	add_child(instance)
-	return instance

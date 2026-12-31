@@ -14,6 +14,7 @@ const SEPARACION_AGARRE := 0.07
 const ALCANCE_PIE := 0.2
 ## Diferencia de altura entre plantas por debajo de la cual ambos pies apoyan.
 const ELEVACION_APOYO := 0.06
+const PUNTAS := {"l": ["ball_l", "ball_leaf_l"], "r": ["ball_r", "ball_leaf_r"]}
 
 var _jugador: CharacterBody3D
 var _rig: Node3D
@@ -34,12 +35,14 @@ var _pisar := false
 var _corriendo := false
 var _influjo_brazos := 0.0
 var _influjo_pies := 0.0
-var _objetivos_pies := [Vector3.ZERO, Vector3.ZERO]
 var _pies_validos := [false, false]
+## Consulta del suelo, reutilizada por los dos pies en cada cuadro.
+var _suelo := PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1)
 
 
 func setup(jugador: CharacterBody3D, rig: Node3D) -> void:
 	_jugador = jugador
+	_suelo.exclude = [jugador.get_rid()]
 	_rig = rig
 	if _rig == null or not is_instance_valid(_rig):
 		return
@@ -81,12 +84,12 @@ func set_grounded(activo: bool) -> void: _pisar = activo
 ## suelo ni cruzar las piernas.
 func set_running(activo: bool) -> void: _corriendo = activo
 
+func objetivos_pies() -> Array: return [_pie_l.global_position, _pie_r.global_position]
 func listo() -> bool: return _brazos != null and _piernas != null
 func influjo_brazos() -> float: return _influjo_brazos
 func influjo_pies() -> float: return _influjo_pies
 func modificador_brazos() -> TwoBoneIK3D: return _brazos
 func modificador_piernas() -> TwoBoneIK3D: return _piernas
-func objetivos_pies() -> Array: return _objetivos_pies
 
 
 func _process(delta: float) -> void:
@@ -104,7 +107,7 @@ func _process(delta: float) -> void:
 	if _influjo_pies > 0.001:
 		_mover_pies()
 	else:
-		_pies_validos = [false, false]
+		_pies_validos.fill(false)
 
 
 func _modo_brazos() -> String:
@@ -158,13 +161,10 @@ func _mover_pies() -> void:
 		return
 	var planta_l := _planta("l")
 	var planta_r := _planta("r")
-	_pies_validos = [
-		_pie("l", _pie_l, cadera, arriba, adelante, derecha,
-			_es_apoyo(planta_l, planta_r)),
-		_pie("r", _pie_r, cadera, arriba, adelante, derecha,
-			_es_apoyo(planta_r, planta_l)),
-	]
-	_objetivos_pies = [_pie_l.global_position, _pie_r.global_position]
+	_pies_validos[0] = _pie("l", _pie_l, cadera, arriba, adelante, derecha,
+		_es_apoyo(planta_l, planta_r))
+	_pies_validos[1] = _pie("r", _pie_r, cadera, arriba, adelante, derecha,
+		_es_apoyo(planta_r, planta_l))
 
 
 ## Apoyo = planta a ras de suelo, la más baja o casi (doble apoyo).
@@ -189,10 +189,9 @@ func _pie(lado: String, objetivo: Node3D, cadera: Vector3, arriba: Vector3,
 	var espacio: PhysicsDirectSpaceState3D = _rig.get_world_3d().direct_space_state
 	if espacio == null:
 		return false
-	var consulta := PhysicsRayQueryParameters3D.create(tobillo + arriba * 0.25,
-		tobillo - arriba * 0.55, 1)
-	consulta.exclude = [_jugador.get_rid()]
-	var golpe: Dictionary = espacio.intersect_ray(consulta)
+	_suelo.from = tobillo + arriba * 0.25
+	_suelo.to = tobillo - arriba * 0.55
+	var golpe: Dictionary = espacio.intersect_ray(_suelo)
 	if golpe.is_empty():
 		return false
 	# Se mueve el pie lo justo para que la planta toque el suelo: se conserva su
@@ -215,7 +214,7 @@ func _planta(lado: String) -> Vector3:
 	var baja := _hueso("foot_" + lado)
 	if not _es_valido(baja):
 		return Vector3.ZERO
-	for nombre in ["ball_" + lado, "ball_leaf_" + lado]:
+	for nombre: String in PUNTAS[lado]:
 		var punto := _hueso(nombre)
 		if _es_valido(punto) and punto.y < baja.y:
 			baja = punto

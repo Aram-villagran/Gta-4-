@@ -101,10 +101,13 @@ func _info(type: int, what: int) -> int:
 
 func _drive_along(camera: Camera3D, stream: Node) -> void:
 	var z := 5600.0
-	var worst_script := 0.0
 	var missing := 0
 	var frames := 0
 	var times := PackedFloat32Array()
+	# El salto hasta la salida es carga síncrona: queda fuera de la medida.
+	camera.look_at_from_position(Vector3(4.0, 1.6, z), Vector3(4.0, 3.0, z - 50.0))
+	for i in 30:
+		await process_frame
 	var last := Time.get_ticks_usec()
 	while z > 3600.0:
 		await process_frame

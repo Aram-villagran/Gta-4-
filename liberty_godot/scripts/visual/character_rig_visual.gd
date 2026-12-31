@@ -1,14 +1,16 @@
 extends Node3D
 ## Humanoide Quaternius rigueado: Model + AnimationPlayer + AnimationTree.
 ## El AnimationTree mueve la locomoción con un BlendSpace1D y el AnimationPlayer
-## reproduce las acciones puntuales. El rol decide el tinte de la ropa.
+## reproduce las acciones puntuales. El rol decide la ropa del protagonista y de la
+## policía; la de los civiles la pone NpcAppearance.
 
 @export var role := "civil"
+## Uniforme del rol "officer": "mx" o "tx". Se puede cambiar en cualquier momento.
+@export var country := &"mx": set = set_country
 
 const MALE_MODEL := "res://assets/quaternius/universal_base_characters/Superhero_Male_FullBody.gltf"
 const FEMALE_MODEL := "res://assets/quaternius/universal_base_characters/Superhero_Female_FullBody.gltf"
-const ANIM_SOURCE := "res://assets/quaternius/universal_animation_library/UAL1_Standard.glb"
-const LIBRARY_NAME := "rig"
+const LIBRARY_NAME := RigLibrary.LIBRARY_NAME
 ## En un BlendSpace1D raíz Godot no antepone el nombre del nodo al parámetro.
 const BLEND_PATH := "parameters/blend_position"
 const TARGET_HEIGHT := 1.8
@@ -28,19 +30,17 @@ const STATE_CLIPS := {
 	"drive": "Driving", "reload": "Pistol_Reload",
 }
 const HOLD_STATES: Array[String] = ["aim", "crouch", "jump", "drive"]
-## Clips que deben congelarse al terminar en lugar de repetirse.
-const ONE_SHOT_CLIPS: Array[String] = ["Jump_Land", "Sitting_Enter", "Sitting_Exit", "Pistol_Reload"]
 const BASE_BLEND := {"idle": -1.0, "walk": 0.0, "run": 2.0}
 ## Tintes suaves: cada canal queda entre 0.75 y 1.15 del color original.
 const CIVIL_TINTS: Array[Color] = [
 	Color(1.08, 0.88, 0.82), Color(0.82, 1.02, 1.12), Color(1.1, 1.02, 0.8),
 	Color(0.86, 1.08, 0.86), Color(1.02, 0.88, 1.08), Color(0.95, 0.95, 0.95),
 ]
-const OFFICER_TINT := Color(0.34, 0.42, 0.85)
-const PLAYER_TINT := Color(1.0, 1.0, 1.0)
+const OFFICER_TINT := Color(0.94, 0.84, 0.76)
+const BROWS := Color(0.16, 0.12, 0.1)
 const RigLod := preload("res://scripts/visual/rig_lod.gd")
-
-static var _shared_library: AnimationLibrary = null
+const RigLibrary := preload("res://scripts/visual/rig_library.gd")
+const StreetClothes := preload("res://scripts/pedestrian/npc_street_clothes.gd")
 
 var _model: Node3D = null
 var _player: AnimationPlayer = null
@@ -91,7 +91,9 @@ func play_state(nombre: String) -> void:
 ## esprint con la tabla medida (Jog → Sprint).
 func set_locomotion(speed_ms: float, sprinting := false) -> void:
 	_external_speed = maxf(speed_ms, 0.0)
-	_has_external = true; _forced = false; _sprinting = sprinting
+	_has_external = true
+	_forced = false
+	_sprinting = sprinting
 
 ## Los tres estados de acción con mantener/liberar comparten esta ayuda.
 func _toggle(state: String, activo: bool) -> void:
@@ -124,10 +126,18 @@ func _build() -> void:
 	_model.rotation.y = PI
 	_fit_model()
 	_apply_tint()
+	_dress()
 	_skeleton = _model.find_child("Skeleton3D", true, false) as Skeleton3D
 	_build_nodes()
 	if _tree != null:
 		_tree.set(BLEND_PATH, _blend)
+func set_country(value: StringName) -> void:
+	country = value
+	_dress()
+func _dress() -> void:
+	if _model == null: return
+	if role == "player": StreetClothes.dress_as(_model, StreetClothes.PLAYER)
+	elif role == "officer": StreetClothes.dress_as(_model, StreetClothes.POLICE[country])
 func _is_female() -> bool:  # semilla del peatón (NpcAppearance): hash de su posición
 	return role == "civil" and NpcAppearance.is_female(NpcAppearance.seed_of(get_parent()))
 
@@ -140,7 +150,8 @@ func _fit_model() -> void:
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh == null: continue
 		var local: AABB = (inverse * mesh_node.global_transform) * mesh_node.get_aabb()
-		box = local if not found else box.merge(local); found = true
+		box = local if not found else box.merge(local)
+		found = true
 	if not found: return
 	var factor := TARGET_HEIGHT / maxf(box.size.y, 0.01)
 	_model.scale = Vector3.ONE * factor
@@ -150,16 +161,18 @@ func _fit_model() -> void:
 ## Duplica los materiales de cada malla por personaje y los tiñe según el rol.
 func _apply_tint() -> void:
 	if role == "civil" and get_parent().is_in_group(&"pedestrians"): return  # pool de NpcAppearance
-	var tint := _role_tint(); var largest := -1.0; var fallback: Material = null
+	var tint := _role_tint()
+	var largest := -1.0
+	var fallback: Material = null
 	for node in _model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh == null: continue
 		for surface in mesh_node.mesh.get_surface_count():
 			var source := mesh_node.get_active_material(surface)
-			if source == null: source = mesh_node.mesh.surface_get_material(surface)
 			if source == null: continue
 			var material := source.duplicate() as Material
-			if material is StandardMaterial3D: (material as StandardMaterial3D).albedo_color *= tint
+			if material is StandardMaterial3D: 
+				(material as StandardMaterial3D).albedo_color *= BROWS if mesh_node.name == &"Eyebrows" else tint
 			mesh_node.set_surface_override_material(surface, material)
 			fallback = material if fallback == null else fallback
 		var size := mesh_node.get_aabb().size
@@ -170,60 +183,45 @@ func _apply_tint() -> void:
 	if _body_material == null: _body_material = fallback
 func _role_tint() -> Color:
 	if role == "officer": return OFFICER_TINT
-	if role == "player": return PLAYER_TINT
+	if role == "player": return Color.WHITE
 	return CIVIL_TINTS[posmod(str(global_position.round()).hash(), CIVIL_TINTS.size())]
 func _build_nodes() -> void:
-	_player = AnimationPlayer.new(); _player.name = "AnimationPlayer"; add_child(_player)
-	_player.root_node = NodePath("../Model"); _player.add_animation_library(LIBRARY_NAME, _library())
-	_tree = AnimationTree.new(); _tree.name = "AnimationTree"; add_child(_tree)
-	_tree.root_node = NodePath("../Model"); _tree.add_animation_library(LIBRARY_NAME, _library())
-	var space := AnimationNodeBlendSpace1D.new(); space.resource_name = "locomotion"
-	for point in [["Idle", -1.0], ["Walk", 0.0], ["Jog_Fwd", 1.0], ["Sprint", 2.0]]:
-		var blend := AnimationNodeAnimation.new()
-		blend.animation = "%s/%s" % [LIBRARY_NAME, point[0]]
-		space.add_blend_point(blend, point[1], -1, point[0])
-	# Fases a un ciclo común: sin esto, al mezclar las piernas se cruzan.
-	space.sync_mode = AnimationNodeBlendSpace1D.SYNC_MODE_CYCLIC_MUTABLE
-	_tree.tree_root = space
+	_player = AnimationPlayer.new()
+	_player.name = "AnimationPlayer"
+	add_child(_player)
+	_player.root_node = NodePath("../Model")
+	_player.add_animation_library(LIBRARY_NAME, _library())
+	_tree = AnimationTree.new()
+	_tree.name = "AnimationTree"
+	add_child(_tree)
+	_tree.root_node = NodePath("../Model")
+	_tree.add_animation_library(LIBRARY_NAME, _library())
+	_tree.tree_root = RigLibrary.locomotion()
 	# El árbol avanza a mano para escalar su velocidad con la rapidez real.
 	_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_tree.active = true
 
-## Librería compartida: el GLB se instancia una sola vez y se duplican sus
-## animaciones para no tocar nunca los recursos importados.
-static func _library() -> AnimationLibrary:
-	if _shared_library != null:
-		return _shared_library
-	var packed := load(ANIM_SOURCE) as PackedScene
-	if packed == null: return null
-	var root := packed.instantiate()
-	var source := root.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	var library := AnimationLibrary.new()
-	if source != null:
-		var imported := source.get_animation_library("")
-		for clip in imported.get_animation_list():
-			var copy := imported.get_animation(clip).duplicate()
-			if clip in ONE_SHOT_CLIPS: copy.loop_mode = Animation.LOOP_NONE
-			library.add_animation(clip, copy)
-	root.free()
-	_shared_library = library
-	return _shared_library
+static func _library() -> AnimationLibrary: return RigLibrary.shared()
 func _state_for(nombre: String) -> String:
 	if STATE_CLIPS.has(nombre): return nombre
 	return "reload" if nombre.begins_with("reload_") else ""
 func _start_action(state: String, seconds: float) -> void:
-	_action = state; _action_left = seconds; _forced = false
+	_action = state
+	_action_left = seconds
+	_forced = false
 	_player.speed_scale = 1.0
 	_player.play("%s/%s" % [LIBRARY_NAME, STATE_CLIPS[state]], 0.15)
 	_tree.active = false
 	if _tree_off: _player.pause()
 func _release_action() -> void:
 	if _action.is_empty(): return
-	_action = ""; _action_left = 0.0
+	_action = ""
+	_action_left = 0.0
 	_player.stop()
 	if not _tree_off: _tree.active = true
 func _clip_length(state: String) -> float:
-	var clip: String = STATE_CLIPS.get(state, ""); var library := _library()
+	var clip: String = STATE_CLIPS.get(state, "")
+	var library := _library()
 	if library == null or clip.is_empty() or not library.has_animation(clip): return 1.0
 	return library.get_animation(clip).length
 ## Posición de mezcla para una rapidez real: inversa de la curva medida.
@@ -249,7 +247,8 @@ static func _tabla(x: Array, y: Array, valor: float) -> float:
 func _actualizar_lod() -> void:
 	var p := get_tree().get_first_node_in_group("player") as Node3D
 	var d := global_position.distance_to(p.global_position) if p != null else 0.0
-	_lod = RigLod.nivel(self, d, _action.is_empty()); _lod_t = RigLod.arranque(_lod, d)
+	_lod = RigLod.nivel(self, d, _action.is_empty())
+	_lod_t = RigLod.arranque(_lod, d)
 	if _action.is_empty(): _tree.active = d <= SimLevels.RANGO_SIMPLIFICADO and not _tree_off
 func _tick_action(delta: float) -> void:
 	if _action_left <= 0.0:
@@ -257,6 +256,19 @@ func _tick_action(delta: float) -> void:
 	_action_left -= delta
 	if _action_left <= 0.0:
 		_release_action()
+## Un cuerpo sin física (dormido por el simulador) conserva su pose sin gastar.
+func _congelado(body: Node) -> bool:
+	if body is CharacterBody3D and not (body as CharacterBody3D).is_physics_processing():
+		if not _tree_off:
+			_tree_off = true
+			_tree.active = false
+			_player.pause()
+		return true
+	if _tree_off:
+		_tree_off = false
+		if _action.is_empty(): _tree.active = true
+		else: _player.play()
+	return false
 func _process(delta: float) -> void:
 	if _tree == null: return
 	var body := get_parent()
@@ -266,17 +278,9 @@ func _process(delta: float) -> void:
 	if _lod == SimLevels.SIMPLIFIED:
 		_paso += delta
 		if _paso < 0.034: return
-		delta = _paso; _paso = 0.0
-	if body is CharacterBody3D and not (body as CharacterBody3D).is_physics_processing():
-		if not _tree_off:
-			_tree_off = true
-			_tree.active = false
-			_player.pause()
-		return
-	if _tree_off:
-		_tree_off = false
-		if _action.is_empty(): _tree.active = true
-		else: _player.play()
+		delta = _paso
+		_paso = 0.0
+	if _congelado(body): return
 	if body is CharacterBody3D:
 		var velocity := (body as CharacterBody3D).velocity
 		_speed = Vector2(velocity.x, velocity.z).length()

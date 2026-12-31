@@ -72,7 +72,9 @@ static func ride_of(vehicle: Node) -> int:
 
 
 static func pick(district: StringName, ride: int, event: int, turn: int, last: String) -> String:
-	var local: Array = BY_DISTRICT[event][district]
+	# Una zona sin frases propias (la carretera) usa las de residencial.
+	var lines: Dictionary = BY_DISTRICT[event]
+	var local: Array = lines.get(district, lines[&"residencial"])
 	var about: Array = BY_RIDE.get(event, {}).get(ride, [])
 	var count := local.size() + about.size()
 	var line := _line(local, about, posmod(turn, count))

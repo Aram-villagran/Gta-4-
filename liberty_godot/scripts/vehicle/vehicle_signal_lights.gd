@@ -43,6 +43,8 @@ var _tail: StandardMaterial3D = null
 var _reverse: StandardMaterial3D = null
 var _left: StandardMaterial3D = null
 var _right: StandardMaterial3D = null
+## Mallas curvas con las lámparas dentro: se encienden por instancia.
+var _nodes: Array[GeometryInstance3D] = []
 var _brake_hold := 0.0
 var _turn_wait := 0.0
 var _clock := 0.0
@@ -56,6 +58,10 @@ func set_lamps(tail: StandardMaterial3D, reverse: StandardMaterial3D = null,
 	_reverse = reverse
 	_left = left
 	_right = right
+
+
+func set_lamp_nodes(nodes: Array[GeometryInstance3D]) -> void:
+	_nodes = nodes
 
 
 ## Con el coche ya montado: aquí se buscan sus ruedas y su salud.
@@ -83,7 +89,7 @@ func step(delta: float) -> void:
 	_brake_hold = BRAKE_HOLD if _on_brake(driven, speed) else maxf(_brake_hold - delta, 0.0)
 	var mode := blink
 	_turn_wait -= delta
-	if _left != null and _turn_wait <= 0.0:
+	if (_left != null or not _nodes.is_empty()) and _turn_wait <= 0.0:
 		_turn_wait = TURN_INTERVAL
 		mode = _blink_mode(driven, speed)
 	_clock = fmod(_clock + delta, BLINK_TIME * 2.0) if mode == blink else 0.0
@@ -118,7 +124,8 @@ func _blink_mode(driven: bool, speed: float) -> Blink:
 		return Blink.HAZARD
 	if driven:
 		return Blink.NONE if absf(_front.steering) < STEER_ON else _side(_front.steering)
-	if _body.get(&"_state") == "panic":
+	# La patrulla no planea cruces: no hay giro que anunciar.
+	if _body.get(&"_state") == "panic" or _body.get(&"_next_waypoint") == null:
 		return Blink.NONE
 	var next: Vector3 = _body.get(&"_next_waypoint")
 	var planned := next != Vector3.INF
@@ -146,10 +153,16 @@ func _show(brake_on: bool, back: bool, mode: Blink, lit: bool) -> void:
 	reversing = back
 	blink = mode
 	_lit = lit
-	_glow(_tail, TAIL_BRAKE if braking else TAIL_IDLE)
-	_glow(_reverse, REVERSE_ENERGY if reversing else 0.0)
-	_glow(_left, INDICATOR_ENERGY if lit and mode != Blink.RIGHT else 0.0)
-	_glow(_right, INDICATOR_ENERGY if lit and mode != Blink.LEFT else 0.0)
+	var lamps := Vector4(TAIL_BRAKE if braking else TAIL_IDLE,
+		REVERSE_ENERGY if reversing else 0.0,
+		INDICATOR_ENERGY if lit and mode != Blink.RIGHT else 0.0,
+		INDICATOR_ENERGY if lit and mode != Blink.LEFT else 0.0)
+	for node in _nodes:
+		node.set_instance_shader_parameter(&"u_lamps", lamps)
+	_glow(_tail, lamps.x)
+	_glow(_reverse, lamps.y)
+	_glow(_left, lamps.z)
+	_glow(_right, lamps.w)
 
 
 ## Godot resube el material en cada escritura aunque el valor no cambie.

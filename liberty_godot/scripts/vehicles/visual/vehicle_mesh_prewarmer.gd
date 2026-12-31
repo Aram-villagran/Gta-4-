@@ -46,6 +46,7 @@ func instantiate_deformable_copy(arch_id: int, scale_mult: Vector3 = Vector3.ONE
 	copy_arrays[Mesh.ARRAY_VERTEX] = verts
 	copy_arrays[Mesh.ARRAY_NORMAL] = norms
 	copy_arrays[Mesh.ARRAY_TEX_UV] = src_arrays[Mesh.ARRAY_TEX_UV]
+	copy_arrays[Mesh.ARRAY_COLOR] = src_arrays[Mesh.ARRAY_COLOR]
 	copy_arrays[Mesh.ARRAY_INDEX] = src_arrays[Mesh.ARRAY_INDEX]
 	var inst_mesh := ArrayMesh.new()
 	inst_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, copy_arrays)

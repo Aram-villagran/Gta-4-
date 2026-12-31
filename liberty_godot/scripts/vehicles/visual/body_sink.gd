@@ -48,7 +48,7 @@ func triangle(points: PackedVector3Array, normals: PackedVector3Array, color: Co
 		_colors.append(color)
 
 
-## Cuadrilátero a-b-c-d en orden de contorno; las normales dan la orientación.
+## Cuadrilátero a-b-c-d en orden de contorno, las normales dan la orientación.
 func quad(p: PackedVector3Array, n: PackedVector3Array, color: Color) -> void:
 	triangle(PackedVector3Array([p[0], p[1], p[2]]), PackedVector3Array([n[0], n[1], n[2]]), color)
 	triangle(PackedVector3Array([p[0], p[2], p[3]]), PackedVector3Array([n[0], n[2], n[3]]), color)
@@ -164,6 +164,13 @@ static func _section_normal(p: Vector2, size: Vector3, radius: float) -> Vector3
 	var core := Vector2(size.x * 0.5 - radius, size.y * 0.5 - radius)
 	var away := p - p.clamp(-core, core)
 	return Vector3(away.x, away.y, 0.0).normalized()
+
+
+## Suma otra pieza ya construida, movida por `at`.
+func absorb(other: RefCounted, at := Transform3D.IDENTITY) -> void:
+	_verts.append_array(at * (other.get(&"_verts") as PackedVector3Array))
+	_norms.append_array(Transform3D(at.basis, Vector3.ZERO) * (other.get(&"_norms") as PackedVector3Array))
+	_colors.append_array(other.get(&"_colors") as PackedColorArray)
 
 
 ## Una superficie indexada con malla lejana automática: a distancia el mismo

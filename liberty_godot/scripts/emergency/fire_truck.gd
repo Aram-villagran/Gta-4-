@@ -5,6 +5,9 @@ extends Node3D
 ## Grupos: "emergency" y "fire_trucks".
 
 const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
+const CurvedSkin := preload("res://scripts/vehicles/visual/curved_skin.gd")
+const FleetSpecs := preload("res://scripts/vehicles/visual/fleet_specs.gd")
+const AutomotiveShader := preload("res://scripts/vehicle/automotive_shader.gd")
 
 const SPEED := 15.0
 const ARRIVE_DISTANCE := 7.0
@@ -13,6 +16,7 @@ const SPRAY_PUSH := 18.0
 const GROUND_FIRE_TIME := 6.0  # un fuego de suelo nunca deja de arder: se riega y se va
 const LEAVE_TIME := 4.0
 const WHEEL_RADIUS := 0.55
+const PAINT_COLOR := Color(0.68, 0.04, 0.05)
 const SPRAY_INTERVAL := 0.3
 
 var _target = null
@@ -28,10 +32,6 @@ var _nozzle: MeshInstance3D = null
 var _jet: GPUParticles3D = null
 var _red_light: OmniLight3D = null
 var _white_light: OmniLight3D = null
-var _red_material: StandardMaterial3D = null
-var _white_material: StandardMaterial3D = null
-var _glass_material: StandardMaterial3D = null
-var _tire_material: StandardMaterial3D = null
 var _metal_material: StandardMaterial3D = null
 
 func _ready() -> void:
@@ -185,44 +185,24 @@ func _material(color: Color, roughness: float,
 	return material
 
 func _make_materials() -> void:
-	_red_material = _material(Color(0.68, 0.04, 0.05), 0.4, 0.2)
-	_white_material = _material(Color(0.88, 0.9, 0.92), 0.38)
-	_glass_material = _material(Color(0.05, 0.08, 0.1), 0.14, 0.35)
-	_tire_material = _material(Color(0.035, 0.035, 0.04), 0.92)
 	_metal_material = _material(Color(0.62, 0.64, 0.67), 0.3, 0.8)
 
 func _build_body() -> void:
-	var boxes := [
-		["Body", Vector3(2.4, 2.6, 7.0), Vector3(0.0, 1.5, 0.0), _red_material],
-		["Stripe", Vector3(2.44, 0.24, 6.6), Vector3(0.0, 1.0, 0.0), _white_material],
-		["RollDoor", Vector3(2.0, 1.8, 0.06), Vector3(0.0, 1.5, 3.52), _metal_material],
-		["Windshield", Vector3(1.9, 0.7, 0.08), Vector3(0.0, 2.3, -3.52), _glass_material],
-		["SideWindowLeft", Vector3(0.06, 0.65, 1.3), Vector3(1.21, 2.25, -2.4), _glass_material],
-		["SideWindowRight", Vector3(0.06, 0.65, 1.3), Vector3(-1.21, 2.25, -2.4), _glass_material],
-	]
-	for spec in boxes:
-		_add_box(self, spec[0], spec[1], spec[2], spec[3])
-	# Escalera sobre el techo: dos largueros y siete peldaños.
-	for i in 2:
-		var side := -1.0 if i == 0 else 1.0
-		_add_box(self, "LadderRail%d" % i, Vector3(0.09, 0.09, 3.8),
-			Vector3(side * 0.55, 3.0, 0.2), _metal_material)
-	for i in 7:
-		_add_box(self, "LadderRung%d" % i, Vector3(1.2, 0.07, 0.07),
-			Vector3(0.0, 3.0, -1.5 + i * 0.55), _metal_material)
-	# Depósito de agua y cuatro ruedas negras.
-	_add_cylinder(self, "WaterTank", 0.6, 0.6, 1.9,
-		Vector3(0.0, 3.05, 2.2), _metal_material, Vector3(0.0, 0.0, PI * 0.5))
+	var shell := MeshInstance3D.new()
+	shell.name = "Body"
+	add_child(shell)
+	var paint := AutomotiveShader.paint({"color": PAINT_COLOR}, "truck")
+	CurvedSkin.mount(self, shell, FleetSpecs.of("fire"), paint)
 	for side in [-1.0, 1.0]:
 		for axle in [-2.35, 2.35]:
-			var wheel := "Wheel%s%d" % ["L" if side < 0.0 else "R", int(axle)]
-			_add_cylinder(self, wheel, WHEEL_RADIUS, WHEEL_RADIUS, 0.4,
-				Vector3(side * 1.03, WHEEL_RADIUS, axle), _tire_material,
-				Vector3(0.0, 0.0, PI * 0.5))
-
+			var wheel := Node3D.new()
+			wheel.name = "Wheel%s%d" % ["L" if side < 0.0 else "R", int(axle)]
+			wheel.position = Vector3(side * 1.03, WHEEL_RADIUS, axle)
+			add_child(wheel)
+			CurvedSkin.mount_wheel(wheel, WHEEL_RADIUS)
 func _build_nozzle() -> void:
-	_nozzle = _add_cylinder(self, "Nozzle", 0.16, 0.21, 0.55,
-		Vector3(0.0, 1.4, -3.6), _metal_material,
+	_nozzle = _add_cylinder(self, "Nozzle", 0.06, 0.1, 0.42,
+		Vector3(0.0, 0.86, -3.66), _metal_material,
 		Vector3(PI * 0.5, 0.0, 0.0))
 	_jet = GPUParticles3D.new()
 	_jet.name = "WaterJet"
@@ -249,10 +229,6 @@ func _build_nozzle() -> void:
 	_nozzle.add_child(_jet)
 
 func _build_lights() -> void:
-	_add_box(self, "RedBeacon", Vector3(0.4, 0.2, 0.3),
-		Vector3(0.8, 3.0, -3.0), _red_material)
-	_add_box(self, "WhiteBeacon", Vector3(0.4, 0.2, 0.3),
-		Vector3(-0.8, 3.0, -3.0), _white_material)
 	_red_light = _add_strobe("RedStrobe", Color(1.0, 0.12, 0.1),
 		Vector3(0.8, 3.0, -3.0), 5.0)
 	_white_light = _add_strobe("WhiteStrobe", Color(0.95, 0.97, 1.0),
@@ -269,18 +245,6 @@ func _add_strobe(node_name: String, color: Color, position3: Vector3,
 	light.position = position3
 	add_child(light)
 	return light
-
-func _add_box(parent: Node3D, node_name: String, size: Vector3,
-		position3: Vector3, material: Material) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	var instance := MeshInstance3D.new()
-	instance.name = node_name
-	instance.mesh = mesh
-	instance.position = position3
-	parent.add_child(instance)
-	return instance
 
 func _add_cylinder(parent: Node3D, node_name: String, top_radius: float,
 		bottom_radius: float, height: float, position3: Vector3,

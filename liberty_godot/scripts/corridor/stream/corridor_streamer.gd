@@ -186,6 +186,10 @@ func settle_at(point: Vector3) -> void:
 ## Colisión síncrona de las celdas a menos de 60 m del punto. Al volver, un cuerpo puede
 ## aparecer ahí sin atravesar banquetas ni edificios.
 func ensure_ground(point: Vector3) -> void:
+	# Primero se sueltan las lejanas: los cuerpos del anillo son contados.
+	for i in COLS * ROWS:
+		if minf(_distance(i, point), _distance(i, _focus)) > SOLID_RELEASE:
+			_solid.drop(i)
 	for i in COLS * ROWS:
 		if _distance(i, point) < 60.0:
 			_solid.finish(i)

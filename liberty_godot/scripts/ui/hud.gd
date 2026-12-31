@@ -14,6 +14,8 @@ const SpeedUnits := preload("res://scripts/ui/speed_units.gd")
 @onready var _bullet_fill: ColorRect = $BulletTime/Track/Fill
 @onready var _bullet: Control = $BulletTime
 @onready var _crosshair: Control = $Crosshair
+@onready var _dot: ColorRect = $Crosshair/Dot
+@onready var _outline: ColorRect = $Crosshair/Outline
 @onready var _minimap: Control = $Minimap
 @onready var _damage_feedback: Control = $DamageFeedback
 
@@ -32,7 +34,7 @@ var _vehicle = null
 ## Caja de cambios del coche conducido, o null si no tiene (patrulleros de la
 ## policía): se cachea al subir para no preguntar por ella en cada frame.
 var _drivetrain = null
-## Radio del coche (car_radio_system.gd), una sola para todos; null a pie.
+## Radio del coche (car_radio_system.gd), una sola para todos, null a pie.
 var _radio = null
 var _text_accum := 0.0
 var _player = null
@@ -49,7 +51,6 @@ var _hit_timer := 0.0
 
 
 func _ready() -> void:
-	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_build_crosshair()
 	_build_hitmarker()
 	_eliminated = Builders.eliminated(self)
@@ -135,7 +136,7 @@ func _on_ammo_changed(_index: int, ammo: int, _ammo_max: int) -> void:
 	_last_ammo = ammo
 
 
-## Cuatro marcas alrededor de la mira; rojas si el disparo dio en la cabeza.
+## Cuatro marcas alrededor de la mira, rojas si el disparo dio en la cabeza.
 func _build_crosshair() -> void:
 	for i in 4:
 		var vertical := i < 2
@@ -199,8 +200,10 @@ func _update_crosshair(delta: float) -> void:
 	target = maxf(target + _shot_kick, CROSSHAIR_MIN)
 	_radius = lerpf(_radius, target, 1.0 - exp(-18.0 * delta))
 	var center: Vector2 = _crosshair.size * 0.5
-	# Sin apuntar ni disparar queda solo el punto: el centro se mantiene despejado.
+	# Sin apuntar ni disparar el centro de la pantalla queda despejado.
 	var open := _shot_kick > 0.0 or _aiming()
+	_dot.visible = open
+	_outline.visible = open
 	for i in 4:
 		_ticks[i].visible = open
 		_halos[i].visible = open
@@ -236,7 +239,7 @@ func _process(delta: float) -> void:
 		_update_texts()
 
 
-## Textos a ~14 Hz; solo se asigna .text si cambia lo formateado.
+## Textos a ~14 Hz, solo se asigna .text si cambia lo formateado.
 func _update_texts() -> void:
 	if _player != null and is_instance_valid(_player):
 		var health := "Salud: %d · Chaleco: %d" % [roundi(_player.health), roundi(_player.armor)]

@@ -4,14 +4,17 @@ extends Node3D
 ## el peatón, despliega dos sanitarios y se marcha al terminar.
 ## Grupos: "emergency" y "ambulances".
 
+const CurvedSkin := preload("res://scripts/vehicles/visual/curved_skin.gd")
+const FleetSpecs := preload("res://scripts/vehicles/visual/fleet_specs.gd")
+const AutomotiveShader := preload("res://scripts/vehicle/automotive_shader.gd")
+
 const SPEED := 16.0
 const REVIVE_TIME := 2.0
 const ARRIVE_DISTANCE := 5.0
 const LEAVE_TIME := 3.0
 
-const BODY_SIZE := Vector3(2.1, 2.2, 5.4)
 const WHEEL_RADIUS := 0.45
-const WHEEL_WIDTH := 0.32
+const PAINT_COLOR := Color(0.93, 0.95, 0.96)
 
 var _target = null
 var _target_pos: Vector3 = Vector3.ZERO
@@ -28,8 +31,6 @@ var _red_light: OmniLight3D = null
 var _blue_light: OmniLight3D = null
 var _white_material: StandardMaterial3D = null
 var _red_material: StandardMaterial3D = null
-var _glass_material: StandardMaterial3D = null
-var _tire_material: StandardMaterial3D = null
 var _skin_material: StandardMaterial3D = null
 
 
@@ -185,78 +186,31 @@ func _make_materials() -> void:
 	_red_material.albedo_color = Color(0.72, 0.05, 0.06)
 	_red_material.roughness = 0.42
 
-	_glass_material = StandardMaterial3D.new()
-	_glass_material.albedo_color = Color(0.05, 0.08, 0.1)
-	_glass_material.metallic = 0.35
-	_glass_material.roughness = 0.14
-
-	_tire_material = StandardMaterial3D.new()
-	_tire_material.albedo_color = Color(0.035, 0.035, 0.04)
-	_tire_material.roughness = 0.92
-
 	_skin_material = StandardMaterial3D.new()
 	_skin_material.albedo_color = Color(0.82, 0.65, 0.52)
 	_skin_material.roughness = 0.78
 
 
 func _build_body() -> void:
-	_add_box(self, "Body", BODY_SIZE, Vector3(0.0, 1.35, 0.0),
-		_white_material)
-	_add_box(self, "Stripe", Vector3(2.14, 0.3, 5.0),
-		Vector3(0.0, 0.95, 0.0), _red_material)
-	_add_box(self, "Windshield", Vector3(1.75, 0.8, 0.08),
-		Vector3(0.0, 1.95, -2.68), _glass_material)
-	_add_box(self, "RearGlass", Vector3(1.6, 0.6, 0.06),
-		Vector3(0.0, 1.95, 2.68), _glass_material)
-	_add_box(self, "SideGlassLeft", Vector3(0.06, 0.65, 2.4),
-		Vector3(1.06, 1.95, 0.15), _glass_material)
-	_add_box(self, "SideGlassRight", Vector3(0.06, 0.65, 2.4),
-		Vector3(-1.06, 1.95, 0.15), _glass_material)
-
-	_add_cross_side(1.07, "Left")
-	_add_cross_side(-1.07, "Right")
-	_add_box(self, "CrossRearH", Vector3(0.85, 0.2, 0.05),
-		Vector3(0.0, 1.75, 2.72), _red_material)
-	_add_box(self, "CrossRearV", Vector3(0.2, 0.85, 0.05),
-		Vector3(0.0, 1.75, 2.72), _red_material)
-
+	var shell := MeshInstance3D.new()
+	shell.name = "Body"
+	add_child(shell)
+	var paint := AutomotiveShader.paint({"color": PAINT_COLOR}, "van_cargo")
+	CurvedSkin.mount(self, shell, FleetSpecs.of("ambulance"), paint)
 	var index := 0
 	for side in [-1.0, 1.0]:
 		for axle in [-1.7, 1.7]:
-			_add_wheel(index, side * 1.02, axle)
+			_add_wheel(index, side * 0.95, axle)
 			index += 1
 
-
-func _add_cross_side(x: float, suffix: String) -> void:
-	_add_box(self, "CrossSideH" + suffix, Vector3(0.05, 0.2, 0.85),
-		Vector3(x, 1.75, 0.4), _red_material)
-	_add_box(self, "CrossSideV" + suffix, Vector3(0.05, 0.85, 0.2),
-		Vector3(x, 1.75, 0.4), _red_material)
-
-
 func _add_wheel(index: int, x: float, z: float) -> void:
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = WHEEL_RADIUS
-	cylinder.bottom_radius = WHEEL_RADIUS
-	cylinder.height = WHEEL_WIDTH
-	cylinder.radial_segments = 20
-	cylinder.material = _tire_material
-	var wheel := MeshInstance3D.new()
+	var wheel := Node3D.new()
 	wheel.name = "Wheel%d" % index
-	wheel.mesh = cylinder
 	wheel.position = Vector3(x, WHEEL_RADIUS, z)
-	wheel.rotation = Vector3(0.0, 0.0, PI * 0.5)
 	add_child(wheel)
-
+	CurvedSkin.mount_wheel(wheel, WHEEL_RADIUS)
 
 func _build_lights() -> void:
-	_add_box(self, "LightBar", Vector3(1.7, 0.16, 0.35),
-		Vector3(0.0, 2.55, -1.4), _glass_material)
-	_add_box(self, "RedBeacon", Vector3(0.7, 0.18, 0.3),
-		Vector3(0.8, 2.57, -1.4), _emissive(Color(1.0, 0.1, 0.1)))
-	_add_box(self, "BlueBeacon", Vector3(0.7, 0.18, 0.3),
-		Vector3(-0.8, 2.57, -1.4), _emissive(Color(0.15, 0.35, 1.0)))
-
 	_red_light = OmniLight3D.new()
 	_red_light.name = "RedStrobe"
 	_red_light.light_color = Color(1.0, 0.12, 0.1)
@@ -274,15 +228,6 @@ func _build_lights() -> void:
 	_blue_light.shadow_enabled = false
 	_blue_light.position = Vector3(-0.8, 2.57, -1.4)
 	add_child(_blue_light)
-
-
-func _emissive(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.emission_enabled = true
-	material.emission = color
-	material.emission_energy_multiplier = 3.0
-	return material
 
 
 func _add_box(parent: Node3D, node_name: String, size: Vector3,

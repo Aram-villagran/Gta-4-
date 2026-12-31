@@ -3,6 +3,7 @@ extends RefCounted
 ## Sin class_name: se importa mediante preload().
 
 const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
+const StreetClothes := preload("res://scripts/pedestrian/npc_street_clothes.gd")
 
 
 static func die(player: CharacterBody3D, impulse: Vector3 = Vector3.ZERO) -> void:
@@ -27,15 +28,15 @@ static func die(player: CharacterBody3D, impulse: Vector3 = Vector3.ZERO) -> voi
 
 
 static func spawn_ragdoll(player: CharacterBody3D, impulse: Vector3) -> void:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.24, 0.28, 0.42)
 	var push: Vector3 = impulse * 0.35 + Vector3.UP * 2.0
 	if push.length() > 12.0:
 		push = push.normalized() * 12.0
 	var tree: SceneTree = player.get_tree()
 	player._ragdoll = RagdollSpawner.spawn(tree.root,
 		Transform3D(Basis(), player.global_position + Vector3.UP * 0.9),
-		material, push, player.DEATH_SLOWMO + player.RESPAWN_DELAY + 2.0, 0)
+		null, push, player.DEATH_SLOWMO + player.RESPAWN_DELAY + 2.0, 0)
+	if player._visual != null and player._ragdoll != null:
+		StreetClothes.mirror(player._visual, player._ragdoll)
 	var rig: Node = tree.get_first_node_in_group("camera")
 	if rig != null and rig.has_method("set_target") and player._ragdoll != null:
 		rig.set_target(player._ragdoll, false)

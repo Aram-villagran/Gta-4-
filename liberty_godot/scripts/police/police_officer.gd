@@ -6,6 +6,7 @@ const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 const MeleeReactions := preload("res://scripts/combat/melee_reactions.gd")
 const PlayerCover := preload("res://scripts/combat/player_cover.gd")
 const SquadCover := preload("res://scripts/police/squad_cover.gd")
+const StreetClothes := preload("res://scripts/pedestrian/npc_street_clothes.gd")
 
 ## Velocidad de carrera persiguiendo y de ronda con cero estrellas.
 const SPEED := 5.8
@@ -24,6 +25,8 @@ const CORPSE_TIME := 12.0  # segundos que el cuerpo queda en escena antes de lib
 
 # Material del trazador compartido por todos los disparos (antes uno nuevo por tiro).
 static var _tracer_material: StandardMaterial3D
+## Uniforme: &"mx" (México) o &"tx" (Texas). Vale antes o después de entrar al árbol.
+@export var country := &"mx": set = set_country
 var _player_target = null
 var _squad := SquadCover.new()
 var _health := HEALTH
@@ -48,8 +51,15 @@ func _ready() -> void:
 	add_to_group("peds_hostile")
 	_collision_shape = $CollisionShape3D
 	_mesh = $Visual
+	set_country(country)
 	if not GlobalSignals.wanted_level_changed.is_connected(_on_wanted_changed):
 		GlobalSignals.wanted_level_changed.connect(_on_wanted_changed)
+
+
+func set_country(value: StringName) -> void:
+	country = value
+	if _mesh != null:
+		_mesh.set(&"country", value)
 
 
 func set_player_target(target) -> void:
@@ -278,7 +288,6 @@ func _die(impulse: Vector3, from_player: bool = false) -> void:
 	collision_layer = 0
 	collision_mask = 0
 
-	var material: Material = null
-	if _mesh != null and _mesh.has_method("get_body_material"):
-		material = _mesh.get_body_material()
-	RagdollSpawner.spawn(get_parent(), global_transform, material, impulse, 12.0, 0)
+	var ragdoll := RagdollSpawner.spawn(get_parent(), global_transform, null, impulse, 12.0, 0)
+	if _mesh != null and ragdoll != null:
+		StreetClothes.mirror(_mesh, ragdoll)

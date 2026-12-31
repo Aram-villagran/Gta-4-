@@ -11,7 +11,6 @@ extends "res://scripts/pedestrian/pedestrian_ai.gd"
 ## el jugador lo echa en falta.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
-const StreetClothes := preload("res://scripts/pedestrian/npc_street_clothes.gd")
 const SpotProps := preload("res://scripts/pedestrian/npc_spot_props.gd")
 const RigLod := preload("res://scripts/visual/rig_lod.gd")
 const GROUP := &"npc_figurants"
@@ -33,7 +32,6 @@ func _ready() -> void:
 	super()
 	remove_from_group(&"pedestrians")
 	add_to_group(GROUP)
-	StreetClothes.dress(_mesh_instance.get_node(^"Model"), NpcAppearance.seed_of(self))
 	_clips = _mesh_instance.get(&"_player")
 	_meal = SpotProps.taco(_mesh_instance.get_node(^"Model"))
 
@@ -108,10 +106,6 @@ func die(impulse: Vector3, from_player: bool) -> void:
 ## Lo llama pedestrian_death.gd en lugar de liberar el nodo: el conjunto es fijo.
 func bury() -> void:
 	_buried = true
-
-
-func dress_ragdoll(ragdoll: Node3D) -> void:
-	StreetClothes.dress(ragdoll.get_node(^"Model"), NpcAppearance.seed_of(self))
 
 
 func _start_flee() -> void:

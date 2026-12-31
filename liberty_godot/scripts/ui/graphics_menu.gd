@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## Menú de calidad gráfica (F2): Baja, Media y Alta, al estilo de la consola de
-## trucos. La tabla vive en graphics_presets.gd; aquí solo hay interfaz, entrada
+## trucos. La tabla vive en graphics_presets.gd, aquí solo hay interfaz, entrada
 ## y persistencia. En herramientas y tests no se activa ni aplica nada.
 
 const Presets := preload("res://scripts/core/graphics_presets.gd")

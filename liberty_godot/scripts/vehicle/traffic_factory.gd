@@ -1,21 +1,22 @@
 extends RefCounted
 ## Fábrica de vehículos de tráfico por clase: sedán, SUV, deportivo, camión de
-## carga y grúa. Cada perfil define masa, suspensión, par y velocidad objetivo;
+## carga y grúa. Cada perfil define masa, suspensión, par y velocidad objetivo,
 ## la geometría se construye aquí para no duplicar cinco escenas casi iguales.
+## "height" es solo visual: metros del suelo al techo de la cabina.
 
 const TrafficScript := preload("res://scripts/traffic/traffic_vehicle.gd")
 const HealthScript := preload("res://scripts/combat/vehicle_health.gd")
 const TowHookScript := preload("res://scripts/vehicle/tow_hook.gd")
 const TheftScript := preload("res://scripts/vehicle/theft_reaction.gd")
 const VehicleBodyBuilder := preload("res://scripts/vehicle/vehicle_body_builder.gd")
+const CurvedSkin := preload("res://scripts/vehicles/visual/curved_skin.gd")
 const VehicleProfiles := preload("res://scripts/vehicle/vehicle_profiles.gd")
 const VehicleCatalog := preload("res://scripts/vehicle/vehicle_catalog.gd")
 
 # compression/relaxation son fracciones del amortiguamiento crítico (2·√stiffness).
 const PROFILES := {
 	"sedan": {
-		"name": "TrafficSedan", "mass": 1350.0, "size": Vector3(1.8, 0.5, 4.0),
-		"cabin": Vector3(1.5, 0.5, 2.0), "cabin_y": 0.45, "cabin_z": 0.15,
+		"name": "TrafficSedan", "mass": 1350.0, "height": 1.46, "size": Vector3(1.8, 0.5, 4.0),
 		"body_size": Vector3(1.8, 1.05, 4.0), "body_y": 0.1, "com_y": 0.15,
 		"wheel_radius": 0.33, "wheel_y": -0.3, "track": 0.775, "axle": 1.3,
 		"rest": 0.3, "travel": 0.25, "stiffness": 28.0, "max_force": 18000.0,
@@ -24,8 +25,7 @@ const PROFILES := {
 		"color": Color(0.18, 0.22, 0.28), "tow": false,
 	},
 	"suv": {
-		"name": "TrafficSUV", "mass": 2200.0, "size": Vector3(2.0, 0.62, 4.6),
-		"cabin": Vector3(1.78, 0.72, 2.7), "cabin_y": 0.58, "cabin_z": 0.2,
+		"name": "TrafficSUV", "mass": 2200.0, "height": 1.78, "size": Vector3(2.0, 0.62, 4.6),
 		"body_size": Vector3(2.0, 1.35, 4.6), "body_y": 0.3, "com_y": 0.3,
 		"wheel_radius": 0.4, "wheel_y": -0.34, "track": 0.86, "axle": 1.5,
 		"rest": 0.34, "travel": 0.32, "stiffness": 30.0, "max_force": 26000.0,
@@ -34,8 +34,7 @@ const PROFILES := {
 		"color": Color(0.16, 0.25, 0.18), "tow": false,
 	},
 	"sports": {
-		"name": "TrafficSports", "mass": 1250.0, "size": Vector3(1.86, 0.44, 4.2),
-		"cabin": Vector3(1.45, 0.38, 1.85), "cabin_y": 0.4, "cabin_z": 0.35,
+		"name": "TrafficSports", "mass": 1250.0, "height": 1.27, "size": Vector3(1.86, 0.44, 4.2),
 		"body_size": Vector3(1.86, 0.98, 4.2), "body_y": 0.08, "com_y": 0.1,
 		"wheel_radius": 0.34, "wheel_y": -0.3, "track": 0.82, "axle": 1.38,
 		"rest": 0.3, "travel": 0.2, "stiffness": 34.0, "max_force": 21000.0,
@@ -44,8 +43,7 @@ const PROFILES := {
 		"color": Color(0.55, 0.09, 0.08), "tow": false,
 	},
 	"truck": {
-		"name": "TrafficTruck", "mass": 4200.0, "size": Vector3(2.3, 1.0, 6.4),
-		"cabin": Vector3(2.2, 1.5, 2.2), "cabin_y": 1.0, "cabin_z": -1.8,
+		"name": "TrafficTruck", "mass": 4200.0, "height": 2.45, "size": Vector3(2.3, 1.0, 6.4),
 		"body_size": Vector3(2.3, 2.1, 6.4), "body_y": 0.7, "com_y": 0.2,
 		"wheel_radius": 0.5, "wheel_y": -0.45, "track": 0.95, "axle": 2.2,
 		"rest": 0.4, "travel": 0.32, "stiffness": 42.0, "max_force": 62000.0,
@@ -54,8 +52,7 @@ const PROFILES := {
 		"color": Color(0.42, 0.3, 0.15), "tow": false,
 	},
 	"tow": {
-		"name": "TowTruck", "mass": 4500.0, "size": Vector3(2.3, 1.0, 6.0),
-		"cabin": Vector3(2.2, 1.5, 2.2), "cabin_y": 1.0, "cabin_z": -1.6,
+		"name": "TowTruck", "mass": 4500.0, "height": 2.45, "size": Vector3(2.3, 1.0, 6.0),
 		"body_size": Vector3(2.3, 2.1, 6.0), "body_y": 0.7, "com_y": 0.2,
 		"wheel_radius": 0.5, "wheel_y": -0.45, "track": 0.95, "axle": 2.1,
 		"rest": 0.4, "travel": 0.32, "stiffness": 44.0, "max_force": 64000.0,
@@ -65,8 +62,19 @@ const PROFILES := {
 	},
 }
 
-# Radio -> [nombre, malla, transformación] de cada pieza visual de la rueda.
-static var _wheel_parts := {}
+## Tractocamión con caja: aparte porque PROFILES son las cinco clases del tráfico
+## urbano. El eje delantero va más lejos del centro que el trasero.
+const HEAVY := {
+	"trailer": {
+		"name": "TrailerTruck", "mass": 11000.0, "height": 2.95, "size": Vector3(2.5, 1.0, 13.6),
+		"body_size": Vector3(2.5, 3.05, 13.6), "body_y": 1.18, "com_y": 0.1, "com_z": -0.27,
+		"wheel_radius": 0.52, "wheel_y": -0.45, "track": 1.0, "axle": 5.4, "front_axle": 5.95,
+		"rest": 0.4, "travel": 0.3, "stiffness": 46.0, "max_force": 120000.0,
+		"compression": 0.36, "relaxation": 0.46, "grip": 1.1,
+		"engine": 0.45, "engine_max": 30000.0, "brake": 20000.0, "speed": 12.0,
+		"color": Color(0.5, 0.07, 0.06), "tow": false,
+	},
+}
 
 
 static func profile_names() -> Array:
@@ -75,7 +83,7 @@ static func profile_names() -> Array:
 
 static func create(kind: String, finish: float = 1.0) -> VehicleBody3D:
 	var key := kind
-	if not PROFILES.has(key):
+	if not PROFILES.has(key) and not HEAVY.has(key):
 		var resolved := VehicleCatalog.resolve(key)
 		key = resolved if not resolved.is_empty() else "sedan"
 	var profile := _profile_for(key, finish)
@@ -118,7 +126,7 @@ static func _setup_body(body: VehicleBody3D, key: String, profile: Dictionary) -
 	body.set("max_brake_force", profile["brake"])
 	body.set("ai_target_speed", profile["speed"])
 	body.set("wheel_radius", profile["wheel_radius"])
-	body.set("wheelbase", float(profile["axle"]) * 2.0)
+	body.set("wheelbase", float(profile["axle"]) + _front_axle(profile))
 	body.set("track_width", float(profile["track"]) * 2.0)
 
 
@@ -146,6 +154,8 @@ static func _add_components(body: VehicleBody3D, profile: Dictionary) -> void:
 static func _profile_for(key: String, finish: float = 1.0) -> Dictionary:
 	if PROFILES.has(key):
 		return PROFILES[key]
+	if HEAVY.has(key):
+		return HEAVY[key]
 	var model := VehicleCatalog.model(key)
 	if model.is_empty():
 		return PROFILES["sedan"]
@@ -163,10 +173,8 @@ static func _from_catalog(key: String, model: Dictionary, finish: float = 1.0) -
 	var damping: Dictionary = model["amortiguacion"]
 	var half_base := wheelbase * 0.5
 	return {
-		"name": String(model["label"]), "mass": mass,
+		"name": String(model["label"]), "mass": mass, "height": height,
 		"size": Vector3(width, height * 0.35, length),
-		"cabin": Vector3(width * 0.86, height * 0.34, length * 0.46),
-		"cabin_y": height * 0.31, "cabin_z": 0.15,
 		"body_size": Vector3(width, height * 0.72, length), "body_y": 0.1,
 		"com_y": height * 0.11,
 		"com_z": (0.5 - float(model["reparto_peso_delantero"])) * half_base,
@@ -215,7 +223,7 @@ static func _add_wheels(body: VehicleBody3D, profile: Dictionary) -> void:
 		var wheel := VehicleWheel3D.new()
 		wheel.name = spec[0]
 		wheel.position = Vector3(profile["track"] * spec[1], profile["wheel_y"],
-			profile["axle"] * spec[2])
+			float(profile["axle"]) if spec[4] else -_front_axle(profile))
 		wheel.wheel_radius = radius
 		wheel.wheel_rest_length = profile["rest"]
 		wheel.suspension_travel = profile["travel"]
@@ -228,38 +236,11 @@ static func _add_wheels(body: VehicleBody3D, profile: Dictionary) -> void:
 		wheel.use_as_steering = spec[3]
 		wheel.use_as_traction = spec[4] or (spec[3] and front_drive)
 		body.add_child(wheel)
-		_add_tire(wheel, radius)
+		CurvedSkin.mount_wheel(wheel, radius)
 
 
-## La rueda visual solo depende del radio: se monta una vez por medida y las
-## demás comparten mallas y materiales (montarla costaba ~0,4 ms por rueda).
-static func _add_tire(wheel: VehicleWheel3D, radius: float) -> void:
-	if _wheel_parts.has(radius):
-		for part: Array in _wheel_parts[radius]:
-			var copy := MeshInstance3D.new()
-			copy.name = part[0]
-			copy.mesh = part[1]
-			copy.transform = part[2]
-			wheel.add_child(copy)
-		return
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.035, 0.035, 0.04)
-	material.roughness = 0.92
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = radius
-	cylinder.bottom_radius = radius
-	cylinder.height = radius * 0.95
-	cylinder.radial_segments = 24
-	cylinder.material = material
-	var tire := MeshInstance3D.new()
-	tire.name = "Tire"
-	tire.mesh = cylinder
-	tire.position = Vector3.ZERO
-	tire.rotation = Vector3(0, 0, PI * 0.5)
-	wheel.add_child(tire)
-	VehicleBodyBuilder.build_wheel(wheel, radius)
-	_wheel_parts[radius] = wheel.get_children().map(
-		func(node: MeshInstance3D) -> Array: return [node.name, node.mesh, node.transform])
+static func _front_axle(profile: Dictionary) -> float:
+	return float(profile.get("front_axle", profile["axle"]))
 
 
 static func _add_sensors(body: VehicleBody3D, profile: Dictionary) -> void:

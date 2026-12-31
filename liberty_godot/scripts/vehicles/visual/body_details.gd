@@ -4,6 +4,7 @@ extends RefCounted
 
 const BodySink := preload("res://scripts/vehicles/visual/body_sink.gd")
 const Cargo := preload("res://scripts/vehicles/visual/body_cargo.gd")
+const Service := preload("res://scripts/vehicles/visual/service_details.gd")
 const SPORTY: Array[String] = ["sports", "super_exotic", "aston_gt"]
 const RAILED: Array[String] = ["suv"]
 
@@ -11,6 +12,10 @@ const RAILED: Array[String] = ["suv"]
 static func append(sink: BodySink, profile: BezierBodyProfile, model: String, body: Vector3) -> void:
 	_bumpers(sink, profile)
 	_sides(sink, profile)
+	if model in Service.MODELS:
+		Service.append(sink, profile, model, body)
+	if model == "fire":
+		return
 	if model in ["truck", "tow", "trailer"]:
 		Cargo.append(sink, profile, model, body)
 		return
@@ -26,7 +31,7 @@ static func append(sink: BodySink, profile: BezierBodyProfile, model: String, bo
 		_van(sink, profile)
 
 
-## Punto de la piel en z; `row` es el índice de fila de la sección.
+## Punto de la piel en z, `row` es el índice de fila de la sección.
 static func skin(profile: BezierBodyProfile, z: float, row: int) -> Vector3:
 	return BezierChassisBuilder.section(profile, z)[row]
 
@@ -42,19 +47,29 @@ static func _bumpers(sink: BodySink, profile: BezierBodyProfile) -> void:
 		var at := ring[0].z + end * 0.045
 		sink.box(Vector3(0.0, y, at), Vector3(width * 1.5, tall, 0.13), BodySink.TRIM, 0.035)
 		for side: float in [-1.0, 1.0]:
-			var inner := Vector3(width * 0.74 * side, y, at + end * 0.065)
-			var corner := Vector3((width + 0.02) * side, y, ring[0].z - end * 0.05)
-			_bumper_corner(sink, inner, corner, tall, end)
+			_bumper_corner(sink, profile, Vector3(width * 0.74 * side, y, at + end * 0.065), tall)
 
 
-static func _bumper_corner(sink: BodySink, inner: Vector3, corner: Vector3, tall: float,
-		end: float) -> void:
+## Dobla la esquina pegado a la piel y muere en el costado, antes de la rueda.
+static func _bumper_corner(sink: BodySink, profile: BezierBodyProfile, inner: Vector3,
+		tall: float) -> void:
+	var side := signf(inner.x)
+	var end := signf(inner.z)
+	var path := PackedVector3Array([inner])
+	for step: Vector2 in [Vector2(0.0, 0.05), Vector2(0.07, 0.0), Vector2(0.24, 0.0)]:
+		var z := (profile.half_length_m - step.x) * end
+		var ring := BezierChassisBuilder.section(profile, z)
+		var wide := maxf(ring[0].x, maxf(ring[1].x, ring[2].x)) + (0.0 if step.y > 0.0 else 0.03)
+		path.append(Vector3(wide * side, inner.y, ring[1].z + end * step.y))
 	var up := Vector3(0.0, tall * 0.5, 0.0)
-	var back := Vector3(0.0, 0.0, -end * 0.13)
-	var out := Vector3(signf(corner.x) * 0.5, 0.0, end)
-	sink.flat(inner - up, corner - up, corner + up, inner + up, out, BodySink.TRIM)
-	sink.flat(inner + up, corner + up, corner + up + back, inner + up + back, Vector3.UP, BodySink.TRIM)
-	sink.flat(inner - up, corner - up, corner - up + back, inner - up + back, Vector3.DOWN, BodySink.TRIM)
+	for i in path.size() - 1:
+		var a := path[i]
+		var b := path[i + 1]
+		var out := Vector3(absf(b.z - a.z) * side, 0.0, absf(b.x - a.x) * end).normalized()
+		var back := out * -0.12
+		sink.flat(a - up, b - up, b + up, a + up, out, BodySink.TRIM)
+		sink.flat(a + up, b + up, b + up + back, a + up + back, Vector3.UP, BodySink.TRIM)
+		sink.flat(a - up, b - up, b - up + back, a - up + back, Vector3.DOWN, BodySink.TRIM)
 
 
 static func _sides(sink: BodySink, profile: BezierBodyProfile) -> void:

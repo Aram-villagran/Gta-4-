@@ -5,13 +5,11 @@ extends RefCounted
 ## ropa y pelo. Todo es determinista: la misma semilla da siempre el mismo NPC.
 ##
 ## Los materiales salen de pools estáticos de StandardMaterial3D compartidos por
-## todos los peatones: un material por combinación (fuente, piel, ropa) o
-## (fuente, pelo), creado la primera vez que se pide. Un NPC nuevo no crea nada.
+## todos los peatones: un material por combinación (fuente, piel) o (fuente,
+## pelo), creado la primera vez que se pide. Un NPC nuevo no crea nada.
 ##
-## El cuerpo de Quaternius es una única superficie texturizada (piel y ropa en la
-## misma textura), así que la ropa se recolorea con el canal de detalle de
-## StandardMaterial3D: una máscara de tela calculada una vez por modelo a partir
-## de su textura y una muestra de color por tono de ropa.
+## La ropa es la malla de npc_street_clothes.gd: tapa la ropa interior pintada en
+## la textura del cuerpo y toma del barrio el color de la prenda de arriba.
 ##
 ## Escala visual: altura en Y y complexión en X/Z sobre el Model del rig,
 ## reanclado para que los pies sigan en la base de la cápsula (y = FOOT_Y). La
@@ -19,6 +17,7 @@ extends RefCounted
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const NpcVariety := preload("res://scripts/world/npc_variety_solver.gd")
+const StreetClothes := preload("res://scripts/pedestrian/npc_street_clothes.gd")
 
 const HEIGHT_MIN := 0.93
 const HEIGHT_MAX := 1.07
@@ -34,15 +33,13 @@ const GIRTH_SHARE := 0.5
 ## De NpcVarietySolver.solve_walk_speed() a m/s de juego: el COMMUTER medio (1,65)
 ## camina a los 2,2 m/s nominales del peatón.
 const PACE_SCALE := 2.2 / 1.65
-## Resolución de la máscara de tela: basta para bordes limpios en 1024 px.
-const MASK_SIZE := 256
 
 ## Multiplicadores sobre la textura de piel (de clara a oscura).
 const SKIN: Array[Color] = [
 	Color(1.08, 1.0, 0.97), Color(1.0, 0.9, 0.84), Color(0.9, 0.76, 0.66),
 	Color(0.76, 0.6, 0.5), Color(0.6, 0.45, 0.36), Color(0.44, 0.32, 0.26),
 ]
-## Tonos de ropa (sRGB), mezclados sobre la zona de tela de la textura.
+## Tonos (sRGB) de la prenda de arriba, por paleta de barrio.
 const CLOTH: Array[Color] = [
 	Color(0.12, 0.16, 0.32), Color(0.46, 0.09, 0.09), Color(0.26, 0.31, 0.16),
 	Color(0.36, 0.36, 0.38), Color(0.07, 0.07, 0.08), Color(0.2, 0.31, 0.46),
@@ -57,10 +54,8 @@ const HAIR: Array[Color] = [
 ## Canales independientes del hash para cada rasgo.
 enum { CH_HEIGHT_A, CH_HEIGHT_B, CH_BUILD_A, CH_BUILD_B, CH_SKIN, CH_CLOTH, CH_HAIR }
 
-static var _bodies := {}    # "fuente:piel:ropa" -> StandardMaterial3D
+static var _bodies := {}    # "fuente:piel" -> StandardMaterial3D
 static var _hairs := {}     # "fuente:pelo" -> StandardMaterial3D
-static var _masks := {}     # id de la fuente -> Texture2D (null si no hay imagen)
-static var _swatches: Array[Texture2D] = []
 ## Materiales creados desde el arranque: solo sube al estrenar una combinación.
 static var created := 0
 
@@ -124,6 +119,9 @@ static func apply(ped: Node3D) -> void:
 	var body := dress(model, traits)
 	if body != null:
 		visual.set(&"_body_material", body)
+	# Los contactos fijos (interactuables) traen su propio atuendo de oficio.
+	if not ped.is_in_group(&"interactables"):
+		StreetClothes.dress(model, seed_id, CLOTH[traits["cloth"]])
 
 
 ## Variedad de barrio (NpcVarietySolver), calculada una vez al vestir: fija la
@@ -174,16 +172,17 @@ static func refresh_district(ped: Node3D) -> void:
 	var body := dress(model, traits)
 	if body != null:
 		visual.set(&"_body_material", body)
+	StreetClothes.dress(model, seed_id, CLOTH[traits["cloth"]])
 
 
-## Viste un modelo con los materiales del pool y devuelve el del cuerpo.
+## Pinta la piel y el pelo de un modelo con los materiales del pool y devuelve el del cuerpo.
 static func dress(model: Node3D, traits: Dictionary) -> Material:
 	var meshes := model.find_children("*", "MeshInstance3D", true, false)
 	var largest: MeshInstance3D = null
 	var volume := -1.0
 	for node in meshes:
 		var mesh_node := node as MeshInstance3D
-		if mesh_node.mesh == null:
+		if mesh_node.mesh == null or mesh_node.name == StreetClothes.NODE_NAME:
 			continue
 		var size := mesh_node.get_aabb().size
 		if size.x * size.y * size.z > volume:
@@ -202,7 +201,7 @@ static func dress(model: Node3D, traits: Dictionary) -> Material:
 			if source.resource_name.begins_with("MI_Hair"):
 				pooled = _hair_for(source, traits["hair"])
 			elif mesh_node == largest:
-				pooled = _body_for(source, traits["skin"], traits["cloth"])
+				pooled = _body_for(source, traits["skin"])
 				body = pooled if body == null else body
 			if pooled != null:
 				mesh_node.set_surface_override_material(surface, pooled)
@@ -218,6 +217,7 @@ static func dress_ragdoll(ped: Node, ragdoll: Node3D) -> void:
 		var traits := roll(seed_of(ped))
 		traits["cloth"] = int(ped.get_meta(&"npc_cloth", traits["cloth"]))
 		dress(model, traits)
+		StreetClothes.dress(model, seed_of(ped), CLOTH[traits["cloth"]])
 
 
 static func is_pooled(material: Material) -> bool:
@@ -228,21 +228,13 @@ static func pool_size() -> int:
 	return _bodies.size() + _hairs.size()
 
 
-static func _body_for(source: StandardMaterial3D, skin: int, cloth: int) -> Material:
-	var key := "%d:%d:%d" % [source.get_instance_id(), skin, cloth]
+static func _body_for(source: StandardMaterial3D, skin: int) -> Material:
+	var key := "%d:%d" % [source.get_instance_id(), skin]
 	var material: StandardMaterial3D = _bodies.get(key)
 	if material != null:
 		return material
 	material = source.duplicate() as StandardMaterial3D
 	material.albedo_color = source.albedo_color * SKIN[skin]
-	var mask := _mask_for(source)
-	if mask != null:
-		material.detail_enabled = true
-		material.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-		material.detail_mask = mask
-		material.detail_albedo = _swatch(cloth)
-		# La misma normal que la base: la tela conserva sus pliegues.
-		material.detail_normal = source.normal_texture
 	_pool(material, key)
 	_bodies[key] = material
 	return material
@@ -265,36 +257,3 @@ static func _pool(material: Material, key: String) -> void:
 	material.set_meta(&"npc_pool", key)
 	created += 1
 
-
-## Máscara de tela de una textura de cuerpo: gris oscuro poco saturado (la ropa)
-## frente a la piel, clara y anaranjada. Se calcula una sola vez por fuente.
-static func _mask_for(source: StandardMaterial3D) -> Texture2D:
-	var id := source.get_instance_id()
-	if _masks.has(id):
-		return _masks[id]
-	var mask: Texture2D = null
-	var image: Image = source.albedo_texture.get_image() if source.albedo_texture != null else null
-	if image != null and not image.is_empty():
-		image = image.duplicate() as Image
-		if image.is_compressed():
-			image.decompress()
-		image.convert(Image.FORMAT_RGBA8)
-		image.resize(MASK_SIZE, MASK_SIZE, Image.INTERPOLATE_BILINEAR)
-		var out := Image.create_empty(MASK_SIZE, MASK_SIZE, false, Image.FORMAT_L8)
-		for y in MASK_SIZE:
-			for x in MASK_SIZE:
-				var c := image.get_pixel(x, y)
-				var w := clampf((0.24 - c.s) / 0.08, 0.0, 1.0) * clampf((0.52 - c.v) / 0.1, 0.0, 1.0)
-				out.set_pixel(x, y, Color(w, w, w))
-		mask = ImageTexture.create_from_image(out)
-	_masks[id] = mask
-	return mask
-
-
-static func _swatch(index: int) -> Texture2D:
-	if _swatches.is_empty():
-		for color in CLOTH:
-			var image := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
-			image.fill(color)
-			_swatches.append(ImageTexture.create_from_image(image))
-	return _swatches[index]

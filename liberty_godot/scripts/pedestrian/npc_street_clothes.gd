@@ -11,6 +11,7 @@ const Malla := preload("res://scripts/visual/ropa/ropa_malla.gd")
 const Patrones := preload("res://scripts/visual/ropa/ropa_patrones.gd")
 const Part := Patrones.Part
 const Hair := Patrones.Hair
+const BAKED := "res://scripts/visual/ropa/horneado/%s_%s_%%s.res"
 const CLOTH_SHADER := preload("res://scripts/visual/ropa/ropa.gdshader")
 
 const NODE_NAME := &"StreetClothes"
@@ -61,8 +62,12 @@ static var _workshops := {}  # nombre de la malla -> [Malla, cuerpo entero]
 static var _material: ShaderMaterial = null
 
 
-## Viste un modelo civil (peatón o ragdoll). La misma semilla, la misma ropa.
-static func dress(model: Node3D, seed_id: int) -> void:
+## Viste un modelo civil (peatón o ragdoll). La misma semilla, la misma ropa; el
+## barrio puede imponer el color de arriba. A un uniformado no le cambia la ropa.
+static func dress(model: Node3D, seed_id: int, top := Color.TRANSPARENT) -> void:
+	var worn := garment_of(model)
+	if worn != null and worn.get_meta(&"outfit") not in CIVIL:
+		return
 	var clothes := _wear(model, CIVIL[_pick(seed_id, 0, CIVIL.size())])
 	if clothes == null:
 		return
@@ -71,6 +76,8 @@ static func dress(model: Node3D, seed_id: int) -> void:
 		var tones: Array = TONES[slot]
 		clothes.set_instance_shader_parameter(slot, tones[_pick(seed_id, zone, tones.size())])
 		zone += 1
+	if top.a > 0.0:
+		clothes.set_instance_shader_parameter("c_top", top)
 
 
 ## Viste con un conjunto fijo de LOOKS: protagonista o policía.
@@ -82,27 +89,54 @@ static func dress_as(model: Node3D, outfit: StringName) -> void:
 		clothes.set_instance_shader_parameter(slot, LOOKS[outfit][slot])
 
 
+## Prenda que lleva puesta el modelo, o null.
+static func garment_of(model: Node3D) -> MeshInstance3D:
+	return model.find_child(NODE_NAME, true, false) as MeshInstance3D
+
+
+## Copia al ragdoll el aspecto exacto del original: conjunto, colores y piel.
+static func mirror(from: Node3D, to: Node3D) -> void:
+	var worn := garment_of(from)
+	var copy := _wear(to, worn.get_meta(&"outfit")) if worn != null else null
+	if copy == null:
+		return
+	for slot: String in TONES:
+		copy.set_instance_shader_parameter(slot, worn.get_instance_shader_parameter(slot))
+	for node in worn.get_parent().get_children():
+		var source := node as MeshInstance3D
+		var twin := copy.get_parent().get_node_or_null(NodePath(node.name)) as MeshInstance3D
+		if source == null or twin == null or source == worn:
+			continue
+		twin.material_override = source.material_override
+		for surface in twin.get_surface_override_material_count():
+			twin.set_surface_override_material(surface, source.get_surface_override_material(surface))
+
+
 static func _pick(seed_id: int, zone: int, count: int) -> int:
 	return posmod(hash(seed_id * 31 + zone), count)
 
 
-## Cuelga la prenda del esqueleto y deja en el cuerpo solo la piel visible.
+## Cuelga la prenda del esqueleto y deja en el cuerpo solo la piel visible. Si ya
+## llevaba una, la cambia: nunca hay dos ni se queda sin ropa.
 static func _wear(model: Node3D, outfit: StringName) -> MeshInstance3D:
 	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
-	if skeleton == null or skeleton.has_node(NodePath(NODE_NAME)):
+	if skeleton == null:
 		return null
 	var body := _body_of(skeleton)
 	if body == null:
 		return null
 	var pair := _garment_for(body, outfit)
-	var clothes := MeshInstance3D.new()
-	clothes.name = NODE_NAME
+	var clothes := garment_of(model)
+	if clothes == null:
+		clothes = MeshInstance3D.new()
+		clothes.name = NODE_NAME
+		clothes.skin = body.skin
+		clothes.material_override = _cloth()
+		skeleton.add_child(clothes)
+		clothes.skeleton = NodePath("..")
 	clothes.mesh = pair[0]
-	clothes.skin = body.skin
-	clothes.material_override = _cloth()
+	clothes.set_meta(&"outfit", outfit)
 	body.mesh = pair[1]
-	skeleton.add_child(clothes)
-	clothes.skeleton = NodePath("..")
 	return clothes
 
 
@@ -117,16 +151,29 @@ static func _body_of(skeleton: Skeleton3D) -> MeshInstance3D:
 	return best
 
 
+## Par [ropa, piel visible]. Cortarlo cuesta unos 300 ms, así que se carga ya
+## horneado; sin archivo (modelo nuevo) se corta en el momento.
 static func _garment_for(body: MeshInstance3D, outfit: StringName) -> Array:
 	var key := "%s:%s" % [body.name, outfit]
 	if not _garments.has(key):
-		var female := String(body.name).containsn("female")
-		if not _workshops.has(body.name):
-			_workshops[body.name] = [Malla.new(body.mesh.surface_get_arrays(0), body.skin), body.mesh]
-		var cloth: Malla = _workshops[body.name][0]
-		_cut(Patrones.new(cloth, female), outfit, female)
-		_garments[key] = [cloth.commit(), _bare(cloth, _workshops[body.name][1], outfit)]
+		var path := BAKED % [body.name, outfit]
+		if ResourceLoader.exists(path % "ropa") and ResourceLoader.exists(path % "piel"):
+			var skin := load(path % "piel") as ArrayMesh
+			skin.surface_set_material(0, body.mesh.surface_get_material(0))
+			_garments[key] = [load(path % "ropa"), skin]
+		else:
+			_garments[key] = tailor(body, outfit)
 	return _garments[key]
+
+
+## Corta el par a partir del cuerpo; lo usa también scripts/visual/ropa/hornear.gd.
+static func tailor(body: MeshInstance3D, outfit: StringName) -> Array:
+	var female := String(body.name).containsn("female")
+	if not _workshops.has(body.name):
+		_workshops[body.name] = [Malla.new(body.mesh.surface_get_arrays(0), body.skin), body.mesh]
+	var cloth: Malla = _workshops[body.name][0]
+	_cut(Patrones.new(cloth, female), outfit, female)
+	return [cloth.commit(), _bare(cloth, _workshops[body.name][1], outfit)]
 
 
 ## Piezas de cada conjunto.

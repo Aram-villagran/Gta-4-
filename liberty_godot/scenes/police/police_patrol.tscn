@@ -1,47 +1,9 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/police/police_patrol.gd" id="1_patrol"]
 [ext_resource type="Script" path="res://scripts/combat/vehicle_health.gd" id="2_health"]
-
-[sub_resource type="StandardMaterial3D" id="Material_body"]
-albedo_color = Color(0.08, 0.1, 0.18, 1)
-metallic = 0.5
-roughness = 0.35
-
-[sub_resource type="StandardMaterial3D" id="Material_siren_red"]
-albedo_color = Color(0.5, 0.02, 0.02, 1)
-emission_enabled = true
-emission = Color(1.0, 0.1, 0.1, 1)
-emission_energy_multiplier = 4.0
-
-[sub_resource type="StandardMaterial3D" id="Material_siren_blue"]
-albedo_color = Color(0.02, 0.02, 0.5, 1)
-emission_enabled = true
-emission = Color(0.1, 0.3, 1.0, 1)
-emission_energy_multiplier = 4.0
-
-[sub_resource type="StandardMaterial3D" id="Material_tire"]
-albedo_color = Color(0.035, 0.035, 0.04, 1)
-roughness = 0.92
-
-[sub_resource type="BoxMesh" id="Mesh_chassis"]
-material = SubResource("Material_body")
-size = Vector3(1.85, 0.55, 4.4)
-
-[sub_resource type="BoxMesh" id="Mesh_siren_red"]
-material = SubResource("Material_siren_red")
-size = Vector3(0.5, 0.12, 0.25)
-
-[sub_resource type="BoxMesh" id="Mesh_siren_blue"]
-material = SubResource("Material_siren_blue")
-size = Vector3(0.5, 0.12, 0.25)
-
-[sub_resource type="CylinderMesh" id="Mesh_tire"]
-material = SubResource("Material_tire")
-top_radius = 0.34
-bottom_radius = 0.34
-height = 0.26
-radial_segments = 20
+[ext_resource type="Script" path="res://scripts/vehicles/visual/scene_skin.gd" id="skin"]
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_visuals.gd" id="visuals"]
 
 [sub_resource type="BoxShape3D" id="Shape_chassis"]
 size = Vector3(1.85, 1.15, 4.4)
@@ -59,16 +21,42 @@ center_of_mass = Vector3(0, 0.12, 0.02)
 script = ExtResource("1_patrol")
 
 [node name="Chassis" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.05, 0)
-mesh = SubResource("Mesh_chassis")
 
-[node name="SirenRed" type="MeshInstance3D" parent="."]
-position = Vector3(-0.3, 0.62, 0.2)
-mesh = SubResource("Mesh_siren_red")
+[node name="BezierShell" type="MeshInstance3D" parent="."]
 
-[node name="SirenBlue" type="MeshInstance3D" parent="."]
-position = Vector3(0.3, 0.62, 0.2)
-mesh = SubResource("Mesh_siren_blue")
+[node name="FarBody" type="MeshInstance3D" parent="."]
+
+[node name="ShadowBody" type="MeshInstance3D" parent="."]
+
+[node name="HeadlightLeft" type="Node3D" parent="."]
+position = Vector3(-0.62, -0.24, -2.3)
+
+[node name="HeadlightBeamLeft" type="SpotLight3D" parent="."]
+position = Vector3(-0.62, -0.24, -2.3)
+light_color = Color(1, 0.96, 0.86, 1)
+light_energy = 2.0
+distance_fade_enabled = true
+distance_fade_length = 5.0
+spot_range = 22.0
+spot_angle = 34.0
+
+[node name="HeadlightRight" type="Node3D" parent="."]
+position = Vector3(0.62, -0.24, -2.3)
+
+[node name="HeadlightBeamRight" type="SpotLight3D" parent="."]
+position = Vector3(0.62, -0.24, -2.3)
+light_color = Color(1, 0.96, 0.86, 1)
+light_energy = 2.0
+distance_fade_enabled = true
+distance_fade_length = 5.0
+spot_range = 22.0
+spot_angle = 34.0
+
+[node name="SceneSkin" type="Node" parent="."]
+script = ExtResource("skin")
+kind = "patrol"
+color = Color(0.08, 0.1, 0.18, 1)
+paint_class = "police"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0.12, 0)
@@ -87,9 +75,7 @@ damping_relaxation = 6.63
 wheel_friction_slip = 1.15
 
 [node name="Tire" type="MeshInstance3D" parent="WheelFrontLeft"]
-position = Vector3(0, 0, 0)
 rotation = Vector3(0, 0, 1.5707964)
-mesh = SubResource("Mesh_tire")
 
 [node name="WheelFrontRight" type="VehicleWheel3D" parent="."]
 position = Vector3(0.8, -0.3, -1.4)
@@ -104,9 +90,7 @@ damping_relaxation = 6.63
 wheel_friction_slip = 1.15
 
 [node name="Tire" type="MeshInstance3D" parent="WheelFrontRight"]
-position = Vector3(0, 0, 0)
 rotation = Vector3(0, 0, 1.5707964)
-mesh = SubResource("Mesh_tire")
 
 [node name="WheelRearLeft" type="VehicleWheel3D" parent="."]
 position = Vector3(-0.8, -0.3, 1.4)
@@ -121,9 +105,7 @@ damping_relaxation = 6.16
 wheel_friction_slip = 1.0
 
 [node name="Tire" type="MeshInstance3D" parent="WheelRearLeft"]
-position = Vector3(0, 0, 0)
 rotation = Vector3(0, 0, 1.5707964)
-mesh = SubResource("Mesh_tire")
 
 [node name="WheelRearRight" type="VehicleWheel3D" parent="."]
 position = Vector3(0.8, -0.3, 1.4)
@@ -138,9 +120,10 @@ damping_relaxation = 6.16
 wheel_friction_slip = 1.0
 
 [node name="Tire" type="MeshInstance3D" parent="WheelRearRight"]
-position = Vector3(0, 0, 0)
 rotation = Vector3(0, 0, 1.5707964)
-mesh = SubResource("Mesh_tire")
 
 [node name="VehicleHealth" type="Node3D" parent="."]
 script = ExtResource("2_health")
+
+[node name="VehicleVisuals" type="Node3D" parent="."]
+script = ExtResource("visuals")

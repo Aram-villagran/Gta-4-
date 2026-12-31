@@ -35,6 +35,7 @@ const int PART_TAIL = 10;
 const int PART_REVERSE = 8;
 const int PART_LEFT = 6;
 const int PART_RIGHT = 4;
+const int PART_BEACON = 2;
 
 const float FLAKE_CELLS = 90.0;
 
@@ -140,7 +141,7 @@ void fragment() {
 		// Todo lo que no es chapa: color fijo, sin escamas ni imprimación.
 		vec3 tint = v_tint;
 		bool shiny = v_part == PART_GLOSS || v_part == PART_GLASS || v_part <= PART_HEAD;
-		float dust = dirt_mask * (v_part <= PART_GLASS ? 0.35 : 0.9);
+		float dust = dirt_mask * (v_part <= PART_GLASS ? 0.35 : 0.6);
 		if (v_part == PART_GRILLE) {
 			tint *= 0.25 + 1.1 * step(0.45, fract(v_local_pos.y * 24.0));
 		}
@@ -160,6 +161,9 @@ void fragment() {
 			glow = u_lamps.z;
 		} else if (v_part == PART_RIGHT) {
 			glow = u_lamps.w;
+		} else if (v_part == PART_BEACON) {
+			// El destello lo hacen las luces del vehículo: aquí solo brilla la mica.
+			glow = 0.6 + 1.5 * night;
 		}
 		// Costillas de la lente: apagada, un faro sigue leyéndose como faro.
 		if (v_part <= PART_HEAD) {

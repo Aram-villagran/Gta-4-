@@ -14,7 +14,7 @@ const ARC_MARGIN := 72.0
 
 ## Velocidad de desvanecimiento del destello (1/s).
 const FLASH_DECAY := 6.5
-## Daño que satura el destello; por debajo crece de forma proporcional.
+## Daño que satura el destello, por debajo crece de forma proporcional.
 const FLASH_FULL_DAMAGE := 40.0
 const FLASH_MIN := 0.12
 
@@ -69,7 +69,7 @@ func show_damage(amount: float, direction: Vector3 = Vector3.ZERO) -> void:
 
 
 ## Viñeteado rojo: gradiente radial transparente en el centro y opaco en los
-## bordes; la opacidad global la fija `_process` según el daño.
+## bordes, la opacidad global la fija `_process` según el daño.
 func _build_vignette() -> void:
 	var ramp := Gradient.new()
 	ramp.offsets = PackedFloat32Array([0.0, 0.34, 0.62, 0.84, 1.0])

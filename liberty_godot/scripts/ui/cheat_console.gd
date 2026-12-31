@@ -163,7 +163,7 @@ func _toggle_mayhem() -> String:
 	return mayhem.collect(player)
 
 
-## Sensibilidad del ratón (rad/px): `sens 0.0022`; sin valor, la muestra.
+## Sensibilidad del ratón (rad/px): `sens 0.0022`, sin valor, la muestra.
 func _set_sensitivity(parts: PackedStringArray) -> String:
 	if parts.size() >= 2:
 		MouseLook.set_sensitivity(parts[1].to_float())

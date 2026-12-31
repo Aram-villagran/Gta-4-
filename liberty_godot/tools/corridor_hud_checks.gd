@@ -18,6 +18,13 @@ class FakeCar extends Node3D:
 		return kmh
 
 
+class FakeGun extends Node:
+	var _aiming := true
+
+	func effective_spread() -> float:
+		return 0.02
+
+
 var _failures := 0
 var _hud: Node = null
 var _car: FakeCar = null
@@ -137,6 +144,15 @@ func _check_center() -> void:
 	_check(not middle.intersects(_hud.get_node(^"BulletTime").get_global_rect()),
 		"tiempo bala fuera del centro")
 	_check(not _hud._weapon.visible or _hud._weapon.text != "Manos libres", "sin texto Manos libres")
+	var dot: Control = _hud.get_node(^"Crosshair/Dot")
+	_check(not dot.is_visible_in_tree(), "sin apuntar no hay retícula")
+	var gun := FakeGun.new()
+	_hud._weapon_system = gun
+	_hud._process(DELTA)
+	_check(dot.is_visible_in_tree() and dot.size.x > 0.0, "al apuntar sale la retícula")
+	_check(_hud._outline.size.x > dot.size.x, "la retícula lleva borde oscuro")
+	_hud._weapon_system = null
+	gun.free()
 
 
 func _check_minimap() -> void:

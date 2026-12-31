@@ -1,7 +1,7 @@
 extends Node
 ## Grúa con gancho magnético: G engancha el vehículo o barril más cercano
 ## detrás de la grúa mediante un PinJoint3D y dibuja un cable de acero.
-## G de nuevo lo suelta; si el objeto se aleja demasiado, se suelta solo.
+## G de nuevo lo suelta, si el objeto se aleja demasiado, se suelta solo.
 
 const RANGE := 9.0
 const BREAK_DISTANCE := 26.0
@@ -16,26 +16,7 @@ var _immediate: ImmediateMesh = null
 
 func _ready() -> void:
 	vehicle = get_parent() as VehicleBody3D
-	_build_hook_mesh()
 	_build_cable()
-
-
-func _build_hook_mesh() -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.7, 0.35, 0.5)
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.16, 0.17, 0.2)
-	material.metallic = 0.8
-	material.roughness = 0.3
-	material.emission_enabled = true
-	material.emission = Color(0.3, 0.6, 1.0)
-	material.emission_energy_multiplier = 0.8
-	mesh.material = material
-	var instance := MeshInstance3D.new()
-	instance.name = "Magnet"
-	instance.mesh = mesh
-	instance.position = Vector3(0.0, 0.55, 2.5)
-	vehicle.add_child.call_deferred(instance)
 
 
 func _build_cable() -> void:

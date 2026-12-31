@@ -94,7 +94,7 @@ void fragment() {
 
 	if (mode == LAMP || mode == NEON) {
 		// De día el neón es casi solo color de tubo, para que no salga lavado.
-		float power = mode == NEON ? mix(0.10, 1.0, night) : night;
+		float power = mode == NEON ? mix(0.10, 0.55, night) : night;
 		ALBEDO = tint * 0.75;
 		ROUGHNESS = 0.4;
 		EMISSION = tint * power * b * 0.06;
@@ -126,12 +126,18 @@ void fragment() {
 			float track = abs(abs(mod(UV.x + 1.75, 3.5) - 1.75) - 0.85);
 			color *= mix(0.80, 1.0, smoothstep(0.0, 0.45, track));
 			color = mix(color, mark.rgb * (0.75 + 0.25 * base.g), mark.a * 0.9);
-			// Charcos de luz de las luminarias, una cada 40 m a cada lado.
+			// Charcos de luz de las luminarias, una cada 40 m a cada lado. Tenues y anchos
+			// para empatar con el asfalto liso de los cruceros, que solo lleva el promedio.
 			vec2 pool = vec2(abs(UV.x) - 6.0, mod(UV.y, 40.0) - 20.0);
-			light = LAMP_WARM * color * night * 0.9 * exp(-dot(pool, pool) / 60.0);
+			light = LAMP_WARM * color * night * 0.38 * exp(-dot(pool, pool) / 110.0);
+		} else if (mode == 0 && layer == 0) {
+			// Cruceros y explanadas: el promedio de los charcos, para que la calle no se corte.
+			float flat_up = step(0.9, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
+			light = LAMP_WARM * color * night * 0.2 * flat_up;
 		} else if (mode == PAINT) {
 			color = mix(color, tint * (0.7 + 0.6 * base.g), 0.85);
 			rough = 0.55;
+			light = LAMP_WARM * color * night * 0.2 * float(layer == 0);
 		} else if (mode == METAL) {
 			color = mix(color, tint, 0.8);
 			METALLIC = a / 255.0;

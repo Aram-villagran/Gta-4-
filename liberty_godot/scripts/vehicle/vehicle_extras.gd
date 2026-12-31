@@ -70,8 +70,8 @@ func _build_parts() -> void:
 	var material := _body_material()
 	var width := _chassis_size().x
 	var length := _chassis_size().z
-	# Bajo la chapa curva: a la altura de la caja asomarían como losas planas.
-	var lid_y := -0.12 if vehicle.has_node(^"BezierShell") else 0.22
+	# Solo marcan de dónde sale el pedazo: la pieza dibujada es la chapa curva.
+	var lid_y := 0.22
 	var specs: Array = [
 		["DoorLeft", Vector3(-width * 0.5, -0.02, -0.55), Vector3(0.05, 0.42, 1.25)],
 		["DoorRight", Vector3(width * 0.5, -0.02, -0.55), Vector3(0.05, 0.42, 1.25)],
@@ -79,14 +79,9 @@ func _build_parts() -> void:
 		["Trunk", Vector3(0.0, lid_y, length * 0.5 - 0.56), Vector3(width * 0.86, 0.06, 0.9)],
 	]
 	for spec in specs:
-		var mesh := BoxMesh.new()
-		mesh.size = spec[2]
-		mesh.material = material
 		var part := MeshInstance3D.new()
 		part.name = spec[0]
-		part.mesh = mesh
 		part.position = spec[1]
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		vehicle.add_child(part)
 		_parts.append({"node": part, "size": spec[2], "material": material})
 
@@ -94,6 +89,8 @@ func _body_material() -> Material:
 	var chassis := vehicle.get_node_or_null("Chassis") as MeshInstance3D
 	if chassis != null and chassis.mesh is BoxMesh:
 		return (chassis.mesh as BoxMesh).material
+	if chassis != null and chassis.mesh != null and chassis.get_active_material(0) != null:
+		return chassis.get_active_material(0)
 	var fallback := StandardMaterial3D.new()
 	fallback.albedo_color = Color(0.2, 0.22, 0.25)
 	fallback.metallic = 0.5

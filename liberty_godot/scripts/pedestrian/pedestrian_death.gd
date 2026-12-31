@@ -86,8 +86,6 @@ static func spawn_ragdoll(ped: CharacterBody3D, impulse: Vector3,
 		DEAD_FREE_TIME, ped.get_meta(&"npc_female", -1),
 		ped.get_meta(&"npc_body", Vector2.ONE))
 	NpcAppearance.dress_ragdoll(ped, ragdoll)
-	if ragdoll != null and ped.has_method(&"dress_ragdoll"):
-		ped.call(&"dress_ragdoll", ragdoll)
 
 
 static func enable_character_mode(ped: CharacterBody3D,

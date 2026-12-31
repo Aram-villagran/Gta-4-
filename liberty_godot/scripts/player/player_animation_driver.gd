@@ -35,12 +35,13 @@ func setup(jugador: CharacterBody3D, visual: Node3D) -> void:
 	_jugador = jugador
 	_visual = visual
 	_montar_ik()
-	add_child(_fx); _fx.setup(jugador, visual)
+	add_child(_fx)
+	_fx.setup(jugador, visual)
 
 
 ## El IK solo se monta si el rig visual real está disponible; con cajas, no.
 func _montar_ik() -> void:
-	if _visual == null or not _visual.has_method("has_rig"):
+	if _visual == null or not _visual.has_method(&"has_rig"):
 		return
 	if not bool(_visual.call("has_rig")):
 		return
@@ -48,7 +49,7 @@ func _montar_ik() -> void:
 	_ik.name = "CharacterIK"
 	_jugador.add_child(_ik)
 	_ik.setup(_jugador, _visual)
-	if not bool(_ik.call("listo")):
+	if not bool(_ik.call(&"listo")):
 		_ik.queue_free()
 		_ik = null
 
@@ -61,7 +62,7 @@ func _ready() -> void:
 func _conectar_arma() -> void:
 	if _arma_conectada or _jugador == null or not is_instance_valid(_jugador):
 		return
-	var arma := _jugador.get_node_or_null("WeaponSystem")
+	var arma := _jugador.get_node_or_null(^"WeaponSystem")
 	if arma != null and arma.has_signal("reloading"):
 		arma.reloading.connect(_on_reloading)
 		_arma_conectada = true
@@ -78,19 +79,19 @@ func _physics_process(delta: float) -> void:
 	var en_zancada := velocidad > UMBRAL_ZANCADA
 	# El controlador decide si corre (Shift sin apuntar): el rig alterna entre el
 	# clip Walk puro del paseo y la tabla Jog→Sprint de la carrera.
-	var corriendo := _jugador.has_method("sprinting") and bool(_jugador.call("sprinting"))
-	_rig("set_locomotion", _fx.filtrar(velocidad, corriendo, delta), _fx.esprint())
-	_rig("set_aiming", MouseLook.aiming)
+	var corriendo := _jugador.has_method(&"sprinting") and bool(_jugador.call(&"sprinting"))
+	_rig(&"set_locomotion", _fx.filtrar(velocidad, corriendo, delta), _fx.esprint())
+	_rig(&"set_aiming", MouseLook.aiming)
 	var en_suelo := _jugador.is_on_floor()
 	_actualizar_ik(en_suelo, en_zancada)
 	_inclinar(delta)
 	if en_suelo and _en_aire:
 		_en_aire = false
-		_rig("set_landing", RECUPERACION_ATERRIZAJE)
+		_rig(&"set_landing", RECUPERACION_ATERRIZAJE)
 	elif not en_suelo and not _en_aire and _cuerpo_activo() \
 			and _jugador.velocity.y > 0.5:
 		_en_aire = true
-		_rig("set_jump_impulse", IMPULSO_SALTO)
+		_rig(&"set_jump_impulse", IMPULSO_SALTO)
 
 
 ## IK: manos al volante sentado, agarre si apunta agachado y plantas al suelo.
@@ -99,12 +100,12 @@ func _physics_process(delta: float) -> void:
 func _actualizar_ik(en_suelo: bool, corriendo: bool) -> void:
 	if _ik == null:
 		return
-	var boarding := _jugador.get_node_or_null("VehicleBoarding")
-	var conduciendo := boarding != null and bool(boarding.call("driving"))
-	_ik.call("set_driving", conduciendo)
-	_ik.call("set_aiming", MouseLook.aiming)
-	_ik.call("set_running", corriendo)
-	_ik.call("set_grounded", en_suelo and not _en_vehiculo() and _cuerpo_activo())
+	var boarding := _jugador.get_node_or_null(^"VehicleBoarding")
+	var conduciendo := boarding != null and bool(boarding.call(&"driving"))
+	_ik.call(&"set_driving", conduciendo)
+	_ik.call(&"set_aiming", MouseLook.aiming)
+	_ik.call(&"set_running", corriendo)
+	_ik.call(&"set_grounded", en_suelo and not _en_vehiculo() and _cuerpo_activo())
 
 
 ## Inclinación de 5° al esprintar y balanceo de ±5° al girar, suavizados.
@@ -130,29 +131,29 @@ func _inclinar(delta: float) -> void:
 
 ## La recarga dura exactamente lo que diga weapon_defs; el rig reparte el clip.
 func _on_reloading(_indice: int, duracion: float) -> void:
-	_rig("set_reloading", duracion)
+	_rig(&"set_reloading", duracion)
 
 
 ## ¿Hay una entrada al coche en curso o el jugador ya está sentado al volante?
 func _en_vehiculo() -> bool:
-	var boarding := _jugador.get_node_or_null("VehicleBoarding")
+	var boarding := _jugador.get_node_or_null(^"VehicleBoarding")
 	if boarding == null:
 		return false
-	return bool(boarding.call("busy")) or bool(boarding.call("driving"))
+	return bool(boarding.call(&"busy")) or bool(boarding.call(&"driving"))
 
 
 ## Ni nadando ni muerto: en esos estados no hay salto ni plantas que fijar.
 func _cuerpo_activo() -> bool:
-	if not _jugador.has_method("is_swimming"):
+	if not _jugador.has_method(&"is_swimming"):
 		return true
-	return not bool(_jugador.call("is_swimming")) and not bool(_jugador.call("is_dead"))
+	return not bool(_jugador.call(&"is_swimming")) and not bool(_jugador.call(&"is_dead"))
 
 
 ## Al subir al coche la recarga se pierde: el cargador a medio meter no cuenta.
 func _cancelar_recarga() -> void:
-	var arma := _jugador.get_node_or_null("WeaponSystem")
-	if arma != null and bool(arma.get("_reloading")):
-		arma.set("_reloading", false)
+	var arma := _jugador.get_node_or_null(^"WeaponSystem")
+	if arma != null and bool(arma.get(&"_reloading")):
+		arma.set(&"_reloading", false)
 
 
 func inclinacion() -> float:
@@ -163,7 +164,7 @@ func balanceo() -> float:
 	return _balanceo
 
 
-func _rig(metodo: String, a = null, b = null) -> void:
+func _rig(metodo: StringName, a = null, b = null) -> void:
 	if _visual == null or not is_instance_valid(_visual) or not _visual.has_method(metodo):
 		return
 	if b != null:
