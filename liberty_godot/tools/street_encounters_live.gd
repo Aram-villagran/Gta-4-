@@ -29,7 +29,7 @@ func _scenery() -> void:
 
 ## Los tres encuentros de ayuda: se ven, se resuelven con E y pagan una vez.
 func _encounters() -> void:
-	var spot := Solver.yard_point(Vector2i(4, 3))
+	var spot := Solver.spots()[3]
 	for kind: int in [Meet.BROKEN_DOWN_MOTORIST, Meet.STREET_FOOD_RUSH, Meet.LOST_CARGO_CRATE]:
 		_meet.open(kind, spot, 300 + kind)
 		var shown: bool = _meet._scenes[kind].is_visible_in_tree() and _meet.is_in_group(MARKERS)
@@ -46,7 +46,7 @@ func _encounters() -> void:
 ## A pie el HUD pisa los avisos: el premio se lee en la etiqueta de los contratos,
 ## también con un contrato en curso, y después vuelve el objetivo.
 func _notice() -> void:
-	var spot := Solver.yard_point(Vector2i(4, 3))
+	var spot := Solver.spots()[3]
 	_start(Kind.TIMED_COURIER)
 	for busy: bool in [true, false]:
 		_meet.open(Meet.BROKEN_DOWN_MOTORIST, spot, 60)
@@ -65,7 +65,7 @@ func _notice() -> void:
 
 
 func _sprint() -> void:
-	_meet.open(Meet.IMPROVISED_SPRINT_CHALLENGE, Solver.yard_point(Vector2i(4, 3)), 500)
+	_meet.open(Meet.IMPROVISED_SPRINT_CHALLENGE, Solver.spots()[3], 500)
 	var offered := _prompt_at(_meet.global_position + NEAR)
 	_runtime.start(_runtime.boards[0].offer)
 	var silent := _prompt_at(_meet.global_position + NEAR)
@@ -86,7 +86,7 @@ func _sprint() -> void:
 
 
 func _pursuit() -> void:
-	_meet.open(Meet.LOST_CARGO_CRATE, Solver.yard_point(Vector2i(4, 3)), 660)
+	_meet.open(Meet.LOST_CARGO_CRATE, Solver.spots()[3], 660)
 	var spot: Vector3 = _meet.global_position + NEAR
 	var calm := _prompt_at(spot)
 	_wanted.set_stars(2)
@@ -111,7 +111,7 @@ func _due() -> void:
 
 
 func _leave() -> void:
-	_meet.open(Meet.STREET_FOOD_RUSH, Solver.yard_point(Vector2i(4, 3)), 470)
+	_meet.open(Meet.STREET_FOOD_RUSH, Solver.spots()[3], 470)
 	_player.global_position = _meet.global_position + FEET + Vector3(-100.0, 0.0, 0.0)
 	_meet.tick()
 	var kept: bool = _meet.kind == Meet.STREET_FOOD_RUSH
@@ -125,7 +125,7 @@ func _leave() -> void:
 
 ## Dentro de una tienda enterrada, el encuentro de la calle espera y no sale otro.
 func _underground() -> void:
-	var spot := Solver.yard_point(Vector2i(4, 3))
+	var spot := Solver.spots()[3]
 	_meet.open(Meet.LOST_CARGO_CRATE, spot, 120)
 	_player.global_position = spot + Vector3(20.0, -200.0, 0.0)
 	_meet.tick()
@@ -185,5 +185,5 @@ func _timer() -> void:
 
 func _timer_fired() -> void:
 	_check.call(_meet.kind != Meet.NONE and _meet.pending \
-		and Solver.is_open_block(CityConfig.chunk_at(_meet.global_position)),
+		and _meet.global_position in Solver.spots(),
 		"encuentros: el temporizador saca uno en una acera libre cercana (tipo %d)" % _meet.kind)

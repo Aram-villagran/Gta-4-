@@ -15,6 +15,11 @@ const ALTURA := 0.4
 const MARGEN := 0.44
 const PERIODO := 0.5
 const REPASO := 0.1
+## Metros a partir de los que la sombra de una persona no se distingue, y hasta los
+## que se dibujan ojos y cejas.
+const SOMBRA := 40.0
+const CARA := 15.0
+const RASGOS: Array[StringName] = [&"Eyes", &"Eyebrows"]
 
 ## Interruptor para las sondas A/B; en juego siempre true.
 static var activo := true
@@ -36,6 +41,20 @@ static func nivel(rig: Node3D, distancia: float, sin_accion: bool) -> int:
 static func arranque(nivel_actual: int, distancia: float) -> float:
 	var por_camara := nivel_actual >= SimLevels.INTERVAL and distancia <= SimLevels.RANGO_SIMPLIFICADO
 	return PERIODO - REPASO if por_camara else 0.0
+
+
+## Sombra solo de cerca, y nunca la de ojos y cejas, que además no se dibujan lejos.
+static func sombra(rig: Node3D, distancia: float) -> void:
+	var cerca := distancia < SOMBRA
+	if rig.get_meta(&"con_sombra", not cerca) == cerca:
+		return
+	rig.set_meta(&"con_sombra", cerca)
+	for malla: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+		var rasgo := malla.name in RASGOS
+		malla.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cerca and not rasgo \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if rasgo:
+			malla.visibility_range_end = CARA
 
 
 ## ¿El punto cae en la vista inflada? Sin cámara se asume visible, igual que

@@ -6,6 +6,7 @@ extends Node
 const SpatialGrid := preload("res://scripts/core/spatial_grid.gd")
 const VehicleCatalog := preload("res://scripts/vehicle/vehicle_catalog.gd")
 const VehicleProfiles := preload("res://scripts/vehicle/vehicle_profiles.gd")
+const CityConfig := preload("res://scripts/world/city_config.gd")
 const DistrictEconomy := preload("res://scripts/world/district_economy.gd")
 
 ## La fábrica y la CLI se cargan en runtime: preload-ean autoloads que todavía
@@ -27,15 +28,10 @@ const ALIASES := {
 	"aston": "aston_gt", "aston_martin": "aston_gt", "lexus": "ls400",
 	"corolla": "corolla", "hatch": "hatch_econ", "van": "van_cargo",
 	"exotic": "super_exotic", "Aston Martin": "aston_gt", "SUV": "suv_family"}
-## Rolls representativos por barrio: [roll, id canónico esperado].
+## Rolls representativos de la mezcla: [roll, id canónico esperado].
 const PICKS := {
-	"centro": [[0.10, "hatch_econ"], [0.30, "corolla"], [0.60, "ls400"],
-		[0.80, "aston_gt"], [0.87, "super_exotic"], [0.97, "van_cargo"]],
-	"residencial": [[0.10, "hatch_econ"], [0.50, "suv_family"], [0.70, "ls400"], [0.92, "super_exotic"]],
-	"industrial": [[0.05, "hatch_econ"], [0.25, "suv_family"], [0.65, "ls400"],
-		[0.72, "van_cargo"]],
-	"puerto": [[0.15, "corolla"], [0.25, "suv_family"], [0.69, "super_exotic"],
-		[0.72, "van_cargo"]]}
+	"chihuahua": [[0.10, "hatch_econ"], [0.30, "corolla"], [0.60, "ls400"],
+		[0.80, "aston_gt"], [0.87, "super_exotic"], [0.97, "van_cargo"]]}
 
 var _tree: SceneTree = null
 var _district: Node = null
@@ -210,7 +206,7 @@ func _economy() -> void:
 				picks_ok = false
 		_check.call(picks_ok, "%s respeta sus pesos acumulados" % hood)
 	var weights_ok := true
-	for hood in DistrictEconomy.NEIGHBORHOODS:
+	for hood in CityConfig.NEIGHBORHOODS:
 		var total := 0.0
 		for entry in DistrictEconomy.models(hood):
 			total += float(entry[1])
@@ -219,13 +215,13 @@ func _economy() -> void:
 		if not is_equal_approx(total, 1.0):
 			weights_ok = false
 	_check.call(weights_ok, "las cuatro mezclas suman 1.0 con ids canónicos")
-	_check.call(DistrictEconomy.finish_factor(&"centro") == 1.0
-		and DistrictEconomy.finish_factor(&"residencial") == 1.0
-		and DistrictEconomy.finish_factor(&"industrial") == 0.62
-		and DistrictEconomy.finish_factor(&"puerto") == 0.55,
-		"el acabado baja en industrial y puerto")
+	_check.call(DistrictEconomy.finish_factor(&"el_paso") == 1.0
+		and DistrictEconomy.finish_factor(&"chihuahua") == 0.90
+		and DistrictEconomy.finish_factor(&"juarez") == 0.75
+		and DistrictEconomy.finish_factor(&"carretera") == 0.62,
+		"el acabado baja de El Paso a la carretera")
 	var report := DistrictEconomy.report()
-	_check.call(report.contains("centro:") and report.contains("puerto:"),
+	_check.call(report.contains("chihuahua:") and report.contains("el_paso:"),
 		"report() resume las cuatro mezclas")
 	_check.call(DistrictEconomy.alert_multiplier("corolla") == 1.0
 		and DistrictEconomy.alert_multiplier("ls400") == 1.4

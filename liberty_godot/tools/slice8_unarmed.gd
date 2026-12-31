@@ -13,7 +13,10 @@ var _check: Callable = Callable()
 
 
 func setup(tree: SceneTree, player: Node, weapons, check_cb: Callable) -> void:
-	_tree = tree; _player = player; _ws = weapons; _check = check_cb
+	_tree = tree
+	_player = player
+	_ws = weapons
+	_check = check_cb
 
 
 ## Un sistema de armas recién creado empieza con las manos libres; luego se

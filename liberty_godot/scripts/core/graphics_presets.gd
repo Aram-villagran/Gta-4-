@@ -23,7 +23,7 @@ const PRESETS := {
 	# en vértices y la luz del cielo HDR.
 	"media": {
 		"scale": 0.60, "lod": 1.0, "volumetric": false, "fog": true, "glow": true,
-		"ssao": true, "ssil": false, "sdfgi": false, "fsr": false, "shadow_mode": 2,
+		"ssao": true, "ssil": false, "sdfgi": false, "fsr": false, "shadow_mode": 1,
 		"shadow_distance": 130.0, "shadow_filter": 1, "sun_angle": 0.0, "far": 14000.0,
 		"aniso": Viewport.ANISOTROPY_2X,
 	},

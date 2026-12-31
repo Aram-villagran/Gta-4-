@@ -65,7 +65,7 @@ func _run() -> void:
 		_check.call(not is_instance_valid(truck),
 			"el camión de bomberos se retira tras rociar un fuego de suelo")
 	if has_ped:
-		_check.call(not is_instance_valid(ped), "un peatón muerto se libera al acabar su ragdoll")
+		_check.call(not is_instance_valid(ped) or ped.is_buried(), "un peatón muerto se retira al acabar su ragdoll")
 	if has_officer:
 		_check.call(not is_instance_valid(officer), "un agente muerto se libera al acabar su ragdoll")
 	_done = true

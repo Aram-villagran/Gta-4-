@@ -1,5 +1,5 @@
 extends RefCounted
-## Pasos de h5_npc_life_checks.gd con el jugador ya en el Centro y el Timer del
+## Pasos de h5_npc_life_checks.gd con el jugador ya en Chihuahua y el Timer del
 ## módulo parado: mudanzas fuera de la vista, charla, sustos y globos.
 
 const Solver := preload("res://scripts/pedestrian/npc_bark_solver.gd")
@@ -104,7 +104,8 @@ func _heard(event: int, cause: Callable) -> bool:
 		npc.remove_meta(&"bark_ms")
 	cause.call()
 	var line: String = _barks.shown_line()
-	var known: Array = Solver.BY_DISTRICT[event][CityConfig.neighborhood_at(_player.global_position)].duplicate()
+	var known: Array = Solver.BY_DISTRICT[event].get(
+		CityConfig.neighborhood_at(_player.global_position), Solver.BY_DISTRICT[event][&"residencial"]).duplicate()
 	for about in Solver.BY_RIDE.get(event, {}).values(): known.append_array(about)
 	return known.has(line) and _barks.last_event == event
 

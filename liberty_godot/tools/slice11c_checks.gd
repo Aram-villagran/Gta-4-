@@ -74,8 +74,9 @@ func _locals() -> void:
 			"entrar en %s lleva al interior bajo tierra" % spec[0])
 		_check.call((local.call("interior") as Node3D).visible,
 			"el interior de %s se enciende al entrar" % spec[0])
-		local.call("interact", _player)
-		_check.call(not bool(local.call("inside")) and _player.global_position.y > -10.0,
+		print("TRZ ", local.call("interact", _player), local._interior.to_local(_player.global_position))
+		print("TRZ ", local.call("inside"), " ", _player.global_position, door)
+		_check.call(not bool(local.call("inside")) and _player.global_position.distance_to(door) < 4.0,
 			"salir de %s devuelve al jugador a la calle" % spec[0])
 		await _wait(1)
 
@@ -115,9 +116,9 @@ func _pawn_trade() -> void:
 	var before := int(_money.get("money"))
 	_check.call(int(pawn.call("add_scrap", _player, 2)) == 2 \
 		and String(pawn.call("sell_scrap", _player)).begins_with("Vendido") \
-		and int(_money.get("money")) == before + 75 \
+		and int(_money.get("money")) == before + int(pawn.call("price_of", pawn.SCRAP_PRICE)) \
 		and int(_player.get_meta("liberty_scrap", 0)) == 1,
-		"vender una pieza en el centro paga $75 y descuenta una")
+		"vender una pieza paga la tarifa del barrio y descuenta una")
 	_player.set_meta("liberty_scrap", 0)
 	_check.call(String(pawn.call("sell_scrap", _player)) == "No llevas nada que vender",
 		"sin chatarra, la casa de empeño no paga nada")
@@ -148,13 +149,14 @@ func _garage_upgrade() -> void:
 	car.set_physics_process(false)
 	_money.call("add", 400)
 	var before := int(_money.get("money"))
+	var fee := int(garage.call("price"))
 	var message := String(garage.call("apply_upgrade", "motor", _player))
-	_check.call(message.length() > 0 and int(_money.get("money")) == before - 250,
-		"la mejora de motor cobra $250 en el centro")
+	_check.call(message.length() > 0 and int(_money.get("money")) == before - fee,
+		"la mejora de motor cobra lo que anuncia el taller ($%d)" % fee)
 	var applied: Dictionary = garage.call("upgrades")
 	_check.call(applied.has("motor"), "el taller recuerda la mejora del coche")
 	var again := String(garage.call("apply_upgrade", "motor", _player))
-	_check.call(int(_money.get("money")) == before - 250,
+	_check.call(int(_money.get("money")) == before - fee,
 		"repetir la mejora no vuelve a cobrar (%s)" % again)
 	car.remove_from_group("player_vehicle")
 	car.free()
@@ -286,10 +288,7 @@ func _damage_feedback() -> void:
 
 ## La malla del cuerpo es la primera con material del rig de Quaternius.
 func _find_body_mesh() -> MeshInstance3D:
-	var visual: Node = _player.get_node_or_null("Visual") if _player != null else null
-	if visual == null:
-		return null
-	for mesh in visual.find_children("*", "MeshInstance3D", true, false):
+	for mesh in _player.get_node("Visual").find_children("*", "MeshInstance3D", true, false):
 		if (mesh as MeshInstance3D).material_override is StandardMaterial3D:
 			return mesh as MeshInstance3D
 	return null

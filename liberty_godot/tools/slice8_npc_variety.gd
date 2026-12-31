@@ -7,10 +7,8 @@ const CityConfig := preload("res://scripts/world/city_config.gd")
 const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
 const SCAN := 3000
 const SHARED_SEEDS := [11, 23, 57, 99]
-## Los peatones de prueba esperan en la acera: 1,5 m dentro del borde de la
-## manzana y 2,2 m entre ellos, fuera de la calzada por la que circula el tráfico.
-const SIDEWALK_INSET := 1.0
-const SIDEWALK_SPACING := 2.2
+## Fila de peatones de prueba: acera este de la avenida, fuera del tráfico.
+const LINE_START := Vector3(16.0, 0.0, 5400.0)
 var _traffic := TrafficFreeze.new()
 var _tree: SceneTree = null
 var _player = null
@@ -134,9 +132,7 @@ func die_step() -> void:
 		var known := {}
 		for child in ped.get_parent().get_children():
 			known[child.get_instance_id()] = true
-		var c: Vector2i = CityConfig.chunk_at(ped.global_position)
-		var inward: Vector3 = (CityConfig.block_center(c.x, c.y) - ped.global_position) * Vector3(1.0, 0.0, 1.0)
-		ped.die(Vector3(-inward.z, 0.0, inward.x).normalized() * 0.15, false)
+		ped.die(Vector3(0.15, 0.0, 0.0), false)
 		for child in ped.get_parent().get_children():
 			if not known.has(child.get_instance_id()) and child.has_node("RagdollRest"):
 				_ragdolls.append([ped, child])
@@ -217,21 +213,11 @@ func _spawn(parent: Node, seed_id: int, spot: Vector3) -> Node3D:
 	ped.position = spot
 	parent.add_child(ped)
 	return ped
-## Fila determinista sobre la acera sur (z_local = +16.0, franja libre de 4 m
-## entre z = +14.0 del edificio y z = +18.0 del bordillo) de la manzana del
-## nÃºcleo mÃ¡s prÃ³xima al jugador, siempre dentro de NEAR_SQ (45 m).
+## Fila determinista sobre la acera este de la avenida, a la altura del punto de partida.
 func _sidewalk_line(count: int) -> Array[Vector3]:
-	var p: Vector3 = _player.global_position
-	var raw: Vector2i = CityConfig.chunk_at(p)
-	var col := clampi(raw.x, CityConfig.CORE_COL_MIN, CityConfig.CORE_COL_MAX)
-	var row := clampi(raw.y, CityConfig.CORE_ROW_MIN, CityConfig.CORE_ROW_MAX)
-	var center: Vector3 = CityConfig.block_center(col, row)
-	var z_line: float = center.z + CityConfig.BLOCK_SIZE * 0.5 - 2.0
-	var span := 2.0 * float(count - 1)
-	var x0: float = center.x - span * 0.5
 	var out: Array[Vector3] = []
 	for i in count:
-		var spot := Vector3(x0 + 2.0 * float(i), 0.0, z_line)
+		var spot := LINE_START + Vector3(0.0, 0.0, 2.0 * float(i))
 		spot.y = _floor_y(spot) + 0.905
 		out.append(spot)
 	return out

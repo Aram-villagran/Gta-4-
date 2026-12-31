@@ -1,10 +1,10 @@
 extends Node
 ## Comprobaciones de la Rebanada 5: transmisión, clases de vehículo, arsenal,
-## radio, grúa, cobertura, escudo humano, destrucción urbana y zona VIP.
+## radio, grúa, cobertura y escudo humano.
 ## Se ejecutan desde tools/slice2_smoke.gd.
 
-const SedanScriptPath := "res://scripts/vehicle/drivetrain.gd"
 const WorldChecks := preload("res://tools/slice5_world.gd")
+const SedanScriptPath := "res://scripts/vehicle/drivetrain.gd"
 
 var _tree: SceneTree = null
 var _district: Node = null
@@ -19,9 +19,6 @@ var _vehicles: Array = []
 var _tow = null
 var _target = null
 var _test_body: RigidBody3D = null
-var _club = null
-var _vip = null
-var _money_before := 0
 var _shield = null
 var _shield_ped = null
 var _health_before := 0.0
@@ -60,30 +57,17 @@ func advance(delta: float) -> void:
 			if _time >= 0.2:
 				_stage_gravity_result()
 				if _lifted > 0 or _time >= 0.45:  # la consulta a veces aún no ve el cuerpo recién movido
-					WorldChecks.run(_tree, _vehicles, _check)
 					_next()
 		5:
 			if _time >= 0.1:
 				_check_gravity()
-				_next()
-		_:
-			_advance_club()
-
-func _advance_club() -> void:
-	match _stage:
-		6:
-			_stage_club_setup()
-			_next()
-		7:
-			if _time >= 6.6:
-				_stage_vip_result()
+				WorldChecks.run(_tree, _vehicles, _check)
 				_stage_human_shield()
 				_next()
-		8:
+		6:
 			if _time >= 0.2:
 				_stage_shield_result()
 				_cleanup()
-				_done = true
 
 func _next() -> void:
 	_stage += 1
@@ -216,49 +200,11 @@ func _check_gravity() -> void:
 		"el pulso levanta cuerpos rígidos (%d · %.1f m/s)" % [
 			_lifted, _test_body.linear_velocity.y])
 
-func _stage_club_setup() -> void:
-	print("[19] Club: escenario, pole y cabinas VIP")
-	_club = load("res://scenes/interior/nightclub.tscn").instantiate()
-	_tree.root.add_child(_club)
-	_club.add_child(preload("res://tools/ped_truce.gd").new())  # 25 de salud en la calle: un pandillero lo mataba a mitad del baile
-	_club.setup(_player)
-	var stage = _club.get_stage()
-	_vip = _club.get_vip()
-	_check.call(stage != null and stage.spotlight_count() == 3,
-		"el escenario monta tres reflectores")
-	_check.call(stage != null and stage.dancer_count() == 3,
-		"hay bailarinas con coreografía en bucle")
-	_check.call(stage != null and stage.get_node_or_null("Pole") != null,
-		"la barra de pole dance está presente")
-	_check.call(_vip != null and _vip.booth_count() == 3,
-		"hay tres cabinas VIP privadas")
-	if _vip == null:
-		return
-	var money = _tree.root.get_node_or_null("GlobalMoney")
-	var wanted = _tree.root.get_node_or_null("WantedManager")
-	money.add(500)
-	wanted.set_stars(2)
-	_player.health = 25.0
-	_player.armor = 0.0
-	_money_before = money.money
-	_vip.start_private_dance()
-	_check.call(_vip.is_dancing(), "el baile privado de $100 se activa")
-	_check.call(money.money == _money_before - 100, "la cabina VIP cobra $100")
-
-func _stage_vip_result() -> void:
-	_check.call(not _vip.is_dancing(), "el baile privado termina y cierra cortinas")
-	_check.call(_player.health == 100.0 and _player.armor == 100.0,
-		"la escena privada restaura salud y chaleco al 100%%")
-	var wanted = _tree.root.get_node_or_null("WantedManager")
-	wanted.set_stars(2)
-	_vip._restore_player()
-	_check.call(wanted.stars == 1, "el baile privado baja una estrella")
-
 func _stage_human_shield() -> void:
 	print("[20] Escudo humano con G")
 	var peds: Array = _tree.get_nodes_in_group("pedestrians")
 	for ped in peds:
-		if ped.get_state() == "dead":
+		if ped.get_state() == "dead" or not ped.visible:
 			continue
 		_shield_ped = ped
 		break
@@ -290,8 +236,7 @@ func _stage_shield_result() -> void:
 	_check.call(_player.shield == null, "soltar el escudo libera al peatón")
 
 func _cleanup() -> void:
-	if _club != null and is_instance_valid(_club):
-		_club.free()
+	_done = true
 	if _test_body != null and is_instance_valid(_test_body):
 		_test_body.free()
 	for vehicle in _vehicles:

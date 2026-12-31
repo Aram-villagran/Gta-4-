@@ -33,7 +33,6 @@ var _death_money := 0
 var _signals: Node = null
 var _wanted: Node = null
 
-
 func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_tree = tree
 	_district = district
@@ -41,19 +40,28 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	_signals = tree.root.get_node_or_null("GlobalSignals")
 	_wanted = tree.root.get_node_or_null("WantedManager")
 
-
 func finished() -> bool:
 	return _done
-
 
 func advance(delta: float) -> void:
 	if _done or _check.is_null():
 		return
 	_time += delta
+	_track_burning()
+	if _stage < 4:
+		_advance_setup()
+	else:
+		_advance_death()
+
+## El fuego retiene al peatón de prueba y se anota su salud mínima.
+func _track_burning() -> void:
 	if _burn_ped != null and is_instance_valid(_burn_ped):
 		_ped_min = minf(_ped_min, float(_burn_ped._health))
 		if _fire != null and is_instance_valid(_fire):  # SimDirector le reactiva la física al cambiar de nivel
-			_burn_ped.set_physics_process(false); _burn_ped.global_position = _fire.global_position
+			_burn_ped.set_physics_process(false)
+			_burn_ped.global_position = _fire.global_position
+
+func _advance_setup() -> void:
 	match _stage:
 		0:
 			_stage_vehicle()
@@ -75,6 +83,9 @@ func advance(delta: float) -> void:
 				_stage_results()
 				_stage_death_setup()
 				_next()
+
+func _advance_death() -> void:
+	match _stage:
 		4:
 			if _time >= 0.15:
 				_stage_detonate()
@@ -92,11 +103,9 @@ func advance(delta: float) -> void:
 				_cleanup()
 				_done = true
 
-
 func _next() -> void:
 	_stage += 1
 	_time = 0.0
-
 
 func _stage_vehicle() -> void:
 	print("[21] Vehículos en capa 2, drive-by y eyección")
@@ -118,7 +127,6 @@ func _stage_vehicle() -> void:
 		_check_ejection()
 	_check_drive_by()
 
-
 func _check_ejection() -> void:
 	_extras.set_driver(_player)
 	_extras._overspeed_time = 4.0
@@ -129,7 +137,6 @@ func _check_ejection() -> void:
 		"el impacto frontal a más de 90 km/h eyecta al conductor")
 	_extras.clear_driver()
 
-
 func _check_drive_by() -> void:
 	var weapons = _player.get_node_or_null("WeaponSystem")
 	if weapons == null:
@@ -138,14 +145,14 @@ func _check_drive_by() -> void:
 	_check.call(bool(weapons._weapons[0].get("drive_by")),
 		"la pistola lleva la marca drive_by")
 	_vehicle.add_to_group("player_vehicle")
-	weapons._current_weapon = 0; weapons._holstered = false  # empuña la pistola
+	weapons._current_weapon = 0
+	weapons._holstered = false  # empuña la pistola
 	weapons._fire_timer = 0.0
 	var before: int = weapons._weapons[0]["ammo_current"]
 	weapons._try_fire()
 	_vehicle.remove_from_group("player_vehicle")
 	_check.call(weapons._weapons[0]["ammo_current"] == before - 1,
 		"drive-by: la pistola dispara desde el vehículo")
-
 
 func _stage_place_car() -> void:
 	print("[22] Pulso sobre un auto real, fuego y barra")
@@ -155,7 +162,6 @@ func _stage_place_car() -> void:
 	_vehicle.linear_velocity = Vector3.ZERO
 	_vehicle.angular_velocity = Vector3.ZERO
 
-
 ## El pulso se lanza un fotograma después de colocar el auto para que su
 ## cuerpo físico ya esté en el espacio y la onda lo alcance.
 func _stage_pulse() -> void:
@@ -164,7 +170,6 @@ func _stage_pulse() -> void:
 	# Hacia arriba y centrado en el coche: el empuje vertical es inequívoco.
 	var origin: Vector3 = _vehicle.global_position - Vector3.UP * 5.4
 	_lifted = effects.gravity_pulse(_player, origin, Vector3.UP, 9.0, _player)
-
 
 func _stage_fire() -> void:
 	var peds: Array = _tree.get_nodes_in_group("pedestrians")
@@ -181,14 +186,10 @@ func _stage_fire() -> void:
 	var effects = load("res://scripts/combat/weapon_effects.gd")
 	_fire = effects.spawn_fire(_player, _burn_ped.global_position, 2.0)
 
-
 func _stage_bar() -> void:
 	_club = load("res://scenes/interior/nightclub.tscn").instantiate()
 	_tree.root.add_child(_club)
 	_club.setup(_player)
-	var vip = _club.get_vip()
-	_check.call(vip != null and vip.curtain_count() == 6,
-		"las tres cabinas VIP llevan cortinas")
 	var money = _tree.root.get_node_or_null("GlobalMoney")
 	money.add(100)
 	_bar_money = money.money
@@ -206,7 +207,6 @@ func _stage_bar() -> void:
 	if ws != null:
 		ws.select_slot(slot)
 
-
 ## El jugador sube al sedán y un barril detona junto a la puerta: el coche
 ## debe quedar como chatarra, el jugador muerto con ragdoll y el arma bloqueada.
 func _stage_death_setup() -> void:
@@ -220,7 +220,6 @@ func _stage_death_setup() -> void:
 	_tree.root.add_child(_barrel)
 	_barrel.global_position = _death_car.global_position + Vector3(1.2, 0.0, 0.0)
 
-
 ## Detona un fotograma después para que el cuerpo físico del sedán ya esté
 ## registrado en el espacio de física y la onda expansiva lo alcance.
 func _stage_detonate() -> void:
@@ -231,11 +230,9 @@ func _stage_detonate() -> void:
 	_death_money = money.money
 	_barrel.detonate()
 
-
 func _is_death_wreck() -> bool:
 	return _death_car != null and is_instance_valid(_death_car) \
 		and _death_car.is_in_group("wrecks")
-
 
 func _stage_death_checks() -> void:
 	_check.call(_is_death_wreck(), "el coche calcinado sigue en la escena como chatarra")
@@ -256,7 +253,6 @@ func _stage_death_checks() -> void:
 	_check.call(ammo_after == ammo and not _signals.shots_fired_recently,
 		"muerto no dispara ni emite aviso de tiro")
 
-
 func _stage_respawn_checks() -> void:
 	_check.call(not _signals.is_player_dead and not _player.is_dead(),
 		"tras el temporizador el jugador reaparece vivo")
@@ -267,7 +263,6 @@ func _stage_respawn_checks() -> void:
 	_check.call(money.money == _death_money - 100,
 		"cobra $100 de gastos médicos (%d)" % money.money)
 
-
 func _stage_results() -> void:
 	var rise: float = _vehicle.global_position.y - _car_y
 	_check.call(_lifted > 0 and rise > 0.4,
@@ -277,7 +272,6 @@ func _stage_results() -> void:
 	if _burn_ped != null and is_instance_valid(_burn_ped):
 		_check.call(_ped_min <= _ped_health - 9.0,
 			"el fuego quema por tick (%.0f→%.0f)" % [_ped_health, _ped_min])
-
 
 func _cleanup() -> void:
 	for child in _tree.root.get_children():

@@ -24,6 +24,8 @@ const GRIP_SLIP_SCALE := 6.0
 ## Freno trasero por encima de este valor con el delantero a cero es el de mano.
 const HANDBRAKE_BRAKE := 40.0
 const HANDBRAKE_MIN_SPEED := 1.0
+## Ticks entre lecturas de un coche que no lleva el jugador.
+const AI_EVERY := 3
 
 var _parent: VehicleBody3D = null
 var _synth = null
@@ -69,6 +71,11 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if _synth == null or _parent == null:
 		return
+	# El tráfico se oye igual con el motor calculado a 20 Hz, el del jugador va a 60.
+	_synth.every = 1 if _parent.get(&"controlled") == true else AI_EVERY
+	if (Engine.get_physics_frames() + get_instance_id()) % _synth.every != 0:
+		return
+	delta *= _synth.every
 	var speed := _parent.linear_velocity.length()
 	_rpm = lerpf(_rpm, _target_rpm(speed), 1.0 - exp(-RPM_SMOOTH * delta))
 	_throttle = lerpf(_throttle, _target_throttle(), 1.0 - exp(-THROTTLE_SMOOTH * delta))

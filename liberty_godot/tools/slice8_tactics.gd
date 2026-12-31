@@ -1,6 +1,6 @@
 extends RefCounted
 ## Aserciones deterministas de los módulos 5C/5D: tácticas de patrulla,
-## «el tacón», cámara al hombro, flota CLI, economía de distrito y la puerta
+## «el tacón», cámara al hombro, flota CLI y la puerta
 ## SFW de The Triangle. Todo es O(1) y se ejecuta una sola vez desde
 ## slice8_checks.bind(); no crea nodos persistentes ni usa _process.
 
@@ -8,8 +8,6 @@ const PatrolTactics := preload("res://scripts/police/patrol_tactics_solver.gd")
 const AiScheduler := preload("res://scripts/core/ai_scheduler.gd")
 const Chassis := preload("res://scripts/vehicle/chassis_dynamics.gd")
 const VehicleCatalog := preload("res://scripts/vehicle/vehicle_catalog.gd")
-const Economy := preload("res://scripts/world/district_economy_solver.gd")
-const FacadeAccess := preload("res://scripts/world/facade_access.gd")
 const TriangleEgg := preload("res://scripts/world/triangle_easter_egg.gd")
 const PATROL_SCENE := "res://scenes/police/police_patrol.tscn"
 
@@ -24,8 +22,6 @@ func run(tree: SceneTree, check_cb: Callable) -> void:
 	_camera(tree)
 	_stuck()
 	_fleet()
-	_economy()
-	_facades(tree)
 	_triangle(tree)
 
 
@@ -50,10 +46,14 @@ func _solver() -> void:
 		and solver.desired_pos.is_equal_approx(target)
 		and solver.desired_speed_mps >= 18.0,
 		"a 30 m (dist_sq<1600) persigue en recta a %.1f m/s" % solver.desired_speed_mps)
-	node = Vector3(50.0, 0.0, 0.0)
+	_solver_route(solver, target)
+
+
+func _solver_route(solver, target: Vector3) -> void:
+	var node := Vector3(50.0, 0.0, 0.0)
 	var vel := Vector2(6.0, -8.0)
 	var tau := clampf(50.0 * PatrolTactics.TAU_PER_METER, 0.35, 2.40)
-	mode = solver.step_patrol_tactics(node, Vector2(-1.0, 0.0), target, vel,
+	var mode: int = solver.step_patrol_tactics(node, Vector2(-1.0, 0.0), target, vel,
 		Vector3(60.0, 0.0, 0.0), 12.0, 3)
 	var expected := Vector3(vel.x * tau, 0.0, vel.y * tau)
 	_ok(mode == PatrolTactics.ROUTE_INTERCEPT
@@ -62,9 +62,13 @@ func _solver() -> void:
 	_ok(tau >= 0.35 and tau <= 2.40 and solver.desired_speed_mps >= 18.0
 		and solver.desired_speed_mps <= 32.0,
 		"tau en [0,35, 2,40] y max_pursuit_v acotado a %.1f m/s" % solver.desired_speed_mps)
-	node = Vector3(60.0, 0.0, 0.0)
+	_solver_block(solver, target)
+
+
+func _solver_block(solver, target: Vector3) -> void:
+	var node := Vector3(60.0, 0.0, 0.0)
 	var block := Vector3(30.0, 0.0, 0.0)
-	mode = solver.step_patrol_tactics(node, Vector2(-1.0, 0.0), target,
+	var mode: int = solver.step_patrol_tactics(node, Vector2(-1.0, 0.0), target,
 		Vector2.ZERO, block, 12.0, 2)
 	var lateral := Vector2(solver.desired_pos.x - block.x,
 		solver.desired_pos.z - block.z)
@@ -84,7 +88,7 @@ func _solver() -> void:
 		"frena de forma progresiva al llegar (%.1f m/s)" % solver.desired_speed_mps)
 	var before := Performance.get_monitor(Performance.OBJECT_COUNT)
 	for _i in 1000:
-		solver.step_patrol_tactics(node, Vector2(-1.0, 0.0), target, vel,
+		solver.step_patrol_tactics(node, Vector2(-1.0, 0.0), target, Vector2.ZERO,
 			block, 12.0, 3)
 	_ok(Performance.get_monitor(Performance.OBJECT_COUNT) == before,
 		"1.000 ticks reutilizando la instancia no crean objetos")
@@ -192,63 +196,6 @@ func _fleet() -> void:
 		and VehicleCatalog.resolve("Lexus LS400") == "ls400"
 		and VehicleCatalog.resolve("Toyota Corolla") == "corolla",
 		"la CLI normaliza alias con espacios")
-
-
-## Economía de distrito: reparto 0/1/2 determinista por coordenada.
-func _economy() -> void:
-	print("[160] DistrictEconomySolver: reparto determinista por coordenadas")
-	_ok(Economy.district_at(25.0, 0.0) == Economy.CENTRO
-		and Economy.level_at(25.0, 0.0) == Economy.HIGH,
-		"el núcleo es distrito 0 y nivel económico alto")
-	_ok(Economy.district_at(300.0, 0.0) == Economy.PUERTO
-		and Economy.level_at(300.0, 0.0) == Economy.LOW,
-		"la periferia no se confunde con el centro")
-	var rolls: Array[float] = [0.0, 0.1, 0.2, 0.5, 0.9, 0.99]
-	for roll in rolls:
-		var slot: int = Economy.pick_vehicle(Economy.HIGH, roll)
-		_ok(slot >= 0 and slot <= 2
-			and Economy.pick_vehicle(Economy.HIGH, roll) == slot,
-			"roll %.2f -> slot %d, determinista" % [roll, slot])
-	_ok(Economy.pick_vehicle(Economy.LOW, 0.0) == Economy.COROLLA
-		and Economy.pick_vehicle(Economy.HIGH, 0.99) == Economy.ASTON,
-		"el Corolla domina el nivel bajo y el Aston el alto")
-	_ok(Economy.vehicle_id(Economy.COROLLA) == "corolla"
-		and Economy.vehicle_id(Economy.LS400) == "ls400"
-		and Economy.vehicle_id(Economy.ASTON) == "aston_gt",
-		"los slots 0/1/2 resuelven a ids canónicos")
-	_ok(Economy.height_factor(Economy.HIGH) > Economy.height_factor(Economy.LOW)
-		and Economy.facade_slot(Economy.PUERTO) == 0,
-		"altura, cornisa y fachada varían por nivel económico")
-
-
-## Fachadas accesibles: reparto determinista y portal funcional.
-func _facades(tree: SceneTree) -> void:
-	print("[161] Fachadas accesibles: reparto estable y portal O(1)")
-	var accessible := 0
-	for col in range(-8, 12):
-		for row in range(-9, 11):
-			var first := Economy.has_access(col, row)
-			if Economy.has_access(col, row) != first:
-				_ok(false, "has_access dejó de ser determinista")
-				return
-			if first:
-				accessible += 1
-	_ok(accessible > 0 and accessible < 400,
-		"hay portales accesibles repartidos (%d de 400 manzanas)" % accessible)
-	var door = FacadeAccess.new()
-	door.setup(1)
-	var player := Node3D.new()
-	tree.root.add_child(player)
-	_ok(door.get_prompt(player) == FacadeAccess.PROMPT_SHOP,
-		"a 0 m el portal comercial ofrece su timbre")
-	_ok(door.interact(player) == FacadeAccess.REPLY_SHOP
-		and door.interact(player) == FacadeAccess.REPLY_AGAIN,
-		"el primer timbre responde y el segundo no insiste")
-	player.global_position = Vector3(10.0, 0.0, 0.0)
-	_ok(door.get_prompt(player) == "",
-		"a más de 2,8 m ya no hay prompt")
-	player.free()
-	door.free()
 
 
 ## The Triangle: puerta de servicio SFW con regla de acceso estricta.

@@ -15,7 +15,7 @@ func _plan() -> Array[Callable]:
 
 ## Coche de la prueba, aparcado en el patio del contacto.
 func _test_car(kind: String, id: StringName) -> VehicleBody3D:
-	return _arcs.pool.lend(&"prueba", kind, Solver.yard(id, Solver.BAY))
+	return _arcs.pool.lend(&"prueba", kind, Solver.CONTACTS[id]["bay"])
 
 
 # --- Nacho -------------------------------------------------------------------
@@ -35,6 +35,7 @@ func _wanted_car() -> void:
 		and _arcs.view._beacons[0].get_node(^"Tag").text == "Este sirve",
 		"arcos: Nacho señala en la calle el coche que pide y a pie no cuenta")
 	_car = _test_car("ls400", NACHO)
+	_car.global_position.x -= 40.0  # la salida de Nacho es también la entrega
 	_board(_car)
 
 
@@ -62,18 +63,21 @@ func _road_test() -> void:
 func _upgrades() -> void:
 	_arcs.restore_state({"mecanico": 100})
 	_set_money(550)
-	_drive(_car, Solver.yard(NACHO, Vector2(-10.0, 6.0)))
+	var kerb: Vector3 = Solver.CONTACTS[NACHO]["bay"]
+	kerb.x = Solver.CONTACTS[NACHO]["stand"].x  # junto a él: el patio le queda a 11 m
+	_drive(_car, kerb)
 	var health := _car.get_node(^"VehicleHealth")
 	health.health = health.max_health - 30.0
 	var torque: float = _car.drivetrain.get("_peak_torque")
-	for i in 3:
+	var fee: int = _tree.get_first_node_in_group(&"mod_garage").price()
+	for i in 2:
 		_hub.set("_stamp", -1000)
 		_district.call("_refresh_near")
 		if _hub.get_prompt(_player) != "":
 			_district.call("_toggle_action")
 	var gain: float = float(_car.drivetrain.get("_peak_torque")) / torque
 	_check.call(is_equal_approx(gain, 1.15) and health.max_health == 200.0 \
-		and is_equal_approx(health.health, 170.0) and _money.money == 50 and _car.controlled,
+		and is_equal_approx(health.health, 170.0) and _money.money == 550 - 2 * fee and _car.controlled,
 		"arcos: favor de Nacho, motor x%.2f y blindaje que aguanta más golpes por $%d" % [gain, 550 - _money.money])
 	_district.call("_exit_vehicle")
 	_wait(BOARDING)

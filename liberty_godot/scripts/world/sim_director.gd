@@ -82,17 +82,19 @@ func _physics_process(delta: float) -> void:
 	_tick += 1
 	_track_focus(delta)
 	_budget = 1
-	_guests = SPARE + get_tree().get_node_count_in_group(&"police") \
-		+ get_tree().get_node_count_in_group(&"police_officers")
+	if _tick % SLICES == 0:
+		_guests = SPARE + get_tree().get_node_count_in_group(&"police") \
+			+ get_tree().get_node_count_in_group(&"police_officers")
 	_near = _car_ring.count(Niveles.Anillo.FISICA) + _car_ring.count(Niveles.Anillo.CARRIL)
 	for i in range(_tick % SLICES, cars.size(), SLICES):
 		_visit_car(i)
 	for i in range(_tick % SLICES, peds.size(), SLICES):
 		_visit_ped(i)
-	# De los que solo son imagen, los que se ven avanzan en cada tick.
-	for i in cars.size():
-		if _car_ring[i] == Niveles.Anillo.VISUAL and _seen(cars[i]):
-			cars[i].far_glide(delta)
+	# De los que solo son imagen, los que se ven avanzan a 30 Hz: a más de 250 m
+	# el paso no llega a un píxel.
+	for i in range(_tick % 2, cars.size(), 2):
+		if _car_ring[i] == Niveles.Anillo.VISUAL and cars[i].watched:
+			cars[i].far_glide(delta * 2.0)
 
 
 func _track_focus(delta: float) -> void:
@@ -111,6 +113,7 @@ func _visit_car(i: int) -> void:
 		_car_ring[i] = -1
 		return
 	var distance := _flat_distance(car)
+	car.watched = _seen(car)
 	if _is_taken(car, distance):
 		if _car_ring[i] != Niveles.Anillo.FISICA:
 			_set_car_ring(i, Niveles.Anillo.FISICA)
@@ -126,7 +129,7 @@ func _visit_car(i: int) -> void:
 		_visits[i] += 1
 		if _visits[i] % VISUAL_EVERY == 0:
 			car.far_step(STEP * VISUAL_EVERY)
-			if not _seen(car):
+			if not car.watched:
 				car.far_glide(STEP * VISUAL_EVERY)
 
 
@@ -139,15 +142,15 @@ func _is_taken(car, distance: float) -> bool:
 
 
 func _is_cold_wreck(car, distance: float) -> bool:
-	return Respawn.WreckRecovery.is_cold(car, distance) and not _seen(car)
+	return Respawn.WreckRecovery.is_cold(car, distance) and not car.watched
 
 
 ## Sobra donde está: lejos cuando faltan coches cerca, o atascado sin testigos.
 func _is_spare(i: int, ring: int) -> bool:
 	if ring == Niveles.Anillo.VISUAL:
-		return _near < NEAR_TARGET and _pause <= 0.0 and not _seen(cars[i])
+		return _near < NEAR_TARGET and _pause <= 0.0 and not cars[i].watched
 	_car_still[i] = _car_still[i] + STEP if cars[i].linear_velocity.length_squared() < 0.25 else 0.0
-	return _car_still[i] > STUCK_TIME and not _seen(cars[i])
+	return _car_still[i] > STUCK_TIME and not cars[i].watched
 
 
 func _recycle_car(i: int, ring: int) -> void:
@@ -185,6 +188,19 @@ func _set_car_ring(i: int, ring: int) -> void:
 		car.process_mode = Node.PROCESS_MODE_INHERIT
 		PhysicsBubble.set_speed(car, car.linear_velocity.length())
 	car.global_transform = here
+	_set_near_parts(car, ring == Niveles.Anillo.FISICA)
+
+
+## Motor audible, choques y chapa solo corren junto al jugador: a más de 60 m no
+## se oyen ni se ven.
+func _set_near_parts(car: Node, near: bool) -> void:
+	var sound := car.get_node_or_null(^"VehicleAudio")
+	if sound != null:
+		sound.process_mode = Node.PROCESS_MODE_INHERIT if near else Node.PROCESS_MODE_DISABLED
+	var extras := car.get_node_or_null(^"VehicleExtras")
+	if extras != null and extras.is_physics_processing() != near:
+		extras.set_physics_process(near)
+		extras.reset_impact()
 
 
 func _visit_ped(i: int) -> void:
@@ -227,6 +243,9 @@ func _set_ped_ring(i: int, ring: int) -> void:
 	ped.visible = ring != Niveles.Anillo.DORMIDO
 	ped.process_mode = Node.PROCESS_MODE_INHERIT if ped.visible else Node.PROCESS_MODE_DISABLED
 	ped.set_physics_process(ring == Niveles.Anillo.FISICA)
+	# Fuera del anillo de física el paso va a 20 Hz: interpolarlo solo cuesta.
+	ped.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT \
+		if ring == Niveles.Anillo.FISICA else Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if not ped.visible:
 		ped.global_position.y = BELOW
 

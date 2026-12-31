@@ -13,9 +13,6 @@ var _player = null
 var _world = null
 var _hub = null
 var _district = null
-var _harbor = null
-var _train = null
-var _tunnel = null
 var _store = null
 var _safehouse = null
 var _economy = null
@@ -28,11 +25,8 @@ var _steps: Array = []
 var _step := 0
 var _wait := 0.0
 var _cars: Array = []
-var _water_car = null
-var _train_car = null
 var _race_car = null
 var _slide_car = null
-var _driven_car = null
 var _money_before := 0
 var _days_before := 0.0
 var _stars_before := 0
@@ -56,13 +50,10 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 		_player.active = true
 		_player.visible = true
 		_player.set_collision_enabled(true)
-		_player.global_position = Vector3(0.0, 1.0, 0.0)
+		_player.global_position = Vector3(16.0, 1.0, 5440.0)
 
 
 func _bind_modules() -> void:
-	_harbor = _world.get_node_or_null("HarborWater")
-	_train = _world.get_node_or_null("ElevatedTrain")
-	_tunnel = _world.get_node_or_null("Tunnel")
 	_store = _world.get_node_or_null("GunStore")
 	_safehouse = _world.get_node_or_null("Safehouse")
 	_economy = _world.get_node_or_null("StreetEconomy")

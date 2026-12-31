@@ -151,7 +151,8 @@ func _scan(dir: String, found: Array[String]) -> void:
 			continue
 		for line in FileAccess.get_file_as_string(dir.path_join(file)).split("\n"):
 			var code := line.get_slice("#", 0)
-			if _has_star(code) and not code.contains("\"stars\", \"estrellas\":"):
+			if _has_star(code) and not code.contains("\"stars\", \"estrellas\":") \
+					and not code.contains("&\"estrella\""):  # el sitio &"estrella" es un lugar del mapa
 				found.append("%s: %s" % [file, code.strip_edges()])
 
 

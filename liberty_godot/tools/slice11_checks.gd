@@ -7,12 +7,9 @@ extends Node
 const VehicleProfiles := preload("res://scripts/vehicle/vehicle_profiles.gd")
 const TirePhysics := preload("res://scripts/vehicle/tire_physics.gd")
 const Drivetrain := preload("res://scripts/vehicle/drivetrain.gd")
-const ClubTacon := preload("res://scripts/world/club_tacon.gd")
 
 const SEDAN_SCENE := "res://scenes/vehicle/sedan.tscn"
-const CLUB_SCENE := "res://scenes/interior/nightclub.tscn"
 const CAR_START := Vector3(0.0, 1.0, 250.0)
-const BAR_LOCAL := Vector3(-12.0, 0.0, -8.0)
 
 var _tree: SceneTree = null
 var _district: Node = null
@@ -23,9 +20,6 @@ var _wanted = null
 var _started := false
 var _done := false
 var _sedan = null
-var _tacon = null
-var _club = null
-var _interactions = null
 
 
 func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
@@ -56,8 +50,6 @@ func _run() -> void:
 	await _sedan_visuals()
 	if _sedan != null and is_instance_valid(_sedan):
 		_sedan.free()
-	await _security_facade()
-	await _club_interactions()
 	_cleanup()
 	_done = true
 
@@ -162,101 +154,12 @@ func _sedan_visuals() -> void:
 		"las ruedas giran al acelerar")
 	_check.call(_sedan.linear_velocity.length() > 2.0,
 		"el sedán arranca con el perfil de fábrica")
-	var lights = _sedan.get_node_or_null("VehicleLights")
-	var tails: Array = lights.get("_tail_materials") if lights != null else []
-	var idle := float(tails[0].emission_energy_multiplier) if tails.size() > 0 else 0.0
+	# Sin ventana no se montan los pilotos: se mira el freno que los enciende.
+	var idle: bool = _sedan._braking
 	_sedan.set_input_override(0.0, true, 0.0)
 	await _wait(4)
-	var lit := float(tails[0].emission_energy_multiplier) if tails.size() > 0 else 0.0
-	_check.call(lit > idle * 2.0, "los pilotos se encienden con S (%.1f→%.1f)" % [idle, lit])
+	_check.call(not idle and _sedan._braking, "S pisa el freno que enciende los pilotos")
 	_sedan.clear_input_override()
-
-
-## [102] Fachada de The Triangle y guardias con colisión.
-func _security_facade() -> void:
-	print("[102] 4B: fachada y seguridad de The Triangle")
-	_tacon = ClubTacon.new()
-	_district.add_child(_tacon)
-	_tacon.setup(Vector3(25.0, 0.18, -17.0))
-	await _wait(2)
-	_check.call(_tacon.is_in_group("club_security"), "la seguridad se registra en su grupo")
-	_check.call(_tacon.guard_count() == 2, "hay dos guardias en la puerta")
-	_check.call(_tacon.has_node("VelvetPost-1") and _tacon.has_node("VelvetPost1"),
-		"los postes de terciopelo tienen colisión propia")
-	var sign_label := _tacon.get_node_or_null("TaconSign") as Label3D
-	_check.call(sign_label != null and sign_label.text == "THE TRIANGLE",
-		"el cartel anuncia THE TRIANGLE")
-	_tacon.provoke()
-	_check.call(_tacon.is_hostile(), "provocado, la seguridad responde")
-	_tacon.calm()
-	_check.call(not _tacon.is_hostile(), "al alejarse, la seguridad se calma")
-
-
-## [103] Bebidas, embriaguez, propina, regla de seguridad y cabina VIP.
-func _club_interactions() -> void:
-	print("[103] 4B: bebidas, propina, regla de seguridad y cabina VIP")
-	var scene: PackedScene = load(CLUB_SCENE)
-	if scene == null:
-		_check.call(false, "la escena del club carga")
-		return
-	_club = scene.instantiate()
-	_tree.root.add_child(_club)
-	_club.setup(_player)
-	_interactions = _club.get_node_or_null("ClubInteractions")
-	_check.call(_interactions != null and _interactions.drink_count() == 3,
-		"la carta tiene tres bebidas")
-	_club.global_position = Vector3.ZERO
-	_player.global_position = BAR_LOCAL
-	await _idle(3)
-	_check.call(_club.get_near_station() == "bar", "el jugador está en la barra")
-	var money := 500
-	_money.money = money
-	_player.health = 40.0
-	_interactions.call("_select_drink", 0)
-	_check.call(_money.money == money - 20 and _player.health > 60.0,
-		"la tónica cuesta $20 y cura 25")
-	_interactions.call("_select_drink", 1)
-	_check.call(_interactions.is_drunk(), "el trago doble emborracha")
-	_wanted.set_stars(2)
-	var armor_before: float = _player.armor
-	_interactions.call("_select_drink", 2)
-	_check.call(_money.money == money - 185 \
-		and _player.armor >= armor_before + 50.0 and _wanted.stars == 1,
-		"la botella VIP da chaleco y quita una estrella")
-	_money.money = money
-	_wanted.set_stars(2)
-	var stage := _club.get_stage() as Node3D
-	_player.global_position = stage.global_position + Vector3(0.0, 0.0, 2.0)
-	await _idle(3)
-	for _i in 3:
-		_interactions.call("_tip")
-	_check.call(_interactions.tips_total() == 75, "tres propinas suman $75")
-	_interactions.call("_tip")
-	_check.call(_interactions.tips_total() == 0 and _wanted.stars == 1,
-		"a los $100 de propina baja una estrella")
-	var health: float = _player.health
-	_wanted.set_stars(0)
-	_interactions.call("_breach")
-	_check.call(_interactions.breaches() == 1 and not _interactions.is_security_hostile(),
-		"el primer aviso no rompe la calma")
-	_interactions.call("_breach")
-	_check.call(_interactions.is_security_hostile() and _player.health < health,
-		"la segunda falta vuelve hostil a la seguridad")
-	var hostile_guard := false
-	for guard in get_tree().get_nodes_in_group("club_security"):
-		if guard.has_method("is_hostile") and guard.is_hostile():
-			hostile_guard = true
-	_check.call(hostile_guard, "los guardias de la puerta se suman a la expulsión")
-	_money.money = money
-	_interactions.start_vip_dance()
-	_check.call(_club.get_vip().is_dancing() and _money.money == money - 100,
-		"la cabina VIP cobra $100 y arranca el baile privado")
-	_wanted.set_stars(3)
-	_club.get_vip().call("_restore_player", 2)
-	_check.call(_wanted.stars == 1, "el baile privado quita dos estrellas")
-	var previous = _club.get_vip().get("_previous_camera")
-	if previous != null and is_instance_valid(previous):
-		previous.make_current()
 
 
 func _wait(frames: int) -> void:
@@ -270,9 +173,5 @@ func _idle(frames: int) -> void:
 
 
 func _cleanup() -> void:
-	if _club != null and is_instance_valid(_club):
-		_club.free()
-	if _tacon != null and is_instance_valid(_tacon):
-		_tacon.free()
 	if _sedan != null and is_instance_valid(_sedan):
 		_sedan.free()

@@ -15,6 +15,8 @@ const RigLod := preload("res://scripts/visual/rig_lod.gd")
 const GROUP := &"npc_figurants"
 const EAT_CLIP := &"Idle_Torch"
 const TURN_RATE := 6.0
+const FAR := 25.0
+const FAR_EVERY := 3
 ## Segundos que se deja en el suelo a un inconsciente para que llegue la ambulancia.
 const DOWN_TIME := 40.0
 
@@ -36,6 +38,10 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if not posed:
 		super(delta)
+		return
+	# Quieto y lejos del jugador le basta con 20 Hz.
+	if _player_ref != null and (Engine.get_physics_frames() + get_index()) % FAR_EVERY != 0 \
+			and global_position.distance_squared_to(_player_ref.global_position) > FAR * FAR:
 		return
 	if has_meta(&"melee_t") and MeleeReactions.tick(self, delta): return
 	if has_meta(&"talk_t") and NpcTalk.tick(self, delta): return
@@ -62,6 +68,7 @@ func take_post(at: Vector3, look: Vector3, clip: StringName) -> void:
 ## Detiene el clip lejos o fuera de cámara, con el criterio del rig que camina.
 func update_lod(distance: float) -> void:
 	if posed:
+		RigLod.sombra(_mesh_instance, distance)
 		_clips.active = RigLod.nivel(_mesh_instance, distance, true) < SimLevels.INTERVAL
 
 

@@ -169,6 +169,7 @@ func _roles_stage() -> void:
 	_check.call(ped != null, "hay un peatón para el arquetipo")
 	if ped == null: return
 	var roles = ped.get_node_or_null("Roles")
+	print("TRZ ", ped, ped.get_path(), ped.get_children())
 	_check.call(roles != null, "el peatón trae su nodo de arquetipo")
 	if roles == null: return
 	roles.set_role("gawker")
@@ -211,7 +212,9 @@ func _roles_fire_stage() -> void:
 	_stars = _wanted.stars
 func _witness_stage() -> void:
 	_traffic.thaw()
+	print("TRZ2 ", _witness._caller, _witness._loads, _witness._call_timer, " ", _wanted.threat)
 	_witness._process(4.1)
+	print("TRZ3 ", _witness._caller, " ", _wanted.threat)
 	_check.call(_wanted.stars == _stars + 1, "la llamada completada sube una estrella (%d→%d)" % [_stars, _wanted.stars])
 	_check.call(not _witness.is_calling() and _witness.icon() == null,
 		"el icono desaparece al terminar la llamada")
@@ -280,9 +283,13 @@ func _first_ped() -> Node:
 	for ped in _tree.get_nodes_in_group("pedestrians"):
 		if not is_instance_valid(ped): continue
 		if ped.has_method("is_downed") and ped.is_downed(): continue
-		if ped.get_state() == "dead": continue
+		if ped.get_state() == "dead" or not ped.visible: continue
 		return ped
-	return null
+	# La reserva puede tener a todos lejos: uno propio al lado del jugador.
+	var own: Node3D = load("res://scenes/pedestrian/pedestrian.tscn").instantiate()
+	_player.get_parent().add_child(own)
+	own.global_position = _player.global_position + Vector3(3.0, 0.0, 0.0)
+	return own
 func _clear_police() -> void:
 	for node in _tree.get_nodes_in_group("police") + _tree.get_nodes_in_group("police_officers"): node.queue_free()
 func _cleanup() -> void:

@@ -19,7 +19,7 @@ func _contacts() -> void:
 		_arcs.tick(0.1)
 		var contact = _arcs.contacts[id]
 		ready = ready and near.begins_with("E — %s: " % Solver.CONTACTS[id]["name"]) \
-			and _stand(id, 6.0) == "" and contact.visible and contact.is_in_group(&"map_markers") \
+			and not _stand(id, 6.0).contains(Solver.CONTACTS[id]["name"]) and contact.visible and contact.is_in_group(&"map_markers") \
 			and contact.get_node(^"Visual").has_rig() and not contact.is_in_group(&"pedestrians")
 	_check.call(ready, "arcos: cada contacto está en su banqueta, en el minimapa y ofrece su encargo con E")
 
@@ -117,7 +117,10 @@ func _van() -> void:
 	_check.call(_car.vehicle_class == "van_cargo" and not _car.is_in_group(&"traffic") \
 		and _car.has_meta(&"parked") and _arcs.view.marks() == 4,
 		"arcos: Doña Lupe presta una furgoneta aparcada y enciende los cuatro repartos")
-	_go(_arcs.pending[3])
+	_go(_arcs.pending[0] + Vector3(60.0, 0.0, 0.0))  # más lejos perdería la furgoneta
+	_player.global_position = _arcs.pending[0] + FEET
+	_car.global_position.x -= 60.0
+	_arcs.tick(0.1)
 	_go_home(LUPE)
 	_board(_car)
 

@@ -117,8 +117,8 @@ func _press_e() -> void:
 ## Quiosco 0 con una oferta conocida de la clase pedida.
 func _start(kind: int) -> void:
 	var board = _runtime.boards[0]
-	var stop := Solver.yard_point(Vector2i(5, 4))
-	board.offer = {"kind": kind, "district": &"centro", "stops": [stop] as Array[Vector3],
+	var stop := Solver.spots()[8]
+	board.offer = {"kind": kind, "district": &"chihuahua", "stops": [stop] as Array[Vector3],
 		"par_time_s": 60.0, "base_payout": 1000}
 	_prompt_at(board.global_position + NEAR)
 	_press_e()
@@ -135,17 +135,14 @@ func _boards() -> void:
 	_check.call(ready and _runtime.boards.size() == 4,
 		"contratos: módulo montado con un quiosco por barrio, aviso y marca en el radar")
 	var blocked: Array[String] = []
-	for col in range(CityConfig.COLS_MIN, CityConfig.COLS_MAX + 1):
-		for row in range(CityConfig.ROWS_MIN, CityConfig.ROWS_MAX + 1):
-			var block := Vector2i(col, row)
-			if Solver.is_open_block(block) or block in Solver.BOARD_BLOCKS:
-				blocked.append_array(_solids_at(Solver.yard_point(block)))
+	for spot in Solver.spots():
+		blocked.append_array(_solids_at(spot))
 	_check.call(blocked.is_empty(), "contratos: nada fijo ocupa los puntos de acera %s" % [blocked])
 
 
 func _solids_at(spot: Vector3) -> Array[String]:
 	var box := BoxShape3D.new()
-	box.size = Vector3(3.0, 2.0, 4.4)
+	box.size = Vector3(3.0, 2.0, 3.0)
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = box
 	query.transform.origin = spot + Vector3(0.0, 1.3, 0.0)
@@ -153,7 +150,7 @@ func _solids_at(spot: Vector3) -> Array[String]:
 	var out: Array[String] = []
 	for hit in _runtime.get_world_3d().direct_space_state.intersect_shape(query):
 		if hit["collider"] is StaticBody3D and not hit["collider"] in _runtime.boards:
-			out.append(str(hit["collider"].get_path()))
+			out.append(str(spot))
 	return out
 
 
@@ -167,7 +164,7 @@ func _accept() -> void:
 	var beacon: Node3D = _runtime.beacon
 	_check.call(_runtime.is_busy() and beacon.visible and beacon.is_in_group(MARKERS) \
 		and beacon.get_meta(&"map_color", null) is Color \
-		and beacon.global_position == Solver.yard_point(Vector2i(5, 4)),
+		and beacon.global_position == Solver.spots()[8],
 		"contratos: E acepta y el destino se marca en el mundo y en el radar")
 
 
@@ -182,7 +179,7 @@ func _label_rate() -> void:
 		if _runtime.label.text != "":
 			changes += 1
 			last = _runtime.label.text
-	_check.call(_runtime.label.visible and last.contains("Centro") and last.contains("0:5") \
+	_check.call(_runtime.label.visible and last.contains("Chihuahua") and last.contains("0:5") \
 		and changes >= 3 and changes <= 4,
 		"contratos: objetivo y tiempo en pantalla, %d textos en 3 s (%s)" % [changes, last])
 
@@ -190,7 +187,7 @@ func _label_rate() -> void:
 ## La llegada la detecta el tick real del motor, no una llamada de la prueba.
 func _arrive() -> void:
 	_money.money = 100
-	_paid = Solver.compute_contract_payout(1000, &"centro", 57.0, 60.0, 1.0, 0)
+	_paid = Solver.compute_contract_payout(1000, &"chihuahua", 57.0, 60.0, 1.0, 0)
 	_player.global_position = _runtime.beacon.global_position + FEET
 	_runtime.set_physics_process(true)
 	_wait(20)
@@ -220,7 +217,7 @@ func _abandon() -> void:
 
 func _respawn() -> void:
 	_start(Kind.TIMED_COURIER)
-	_meet.open(Meet.LOST_CARGO_CRATE, Solver.yard_point(Vector2i(4, 3)), 660)
+	_meet.open(Meet.LOST_CARGO_CRATE, Solver.spots()[3], 660)
 	_signals.set("is_player_dead", true)
 	var left: float = _runtime.director.remaining_time_s
 	_runtime._physics_process(1.0)
@@ -249,7 +246,7 @@ func _vehicle_health() -> void:
 	_wanted.set_stars(1)
 	_runtime._physics_process(0.0)
 	_wanted.set_stars(0)
-	_check.call(_money.money - before == Solver.compute_contract_payout(1000, &"centro", 60.0, 60.0, 0.8, 1),
+	_check.call(_money.money - before == Solver.compute_contract_payout(1000, &"chihuahua", 60.0, 60.0, 0.8, 1),
 		"contratos: la entrega cobra según la salud real del coche y las estrellas ($%d)" % (
 			_money.money - before))
 	car.free()

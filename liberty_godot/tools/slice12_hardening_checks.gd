@@ -62,6 +62,12 @@ static func _check_real_chain_explosion(
 	sedan_b.global_position = Vector3(124.5, 1.0, 120.0)
 	await tree.physics_frame
 	await tree.physics_frame
+	_check_chain_damage(sedan_a, sedan_b, check_fn)
+	sedan_a.queue_free()
+	sedan_b.queue_free()
+
+
+static func _check_chain_damage(sedan_a: Node, sedan_b: Node, check_fn: Callable) -> void:
 	var health_a: Node = sedan_a.get_node_or_null("VehicleHealth")
 	var health_b: Node = sedan_b.get_node_or_null("VehicleHealth")
 	var initial_b: float = float(health_b.get("health")) if health_b != null else 0.0
@@ -84,8 +90,6 @@ static func _check_real_chain_explosion(
 		health_b != null and after_b > 0.0 and not bool(health_b.get("_exploded")),
 		"ChainBlast: chain damage attenuates with distance without instant overkill"
 	)
-	sedan_a.queue_free()
-	sedan_b.queue_free()
 
 
 static func _check_molotov_guard(check_fn: Callable) -> void:

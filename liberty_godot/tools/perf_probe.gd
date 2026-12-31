@@ -4,23 +4,16 @@ extends SceneTree
 ##   GODOT --path . -s res://tools/perf_probe.gd [-- --preset=alta] [-- --only=filtro]
 
 const Presets := preload("res://scripts/core/graphics_presets.gd")
-const DISTRICT := "res://scenes/world/district_01.tscn"
-const BUILDER := "res://scripts/world/district_builder.gd"
+const DISTRICT := "res://scenes/world/corridor.tscn"
 const SEDAN := "res://scenes/vehicle/sedan.tscn"
-const WALK_POINT := Vector3(0.0, 1.0, -25.0)
-const CAR_START := Vector3(0.0, 1.0, 250.0)
-const PLAYER_AWAY := Vector3(-150.0, 1.0, 45.0)
-const STREET_EYE := Vector3(0.0, 2.0, 55.0)
-const STREET_LOOK := Vector3(0.0, 1.0, -120.0)
-const AERIAL_EYE := Vector3(0.0, 300.0, 430.0)
+const WALK_POINT := Vector3(16.0, 1.0, 5440.0)
+## Carretera 45: recta libre hacia el norte.
+const CAR_START := Vector3(8.0, 1.0, 2900.0)
+const PLAYER_AWAY := Vector3(40.0, 1.0, 2900.0)
 const WARMUP := 2.0
 const SAMPLE := 8.0
 const DAY_TIME := 120.0
 const NIGHT_TIME := 340.0
-const BLOCKS_PER_COPY := 12
-const COPY_X := 200.0
-const COPY_Z := 150.0
-const STRESS_NAME := "manzanas"
 
 var _steps: Array = []
 var _step := 0
@@ -32,12 +25,10 @@ var _data: Array[Dictionary] = []
 var _district: Node = null
 var _car: VehicleBody3D = null
 var _speed := 0.0
-var _temp: Node3D = null
 var _env: Environment = null
 var _daynight: Node = null
 var _physics_sum := 0.0
 var _physics_count := 0
-var _build_ms := 0.0
 var _preset_id := ""
 
 
@@ -60,11 +51,6 @@ func _initialize() -> void:
 		["sedán a 80 km/h", func() -> void: _setup_car(80.0)],
 		["sedán a 120 km/h", func() -> void: _setup_car(120.0)],
 	]
-	for blocks in [12, 24, 48, 108]:
-		_steps.append(["%d manzanas vistas desde arriba" % blocks,
-			func() -> void: _setup_stress(blocks, false)])
-		_steps.append(["%d manzanas a pie de calle" % blocks,
-			func() -> void: _setup_stress(blocks, true)])
 	for arg in OS.get_cmdline_user_args():
 		if not arg.begins_with("--only="):
 			continue
@@ -140,45 +126,9 @@ func _setup_car(kmh: float) -> void:
 	(_district.get_node("CameraRig") as Node).set_target(_car, false)
 
 
-## Estrés: solo manzanas, sin peatones ni tráfico, en una escena temporal.
-func _setup_stress(blocks: int, street: bool) -> void:
-	_clear_scene()
-	_apply_time(DAY_TIME)
-	var daynight := _day_night()
-	if daynight != null:
-		daynight.set_process(false)
-	_temp = Node3D.new()
-	root.add_child(_temp)
-	var world_env := WorldEnvironment.new(); world_env.environment = _env
-	_temp.add_child(world_env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-60.0, -35.0, 0.0)
-	sun.light_energy = 1.2
-	_temp.add_child(sun)
-	var camera := Camera3D.new()
-	_temp.add_child(camera)
-	if street:
-		camera.look_at_from_position(STREET_EYE, STREET_LOOK)
-	else:
-		camera.look_at_from_position(AERIAL_EYE, Vector3.ZERO)
-	camera.current = true
-	var builder_script: Script = load(BUILDER)
-	var started := Time.get_ticks_usec()
-	for i in int(blocks / BLOCKS_PER_COPY):
-		var builder: Node3D = Node3D.new()
-		builder.set_script(builder_script)
-		builder.position = Vector3(float(i % 3) * COPY_X - COPY_X, 0.0,
-			float(floori(i / 3.0)) * COPY_Z - COPY_Z)
-		_temp.add_child(builder)
-	_build_ms = float(Time.get_ticks_usec() - started) / 1000.0 / float(blocks)
-
-
 func _load_district() -> void:
 	if _district != null:
 		return
-	if _temp != null:
-		_temp.free()
-		_temp = null
 	_district = load(DISTRICT).instantiate()
 	root.add_child(_district)
 	# Diagnóstico: aislar el coste del director de simulación.
@@ -202,7 +152,8 @@ func _load_district() -> void:
 
 ## Diagnóstico: deja los cuerpos quietos en la escena y apaga sus scripts.
 func _apagar_scripts(nodo: Node) -> void:
-	nodo.set_physics_process(false); nodo.set_process(false)
+	nodo.set_physics_process(false)
+	nodo.set_process(false)
 	for hijo in nodo.get_children():
 		if hijo is Node3D and not (hijo is VehicleWheel3D): _apagar_scripts(hijo)
 
@@ -222,12 +173,6 @@ func _day_night() -> Node:
 func _free_car() -> void:
 	if _car != null and is_instance_valid(_car): _car.free()
 	_car = null
-
-
-func _clear_scene() -> void:
-	_free_car()
-	if _temp != null: _temp.free(); _temp = null
-	if _district != null: _district.free(); _district = null
 
 
 func _close_step() -> void:
@@ -270,30 +215,4 @@ func _report() -> void:
 		var ok: bool = row["p99"] <= 16.7 and row["medio"] <= 12.0
 		print("%s %s (p99 %.2f, medio %.2f ms)" % [
 			"CUMPLE   " if ok else "NO CUMPLE", row["nombre"], row["p99"], row["medio"]])
-	var stress: Array[Dictionary] = []
-	for row in _data:
-		if String(row["nombre"]).ends_with(STRESS_NAME): stress.append(row)
-	_block_cost("vista aérea", stress)
-	_block_cost("a pie de calle", _stress_rows("calle"))
-	print("construcción por manzana: %.1f ms (la última escena de estrés)" % _build_ms)
 	print("fin del probe")
-
-
-func _stress_rows(suffix: String) -> Array[Dictionary]:
-	var rows: Array[Dictionary] = []
-	for row in _data:
-		if String(row["nombre"]).ends_with(suffix): rows.append(row)
-	return rows
-
-
-func _block_cost(label: String, rows: Array[Dictionary]) -> void:
-	if rows.size() < 2:
-		return
-	var first: Dictionary = rows[0]
-	var last: Dictionary = rows[rows.size() - 1]
-	var extra := 96.0
-	print("coste por manzana %s: %.3f ms | %.1f dibujos | %.2f MB VRAM | %.2f MB RAM" % [
-		label, (last["medio"] - first["medio"]) / extra,
-		(last["dibujos"] - first["dibujos"]) / extra,
-		(last["vram"] - first["vram"]) / extra,
-		(last["ram"] - first["ram"]) / extra])

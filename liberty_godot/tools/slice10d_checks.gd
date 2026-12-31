@@ -173,7 +173,7 @@ func _check_death() -> void:
 	var peaton = _peaton()
 	_check.call(peaton != null, "hay un peatón caminando para la prueba")
 	if peaton != null:
-		var padre: Node = peaton.get_parent()
+		var padre: Node = _tree.root
 		var antes := _contar_ragdolls(padre)
 		peaton.call("take_damage", 999.0, Vector3.UP * 4.0, false)
 		await _esperar(30)

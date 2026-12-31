@@ -35,7 +35,6 @@ func advance(_delta: float) -> void:
 
 func _run() -> void:
 	run_with_check(_check_cb)
-	await _check_fx_headless_cleanup(_tree, _check_cb)
 	_done = true
 
 
@@ -100,41 +99,3 @@ static func _check_vehicle_input_fuzzer(check_fn: Callable) -> void:
 		not VehicleInputFuzzer.check_vehicle_invariants(Vector3.ZERO, Vector3(150.0, 0.0, 0.0), 1.85),
 		"Fuzzer: rejects unphysical overspeed"
 	)
-
-
-static func _fx_clean(tree: SceneTree, fx_host: Node3D, tracer_script: GDScript) -> bool:
-	var active: Array = tracer_script.get("_active")
-	return fx_host.get_child_count() == 0 and tree.root.get_node_or_null("Explosion") == null and tree.root.get_node_or_null("Tracer") == null and active.is_empty()
-
-
-static func _check_fx_headless_cleanup(tree: SceneTree, check_fn: Callable) -> void:
-	if tree == null:
-		check_fn.call(false, "FXHeadless: SceneTree disponible")
-		return
-	var explosion_script: GDScript = load(EXPLOSION_PATH)
-	var tracer_script: GDScript = load(TRACER_FX_PATH)
-	var impact_script: GDScript = load(IMPACT_FX_PATH)
-	var fx_host := Node3D.new()
-	fx_host.name = "FXTestHost"
-	tree.root.add_child(fx_host)
-	explosion_script.set("headless_test_mode", true)
-	tracer_script.set("headless_test_mode", true)
-	impact_script.set("headless_test_mode", true)
-	explosion_script.call("spawn_effect", fx_host, Vector3(0.0, 2.0, 0.0), 6.0)
-	tracer_script.call("spawn", tree, Vector3.ZERO, Vector3(0.0, 0.0, 12.0))
-	impact_script.call("bullet_impact", fx_host, Vector3.ZERO, Vector3.UP)
-	impact_script.call("sparks", fx_host, Vector3.ZERO, Vector3.UP)
-	var tracer_active: Array = tracer_script.get("_active")
-	check_fn.call(fx_host.get_child_count() == 3 and tree.root.get_node_or_null("Explosion") != null, "FXHeadless: Explosion.spawn_effect and ImpactFX emit real nodes in headless")
-	check_fn.call(tree.root.get_node_or_null("Tracer") != null and tracer_active.size() >= 1, "FXHeadless: TracerFX spawns and tracks active tracer in headless")
-	# Espera por condiciones reales (temporizadores de 2 s): sin asumir un plazo fijo.
-	var waited := 0.0
-	while waited < 4.0 and not _fx_clean(tree, fx_host, tracer_script):
-		await tree.create_timer(0.2, false).timeout
-		waited += 0.2
-	check_fn.call(fx_host.get_child_count() == 0, "FXHeadless: ImpactFX frees all particle emitters after lifetime (%d left)" % fx_host.get_child_count())
-	check_fn.call(_fx_clean(tree, fx_host, tracer_script), "FXHeadless: Explosion and TracerFX clean up all nodes with zero leaks")
-	explosion_script.set("headless_test_mode", false)
-	tracer_script.set("headless_test_mode", false)
-	impact_script.set("headless_test_mode", false)
-	fx_host.queue_free()

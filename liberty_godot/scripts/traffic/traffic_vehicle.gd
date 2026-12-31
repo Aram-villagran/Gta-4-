@@ -43,6 +43,8 @@ const PANIC_SPEED_MULT := 2.2
 const PANIC_DURATION := 8.0
 
 var controlled := false
+## ¿Lo ve la cámara? Lo escribe sim_director.gd a 20 Hz.
+var watched := true
 var drivetrain = Drivetrain.new()
 var reversing := false
 
@@ -99,15 +101,18 @@ func _physics_process(delta: float) -> void:
 		if _player_reference == null:
 			return
 	if has_meta(&"parked") and VehicleAccess.parked(self, _player_reference, Niveles.RADIO[1]): return  # robado y aparcado
+	# A la vista avanza en cada tick, fuera de cuadro los tres juntos en el suyo.
+	var travel := 0.0
 	if PhysicsBubble.is_body_frozen(self):
 		var every: int = Niveles.TICKS[1]
 		if (Engine.get_physics_frames() + get_instance_id()) % every != 0:
-			global_position -= global_transform.basis.z * forward_speed * delta
+			if watched: global_position -= global_transform.basis.z * forward_speed * delta
 			return
+		if watched: travel = delta
 		delta *= every
 	drivetrain.update(_throttle, forward_speed, delta)
 	_follow_route(forward_speed, delta)
-	var kin: bool = PhysicsBubble.tick(self, delta)
+	var kin: bool = PhysicsBubble.tick(self, delta, travel)
 	if _sensor_center.enabled == kin: _sensor_center.enabled = not kin
 	if kin: return
 	_update_state(delta)

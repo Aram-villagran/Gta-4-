@@ -172,15 +172,16 @@ func _check_aim_crouch() -> void:
 	await _esperar(4)
 	var visual := _visual()
 	_check.call(String(visual.call("current_action")) == "crouch", "Ctrl deja el clip de agachado")
+	var armas := _player.find_child("WeaponSystem", true, false)
+	armas.call("select_slot", 0)
 	_raton(MOUSE_BUTTON_RIGHT, true)
 	var arranque := Engine.get_physics_frames()
-	var inicio := Time.get_ticks_msec()
 	var subida := -1.0
 	while Engine.get_physics_frames() - arranque < TICKS_MAX:
 		if String(visual.call("current_action")) != "crouch":
 			break
 		if float(_ik().call("influjo_brazos")) > 0.99:
-			subida = float(Time.get_ticks_msec() - inicio) / 1000.0
+			subida = (Engine.get_physics_frames() - arranque) / 60.0
 			break
 		await _tree.process_frame
 	_check.call(String(visual.call("current_action")) == "crouch", "apuntar agachado mantiene el clip")
@@ -189,6 +190,7 @@ func _check_aim_crouch() -> void:
 	await _esperar(20)
 	_check.call(float(_ik().call("influjo_brazos")) < 0.1,
 		"al dejar de apuntar los brazos vuelven a la pose")
+	armas.call("select_slot", -1)
 	_player.call("toggle_crouch")
 	await _esperar(4)
 

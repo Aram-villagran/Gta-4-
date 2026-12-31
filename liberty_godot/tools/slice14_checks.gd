@@ -5,6 +5,7 @@ extends Node
 ## (< 60 m) reacciona.
 
 const PB := preload("res://scripts/vehicle/physics_bubble.gd")
+const Niveles := preload("res://scripts/world/sim_levels.gd")
 const PK := preload("res://scripts/pedestrian/ped_kinematics.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const CAR_UP := 600.0
@@ -64,10 +65,10 @@ func _run() -> void:
 	_check.call(alive.is_empty(), "los %d nodos creados están liberados (vivos: %d)" % [_made.size(), alive.size()])
 	_done = true
 
-## [140] Congelación cinemática fuera de 55 m y ciclos sin NaN.
+## [140] Congelación cinemática fuera de 60 m y ciclos sin NaN.
 func _bubble() -> VehicleBody3D:
 	print("[140] 5C: PhysicsBubble congela fuera de la burbuja sin NaN")
-	_check.call(is_equal_approx(sqrt(PB.BUBBLE_RADIUS_SQ), 55.0) and is_equal_approx(sqrt(PB.EXIT_RADIUS_SQ), 60.0), "la burbuja entra a 55 m y sale a 60 m (histéresis)")
+	_check.call(Niveles.ring_for(59.0, 0) == 0 and Niveles.ring_for(61.0, 0) == 1 and Niveles.ring_for(59.0, 1) == 1, "el anillo completo llega a 60 m, con histéresis al volver")
 	var near := _player.global_position + Vector3(0.0, NEAR_UP, 0.0)
 	_floor(_far())
 	_floor(near)
@@ -141,10 +142,10 @@ func _preserved(car: VehicleBody3D) -> void:
 	PB.release(car)
 	_check.call(ok and not car.freeze and car.collision_mask == mask and not PB.is_body_frozen(car), "release() devuelve física rígida y máscara")
 
-## [143] Peatón: analítico fuera de 45 m; move_and_slide al volver o en pánico.
+## [143] Peatón: analítico fuera de 60 m; move_and_slide al volver o en pánico.
 func _peds() -> void:
-	print("[143] 5C: PedKinematics analítico fuera de 45 m")
-	_check.call(is_equal_approx(sqrt(PK.PED_BUBBLE_SQ), 45.0) and is_equal_approx(sqrt(PK.PED_BUBBLE_EXIT_SQ), 50.0), "la burbuja de peatones entra a 45 m y sale a 50 m")
+	print("[143] 5C: PedKinematics analítico fuera de 60 m")
+	_check.call(Niveles.RADIO[0] == 60.0 and Niveles.RADIO[1] == 250.0 and Niveles.RADIO[2] == 750.0, "peatones y coches comparten los anillos de 60, 250 y 750 m")
 	var script := GDScript.new()
 	script.source_code = PED_SRC
 	script.reload()
@@ -169,6 +170,10 @@ func _peds() -> void:
 		exact = exact and (d - Vector3(PED_V.x, 0.0, PED_V.z) * _dt).length() < 0.001 and ped.velocity.y == 0.0
 	_check.call(analytic, "a %.0f m se mueve en analítico 5 frames seguidos" % PED_UP)
 	_check.call(exact, "el avance analítico es velocidad × delta en XZ, sin gravedad")
+	await _ped_wakes(ped, col)
+
+
+func _ped_wakes(ped: CharacterBody3D, col: CollisionShape3D) -> void:
 	ped.set("_state", "flee")
 	var panic: bool = await _ped_step(ped) and ped.is_on_floor() and not col.disabled
 	ped.set("_state", "walk")

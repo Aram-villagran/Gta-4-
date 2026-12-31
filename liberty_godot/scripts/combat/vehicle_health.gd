@@ -39,7 +39,8 @@ func _process(delta: float) -> void:
 		if _explosion_timer <= 0.0:
 			_explode()
 
-	_toggle_effects()
+	if health < SMOKE_THRESHOLD or _smoke_particles.emitting or _fire_particles.emitting:
+		_toggle_effects()
 
 func _create_effects() -> void:
 	# Humo negro

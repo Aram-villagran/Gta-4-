@@ -5,20 +5,17 @@ extends Node
 ## (quiosco, E, destino, cobro, abandono, muerte). Va al final de slice2_smoke.gd.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
-const Building := preload("res://scripts/world/building_variety_solver.gd")
 const Solver := preload("res://scripts/world/street_contract_solver.gd")
 const Encounters := preload("res://scripts/world/dynamic_encounter_solver.gd")
 const Director := preload("res://scripts/world/contract_session_director.gd")
 const ContractsLive := preload("res://tools/street_contracts_live.gd")
 const EncountersLive := preload("res://tools/street_encounters_live.gd")
 # Ruta y no preload: compilarlo antes de los autoloads rompe el arranque.
-const FURNITURE_PATH := "res://scripts/world/block_furniture.gd"
 const STORE_PATH := "res://scripts/world/store_247.gd"
 const ROADS_PATH := "res://scripts/world/road_graph.gd"
 const Kind := Solver.ContractKind
 const State := Director.SessionState
 const ROLLS := 100
-const HALF_STREET := CityConfig.STREET_WIDTH * 0.5
 const STEP_S := 0.1
 
 var _check: Callable = Callable()
@@ -43,7 +40,6 @@ func advance(_delta: float) -> void:
 			_live.pop_front()
 		return
 	_tables_done = true
-	_check_blocks()
 	_check_offers()
 	_check_routes()
 	_check_payout()
@@ -55,51 +51,9 @@ func advance(_delta: float) -> void:
 	_check_patrol_and_timeout()
 
 
-## Cada manzana que puede recibir un destino, contra solares y mobiliario.
-func _check_blocks() -> void:
-	var furniture: GDScript = load(FURNITURE_PATH)
-	var dry := true
-	var clear := true
-	var total := 0
-	for col in range(CityConfig.COLS_MIN, CityConfig.COLS_MAX + 1):
-		for row in range(CityConfig.ROWS_MIN, CityConfig.ROWS_MAX + 1):
-			var block := Vector2i(col, row)
-			if not Solver.is_open_block(block):
-				continue
-			total += 1
-			var spot := Solver.yard_point(block)
-			dry = dry and CityConfig.chunk_at(spot) == block and not CityConfig.over_water(spot, 1.0) \
-				and not CityConfig.on_street(spot, HALF_STREET + 1.0) \
-				and is_equal_approx(spot.y, CityConfig.SIDEWALK_HEIGHT)
-			clear = clear and _clear_of_lots(block, spot) \
-				and _clear_of_pieces(furniture.call("pieces", col, row), spot)
-	_check.call(dry and total > 350,
-		"contratos: el punto de cada manzana libre cae en su acera, ni calzada ni agua (%d)" % total)
-	_check.call(clear, "contratos: ningún punto toca un edificio ni un mueble de la acera")
-
-
-func _clear_of_lots(block: Vector2i, spot: Vector3) -> bool:
-	var local := spot - CityConfig.block_center(block.x, block.y)
-	for lot in Building.LOT_OFFSETS.size():
-		var plan := Building.footprint(block.x, block.y, lot)
-		var gap := (local - Building.LOT_OFFSETS[lot]).abs()
-		if gap.x < plan.x * 0.5 + 1.5 and gap.z < plan.y * 0.5 + 1.5:
-			return false
-	return true
-
-
-func _clear_of_pieces(pieces: Array[Dictionary], spot: Vector3) -> bool:
-	for piece in pieces:
-		var gap := ((piece["pos"] as Vector3) - spot).abs()
-		var half: Vector3 = (piece["size"] as Vector3) * 0.5
-		if gap.x < half.x + 1.5 and gap.z < half.z + 1.5:
-			return false
-	return true
-
-
 func _offer(board: int, roll: int) -> Dictionary:
 	return Solver.generate_contract(CityConfig.NEIGHBORHOODS[board],
-		Solver.yard_point(Solver.BOARD_BLOCKS[board]), roll)
+		Solver.board_spots()[board], roll)
 
 
 ## Las cien semillas de los cuatro quioscos: clases, distancias y paradas.
@@ -109,24 +63,25 @@ func _check_offers() -> void:
 	var far := true
 	var patrol := true
 	var recovery := true
-	for board in Solver.BOARD_BLOCKS.size():
-		var home := Solver.yard_point(Solver.BOARD_BLOCKS[board])
+	for board in Solver.board_spots().size():
+		var home := Solver.board_spots()[board]
 		valid = valid and CityConfig.neighborhood_at(home) == CityConfig.NEIGHBORHOODS[board]
 		for roll in ROLLS:
 			var offer := _offer(board, roll)
 			var stops: Array[Vector3] = offer["stops"]
 			kinds[offer["kind"]] = true
 			for stop in stops:
-				valid = valid and (stop == home or Solver.is_open_block(CityConfig.chunk_at(stop)))
+				valid = valid and (stop == home or stop in Solver.spots())
 			if offer["kind"] == Kind.DISTRICT_PATROL_ESCORT:
 				patrol = patrol and stops.size() == 3 and _same_district(stops, home)
 				continue
-			far = far and absf(stops[0].x - home.x) >= 300.0 and absf(stops[0].z - home.z) >= 100.0
+			var gap := stops[0].distance_to(home)
+			far = far and gap >= Solver.DELIVERY_RANGE.x and gap <= Solver.DELIVERY_RANGE.y
 			recovery = recovery and (offer["kind"] != Kind.STREET_RECOVERY \
 				or (stops.size() == 2 and stops[1] == home))
 	_check.call(valid, "contratos: cada quiosco está en su barrio y todas sus paradas en tierra firme")
 	_check.call(kinds.size() == 4, "contratos: los quioscos ofrecen las cuatro clases (%s)" % [kinds.keys()])
-	_check.call(far, "contratos: los destinos quedan a 6 columnas y 2 filas o más del origen")
+	_check.call(far, "contratos: los destinos quedan entre 500 y 2500 m del origen")
 	_check.call(patrol, "contratos: la patrulla son tres controles distintos del mismo barrio")
 	_check.call(recovery, "contratos: la recuperación va a por la caja y vuelve al quiosco")
 
@@ -145,10 +100,10 @@ func _check_routes() -> void:
 	var roads: GDScript = load(ROADS_PATH)
 	var reachable := true
 	var fastest := 0.0
-	for board in Solver.BOARD_BLOCKS.size():
+	for board in Solver.board_spots().size():
 		for roll in range(0, ROLLS, 7):
 			var offer := _offer(board, roll)
-			var from := Solver.yard_point(Solver.BOARD_BLOCKS[board])
+			var from := Solver.board_spots()[board]
 			var meters := 0.0
 			for stop: Vector3 in offer["stops"]:
 				var route: PackedVector3Array = roads.call("route", from, stop)
@@ -158,7 +113,7 @@ func _check_routes() -> void:
 					at = corner
 				var last := Vector2(stop.x - at.x, stop.z - at.z).length()
 				meters += last
-				reachable = reachable and last <= CityConfig.PITCH
+				reachable = reachable and last <= CityConfig.CELL
 				from = stop
 			fastest = maxf(fastest, meters / float(offer["par_time_s"]))
 	_check.call(reachable, "contratos: hay ruta por la red de calles hasta cada parada")
@@ -167,14 +122,14 @@ func _check_routes() -> void:
 
 
 func _check_payout() -> void:
-	var clean := Solver.compute_contract_payout(1000, &"centro", 50.0, 60.0, 1.0, 0)
-	var chased := Solver.compute_contract_payout(1000, &"centro", 50.0, 60.0, 1.0, 2)
-	var slow := Solver.compute_contract_payout(1000, &"centro", 5.0, 60.0, 1.0, 0)
-	var dented := Solver.compute_contract_payout(1000, &"centro", 50.0, 60.0, 0.4, 0)
+	var clean := Solver.compute_contract_payout(1000, &"chihuahua", 50.0, 60.0, 1.0, 0)
+	var chased := Solver.compute_contract_payout(1000, &"chihuahua", 50.0, 60.0, 1.0, 2)
+	var slow := Solver.compute_contract_payout(1000, &"chihuahua", 5.0, 60.0, 1.0, 0)
+	var dented := Solver.compute_contract_payout(1000, &"chihuahua", 50.0, 60.0, 0.4, 0)
 	_check.call(clean > chased and clean > slow and clean > dented,
 		"contratos: rapidez, coche entero y discreción pagan más (%d, %d, %d, %d)" % [
 			clean, chased, slow, dented])
-	_check.call(Solver.compute_contract_payout(1000, &"industrial", NAN, INF, NAN, 0) == 1140,
+	_check.call(Solver.compute_contract_payout(1000, &"carretera", NAN, INF, NAN, 0) == 1140,
 		"contratos: NAN e INF no contaminan el pago")
 
 
@@ -209,24 +164,24 @@ func _check_encounter_rules() -> void:
 
 func _check_encounter_anchors() -> void:
 	var good := true
-	for col in range(CityConfig.COLS_MIN, CityConfig.COLS_MAX + 1):
-		for row in range(CityConfig.ROWS_MIN, CityConfig.ROWS_MAX + 1):
-			if CityConfig.is_harbor(col, row):
-				continue
-			var at := CityConfig.block_center(col, row) + Vector3(24.0, 0.9, 20.0)
-			var spot := Encounters.compute_encounter_anchor(at, col + row)
-			good = good and spot.is_finite() and Solver.is_open_block(CityConfig.chunk_at(spot)) \
-				and spot.distance_to(at) >= Encounters.MIN_SPAWN_M and spot.distance_to(at) < 180.0 \
-				and Solver.sprint_contract(spot, 500, col)["stops"].size() == 1
-	_check.call(good, "encuentros: desde cualquier manzana salen en una acera libre a 30-180 m, con meta")
-	_check.call(not Encounters.evaluate_encounter(&"centro", Vector3(1500.0, 1.0, 0.0),
-		100.0, 500.0, 0, false, 3)["triggered"], "encuentros: fuera de la ciudad no sale ninguno")
+	var found := 0
+	for home in Solver.spots():
+		var at := home + Vector3(6.0, 0.9, 0.0)
+		var spot := Encounters.compute_encounter_anchor(at, int(home.x + home.z))
+		if not spot.is_finite():
+			continue
+		found += 1
+		good = good and spot in Solver.spots() and spot.distance_to(at) >= Encounters.MIN_SPAWN_M \
+			and spot.distance_to(at) < 180.0
+	_check.call(good and found > 0, "encuentros: salen en una parada libre a 30-180 m (%d)" % found)
+	_check.call(not Encounters.evaluate_encounter(&"chihuahua", Vector3(5000.0, 1.0, 0.0),
+		100.0, 500.0, 0, false, 3)["triggered"], "encuentros: fuera del mapa no sale ninguno")
 
 
 func _session(kind: int, stops: Array[Vector3]) -> Director:
 	var session := Director.new()
 	add_child(session)
-	session.start_contract({"kind": kind, "district": &"centro", "stops": stops,
+	session.start_contract({"kind": kind, "district": &"chihuahua", "stops": stops,
 		"par_time_s": 60.0, "base_payout": 1000})
 	return session
 

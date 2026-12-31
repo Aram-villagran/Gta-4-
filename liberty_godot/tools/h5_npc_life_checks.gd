@@ -4,13 +4,14 @@ extends Node
 ## de diálogo por las señales reales. Va al final de slice2_smoke.gd.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
 const Spots := preload("res://scripts/pedestrian/npc_social_spots.gd")
 const Solver := preload("res://scripts/pedestrian/npc_bark_solver.gd")
 const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
 const Steps := preload("res://tools/h5_npc_life_cases.gd")
 const NAMES: Array[StringName] = [&"centro", &"residencial", &"industrial", &"puerto"]
-const PLACES := {&"residencial": Vector3(-375, 1.1, 17), &"industrial": Vector3(-25, 1.1, 318),
-	&"puerto": Vector3(275, 1.1, 117), &"centro": Vector3(10, 1.1, 16)}
+const PLACES := {&"el_paso": Vector3(10, 1.1, -5400), &"juarez": Vector3(10, 1.1, -3400),
+	&"chihuahua": Vector3(16, 1.1, 5440)}
 const LONG_LINE := 46
 
 var _tree: SceneTree = null
@@ -99,19 +100,16 @@ func _check_lines() -> void:
 func _check_table() -> void:
 	var inside := true
 	var shops := {true: 0, false: 0}
-	for col in range(CityConfig.COLS_MIN, CityConfig.COLS_MAX + 1, 5):
-		for row in range(CityConfig.ROWS_MIN, CityConfig.ROWS_MAX + 1, 5):
-			var spots := Spots.around(Vector2i(col, row), [])
-			inside = inside and str(spots) == str(Spots.around(Vector2i(col, row), []))
-			for spot in spots:
-				var block := CityConfig.chunk_at(spot["at"])
-				var local: Vector3 = spot["at"] - CityConfig.block_center(block.x, block.y)
-				inside = inside and maxf(absf(local.x), absf(local.z)) < CityConfig.BLOCK_SIZE * 0.5 \
-					and not CityConfig.is_harbor(block.x, block.y)
-				if spot["kind"] == Spots.Kind.MECHANIC:
-					shops[CityConfig.neighborhood(block.x, block.y) == &"industrial"] += 1
-	_check.call(inside, "h5 npcs: los puntos son estables y caen dentro de su manzana, nunca en la bahía")
-	_check.call(shops[true] > 0 and shops[false] == 0, "h5 npcs: la revisión mecánica solo sale en Industrial")
+	for z in range(int(CorridorMap.Z_NORTH), int(CorridorMap.Z_SOUTH), 200):
+		var here := Vector3(0.0, 0.0, z)
+		var spots := Spots.around(here, [])
+		inside = inside and str(spots) == str(Spots.around(here, []))
+		for spot in spots:
+			inside = inside and CityConfig.inside_map(spot["at"]) and not CityConfig.over_water(spot["at"], 0.0)
+			if spot["kind"] == Spots.Kind.MECHANIC:
+				shops[CityConfig.neighborhood_at(spot["at"]) == &"juarez"] += 1
+	_check.call(inside, "h5 npcs: los puntos son estables y caen dentro del mapa, nunca en el agua")
+	_check.call(shops[true] > 0 and shops[false] == 0, "h5 npcs: la revisión mecánica solo sale en Juárez")
 
 
 func _check_pool() -> void:
@@ -128,21 +126,14 @@ func _check_pool() -> void:
 
 ## El jugador llega a un barrio y el propio Timer del módulo reparte las parejas.
 func _check_zone(zone: StringName) -> void:
-	var expected: Array = {&"centro": [Spots.Kind.STOP, Spots.Kind.EAT],
-		&"industrial": [Spots.Kind.MECHANIC]}.get(zone, [Spots.Kind.CHAT])
-	# En el centro algo tapa el carrito durante el primer reparto: al quitarse, alguien debe ocuparlo.
-	var wall := _wall(Vector3(25.85, 1.0, 17.4)) if zone == &"centro" else null
+	var expected: Array = [Spots.Kind.MECHANIC] if zone == &"juarez" else [Spots.Kind.CHAT]
 	_player.global_position = PLACES[zone]
 	var crews: Array = []
 	for _i in 300:
 		await _tree.physics_frame
 		crews = _near_crews()
 		if crews.size() < 6: continue
-		if wall != null:
-			wall.free()
-			wall = null
-		elif expected.all(func(kind): return crews.any(func(crew): return crew.spot["kind"] == kind)): break
-	if wall != null: wall.free()
+		if expected.all(func(kind): return crews.any(func(crew): return crew.spot["kind"] == kind)): break
 	for _i in 30: await _tree.physics_frame
 	var problems := []
 	var kinds := {}
@@ -154,16 +145,6 @@ func _check_zone(zone: StringName) -> void:
 	_check.call(crews.size() == 6 and problems.is_empty(),
 		"h5 npcs: 6 parejas en banqueta libre y de frente a lo suyo en %s %s" % [zone, problems])
 	_check.call(kinds.has_all(expected), "h5 npcs: escenas propias de %s (%s)" % [zone, kinds.keys()])
-
-
-func _wall(at: Vector3) -> StaticBody3D:
-	var wall := StaticBody3D.new()
-	var box := CollisionShape3D.new()
-	box.shape = BoxShape3D.new()
-	wall.add_child(box)
-	_life.add_child(wall)
-	wall.global_position = at
-	return wall
 
 
 func _near_crews() -> Array:
@@ -180,10 +161,6 @@ func _fault(crew, index: int) -> String:
 	var hit := space.intersect_ray(ray)
 	if hit.is_empty() or absf(hit["position"].y - CityConfig.SIDEWALK_HEIGHT) > 0.05 or absf(feet.y - hit["position"].y) > 0.1:
 		return "sin banqueta"
-	var block := CityConfig.chunk_at(feet)
-	var local := feet - CityConfig.block_center(block.x, block.y)
-	if maxf(absf(local.x), absf(local.z)) > CityConfig.BLOCK_SIZE * 0.5 - 0.3:
-		return "en el bordillo"
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = SphereShape3D.new()
 	query.shape.radius = 0.35

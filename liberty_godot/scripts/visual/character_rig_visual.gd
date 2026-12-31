@@ -249,10 +249,10 @@ func _actualizar_lod() -> void:
 	var d := global_position.distance_to(p.global_position) if p != null else 0.0
 	_lod = RigLod.nivel(self, d, _action.is_empty())
 	_lod_t = RigLod.arranque(_lod, d)
+	RigLod.sombra(self, d)
 	if _action.is_empty(): _tree.active = d <= SimLevels.RANGO_SIMPLIFICADO and not _tree_off
 func _tick_action(delta: float) -> void:
-	if _action_left <= 0.0:
-		return
+	if _action_left <= 0.0: return
 	_action_left -= delta
 	if _action_left <= 0.0:
 		_release_action()

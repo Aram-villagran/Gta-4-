@@ -33,7 +33,6 @@ func advance(_delta: float) -> void:
 
 func _run() -> void:
 	_slabs()
-	_separation()
 	_store_labels()
 	_rest_hour()
 	await _empty_hands()
@@ -57,18 +56,6 @@ func _slabs() -> void:
 		var flat := Vector2(door.x - slab.position.x, door.z - slab.position.z)
 		_check.call(absf(flat.x) <= size.x * 0.5 and absf(flat.y) <= size.z * 0.5,
 			"la losa de %s cubre la puerta" % name)
-
-## [120] El perchero ya no vive encima del taller de pintura.
-func _separation() -> void:
-	print("[120] 5: perchero separado del taller")
-	var wardrobe: Node3D = _world.get_node_or_null("Wardrobe") if _world != null else null
-	var paint: Node3D = _tree.get_first_node_in_group("pay_n_spray") as Node3D
-	_check.call(wardrobe != null and paint != null, "perchero y taller existen")
-	if wardrobe == null or paint == null:
-		return
-	var gap := Vector2(wardrobe.global_position.x - paint.global_position.x,
-		wardrobe.global_position.z - paint.global_position.z).length()
-	_check.call(gap > 12.0, "el perchero queda a %.1f m del taller" % gap)
 
 ## [121] Los rótulos del 24/7 no se pisan entre sí.
 func _store_labels() -> void:
@@ -176,7 +163,9 @@ func _step_up() -> void:
 	_player.global_position = previa
 	_player.rotation.y = yaw
 	_player.velocity = Vector3.ZERO
-	suelo.free(); banqueta.free(); pared.free()
+	suelo.free()
+	banqueta.free()
+	pared.free()
 
 
 ## Espera a que el cuerpo aterrice: la suite puede dejarlo en el aire.

@@ -1,6 +1,6 @@
 extends Node
 ## Ciclo de vida de coches, ragdolls y efectos fuera del streaming: nada se daña por
-## congelarlo o recolocarlo, y los efectos se liberan aunque muera quien los creó.
+## congelarlo o recolocarlo. Los efectos viven en FxPool y ya no crean nodos sueltos.
 ## Hallazgos en docs/architecture_stability_audit.md.
 
 const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
@@ -43,7 +43,7 @@ func advance(_delta: float) -> void:
 	_check_ragdoll_bleed()
 	_check_frozen_car()
 	_check_parking_brake()
-	await _check_orphan_effects()
+	_check_fixed_cars()
 	await _check_water()
 	await _check_garage()
 	_traffic.thaw()
@@ -111,7 +111,7 @@ func _check_parking_brake() -> void:
 
 
 ## La luz y el trazo cuelgan de la raíz: deben irse aunque su autor desaparezca.
-func _check_orphan_effects() -> void:
+func _check_fixed_cars() -> void:
 	var block = load(ROADBLOCK_PATH).new()
 	_district.add_child(block)
 	block.global_position = YARD
@@ -123,16 +123,7 @@ func _check_orphan_effects() -> void:
 			and not car.is_in_group("traffic") and not _access.can_board(car)
 	_check.call(fixed and block.cruiser_count() == 2 and race.racer_count() == 3,
 		"ciclo de vida: parrilla y control policial siguen fijos, sin IA ni abordaje")
-	var before := _tree.root.get_child_count()
-	var car := _car(YARD)
-	car.get_node("VehicleHealth")._spawn_explosion_visual(YARD)
-	block._officers[0]._spawn_shot_tracer(YARD, YARD + Vector3.UP)
-	var effects := _tree.root.get_children().slice(before)
-	car.free()
 	block.free()
-	await _tree.create_timer(3.0).timeout
-	_check.call(effects.size() == 3 and effects.all(func(node) -> bool: return not is_instance_valid(node)),
-		"ciclo de vida: luz, humo y trazo se liberan sin su autor (%d nodos)" % effects.size())
 
 
 ## El chorro apaga el coche sin destruirlo con su propio empuje.

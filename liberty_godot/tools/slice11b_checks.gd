@@ -61,8 +61,8 @@ func _traffic_merge() -> void:
 		"el sedán de tráfico se dibuja con %d mallas" % meshes.size())
 	var body := car.get_node_or_null("BodyShell") as MeshInstance3D
 	_check.call(body != null and body.mesh != null \
-		and body.mesh.get_surface_count() >= 8,
-		"la carrocería agrupa sus piezas en superficies por material")
+		and body.mesh.get_surface_count() == 1,
+		"la carrocería curva es una sola malla de una superficie")
 	var chassis := car.get_node_or_null("Chassis") as MeshInstance3D
 	_check.call(chassis != null and chassis.mesh is BoxMesh,
 		"el chasis sigue siendo la caja que miden los extras")

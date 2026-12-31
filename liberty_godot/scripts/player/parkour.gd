@@ -15,13 +15,13 @@ const CLIMB_MIN_HEIGHT := 0.35; const CLIMB_MAX_HEIGHT := 1.75
 const CLIMB_SPEED := 6.2; const CLIMB_IMPULSE := 0.9; const CLIMB_DURATION := 0.5
 const AUTO_CLIMB_INTERVAL := 0.2; const SLIDE_REACH := 1.1
 const SLIDE_MIN_SPEED := 4.0; const SLIDE_FORWARD := 3.5; const SLIDE_UP := 2.2
-const SLIDE_DURATION := 0.6
+const SLIDE_DURATION := 0.6; const LADDER_VIEW := 150.0
 
 var _player: CharacterBody3D = null; var _metal: StandardMaterial3D = null
 var _ladders: Array = []; var _ladder_nodes: Array = []; var _climb_height := 0.0
 var _climb_normal := Vector3.ZERO; var _auto_timer := 0.0
 var _climb_timer := 0.0; var _slide_timer := 0.0
-var _climbing := false; var _sliding := false
+var _climbing := false; var _sliding := false; var _frame := SurfaceTool.new()
 var _slide_vehicle = null; var _ladder_index := -1
 var _ray_query := PhysicsRayQueryParameters3D.new()  # reutilizada en cada rayo
 
@@ -224,12 +224,16 @@ func _build_ladder(index: int, base: Vector3, outward: Vector3,
 	host.add_child(body)
 	body.global_position = base
 	var width_axis := outward.cross(Vector3.UP).normalized()
+	_frame.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side in [-1.0, 1.0]:
-		_add_box(body, "Stringer", Vector3(0.07, LADDER_TOP_LOCAL, 0.07),
+		_add_box(body, Vector3(0.07, LADDER_TOP_LOCAL, 0.07),
 			width_axis * side * 0.72 + Vector3.UP * LADDER_TOP_LOCAL * 0.5)
 	_build_rungs(body, width_axis)
 	for level in LANDING_HEIGHTS:
 		_build_landing(body, width_axis, outward, level)
+	var frame := MeshInstance3D.new()
+	frame.name = "Frame"; frame.mesh = _frame.commit()
+	frame.material_override = _metal; frame.visibility_range_end = LADDER_VIEW; body.add_child(frame)
 	_ladders.append({"index": index, "base": base, "roof": roof,
 		"outward": outward, "node": body}); _ladder_nodes.append(body)
 
@@ -245,6 +249,7 @@ func _build_rungs(parent: Node3D, width_axis: Vector3) -> void:
 			Transform3D(Basis(), Vector3.UP * (0.5 + float(i) * RUNG_SPACING)))
 	var instance := MultiMeshInstance3D.new()
 	instance.name = "Rungs"; instance.multimesh = rungs
+	instance.visibility_range_end = LADDER_VIEW
 	instance.material_override = _metal; parent.add_child(instance)
 
 ## Rellano partido en dos bandejas para dejar libre el carril de la escalera.
@@ -255,7 +260,7 @@ func _build_landing(parent: Node3D, width_axis: Vector3, outward: Vector3,
 	for side in [-1.0, 1.0]:
 		var center: Vector3 = outward * (LANDING_DEPTH * 0.5 + 0.05) \
 			+ width_axis * side * offset + Vector3.UP * (level - 0.06)
-		_add_box(parent, "Landing", size, center, true)
+		_add_box(parent, size, center, true)
 		_build_railing(parent, width_axis, outward, level, side)
 
 func _build_railing(parent: Node3D, width_axis: Vector3, outward: Vector3,
@@ -264,26 +269,21 @@ func _build_railing(parent: Node3D, width_axis: Vector3, outward: Vector3,
 	var inner := LADDER_GAP * 0.5 + 0.02
 	var outer := LADDER_GAP * 0.5 + LANDING_WIDTH - 0.02
 	for edge in [inner, outer]:
-		_add_box(parent, "Post", Vector3(0.06, 1.0, 0.06),
+		_add_box(parent, Vector3(0.06, 1.0, 0.06),
 			outward * (LANDING_DEPTH + 0.05) + width_axis * side * edge
 			+ Vector3.UP * (level + 0.5))
-	_add_box(parent, "TopRail", _oriented_size(width_axis, LANDING_WIDTH, 0.06, 0.06),
+	_add_box(parent, _oriented_size(width_axis, LANDING_WIDTH, 0.06, 0.06),
 		outward * (LANDING_DEPTH + 0.05) + width_axis * side * middle
 		+ Vector3.UP * rail_y)
-	_add_box(parent, "SideRail", _oriented_size(width_axis, 0.06, 0.06, LANDING_DEPTH),
+	_add_box(parent, _oriented_size(width_axis, 0.06, 0.06, LANDING_DEPTH),
 		outward * (LANDING_DEPTH * 0.5 + 0.05) + width_axis * side * outer
 		+ Vector3.UP * rail_y)
 
-## Caja de malla y, si se pide, su colisionador en la capa de mundo.
-func _add_box(parent: Node3D, box_name: String, size: Vector3,
+## Suma una caja a la malla única de la escalera y, si se pide, su colisionador.
+func _add_box(parent: Node3D, size: Vector3,
 		position3: Vector3, collide := false) -> void:
-	var instance := MeshInstance3D.new()
-	instance.name = box_name
 	var mesh := BoxMesh.new(); mesh.size = size
-	instance.mesh = mesh
-	instance.material_override = _metal
-	instance.position = position3
-	parent.add_child(instance)
+	_frame.append_from(mesh, 0, Transform3D(Basis(), position3))
 	if not collide:
 		return
 	var collision := CollisionShape3D.new(); var shape := BoxShape3D.new()

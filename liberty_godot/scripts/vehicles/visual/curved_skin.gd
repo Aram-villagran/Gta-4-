@@ -14,8 +14,10 @@ const DETAILS := "BezierShell"
 const FAR := "FarBody"
 const SHADOW := "ShadowBody"
 ## Metros a los que un coche pasa a dibujarse con una llamada.
-const FAR_FROM := 40.0
+const FAR_FROM := 25.0
 const FAR_MARGIN := 2.0
+## Metros a partir de los que su sombra ya no se distingue.
+const SHADOW_TO := 45.0
 ## Nodos que llevan la pintura del coche.
 const SKINNED: Array[NodePath] = [^"BezierShell", ^"BodyShell", ^"FarBody"]
 
@@ -37,6 +39,7 @@ static func mount(body: Node3D, shell: MeshInstance3D, spec: Dictionary, paint: 
 	var shadow := _child(body, SHADOW, parts[2])
 	shadow.set_surface_override_material(0, paint)
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	shadow.visibility_range_end = SHADOW_TO
 
 
 ## Rueda de una pieza con el nombre que leen los extras y las pruebas.

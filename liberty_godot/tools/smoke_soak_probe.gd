@@ -5,7 +5,7 @@ extends SceneTree
 ## across runs, and supports --runs <N>, --suite <name>, and --json.
 
 const DEFAULT_RUNS: int = 15
-const EXPECTED_FULL_CHECKS: int = 1239
+const SMOKE: String = "res://tools/slice2_smoke.gd"
 
 
 func _init() -> void:
@@ -65,7 +65,7 @@ func _parse_args() -> Dictionary:
 func _smoke_args(suite_filter: String) -> PackedStringArray:
 	var project_path: String = ProjectSettings.globalize_path("res://")
 	var args: PackedStringArray = PackedStringArray([
-		"--path", project_path, "--headless", "--script", "res://tools/slice2_smoke.gd"
+		"--path", project_path, "--headless", "--fixed-fps", "60", "--script", SMOKE
 	])
 	if not suite_filter.is_empty():
 		args.append("--")
@@ -89,7 +89,7 @@ func _execute_single_run(run_idx: int, total_runs: int,
 	var failed_lines: Array[String] = parsed["failed_lines"]
 	var count_ok: bool = true
 	if suite_filter.is_empty() and check_count > 0:
-		count_ok = (check_count == EXPECTED_FULL_CHECKS)
+		count_ok = (check_count == int(load(SMOKE).EXPECTED_CHECKS))
 	var ok: bool = (exit_code == 0) and failed_lines.is_empty() and count_ok
 
 	if not quiet:

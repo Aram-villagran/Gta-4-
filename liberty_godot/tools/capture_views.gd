@@ -3,7 +3,7 @@ extends SceneTree
 ## Se ejecuta EN VENTANA (necesita render), nunca con --headless:
 ##   GODOT --path . -s res://tools/capture_views.gd
 
-const DISTRICT := "res://scenes/world/district_01.tscn"
+const DISTRICT := "res://scenes/world/corridor.tscn"
 ## Carpeta de usuario del proyecto: la ruta absoluta sale en el resumen final.
 const SHOTS_DIR := "user://shots"
 const DAY_TIME := 120.0

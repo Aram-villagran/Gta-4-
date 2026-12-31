@@ -30,6 +30,7 @@ var _hub: Node = null
 var _talker: Node = null
 var _race = null
 var _arcs = null
+var _aside: Array[Node] = []
 
 
 func _init(tree: SceneTree, district: Node, check_cb: Callable) -> void:
@@ -49,6 +50,7 @@ func _init(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 		"health": _player.health, "armor": _player.armor, "active": _player.active}
 	_traffic.freeze(_tree)
 	_wanted.clear_wanted()
+	_race.remove_from_group(&"interactables")  # su salida está en la de Nacho
 	_talker.remove_from_group(&"interactables")  # un peatón cercano taparía el aviso
 	_player.set_physics_process(false)
 	_player.active = true
@@ -76,6 +78,10 @@ func _restore() -> void:
 	for use: StringName in [ERRAND, &"trabajo", &"prueba"]:
 		_arcs.pool.retire(use)
 	_race.set_night_override(null)
+	for car in _aside:
+		if is_instance_valid(car):
+			car.add_to_group(&"vehicles")
+	_race.add_to_group(&"interactables")
 	_talker.add_to_group(&"interactables")
 	_player.set_physics_process(true)
 	_player.health = _saved["health"]
@@ -115,9 +121,20 @@ func _press_e() -> void:
 ## Con esa reputación, acepta el encargo que toque con E y 100 $ en el bolsillo.
 func _accept(id: StringName, reputation: int) -> void:
 	_arcs.restore_state({String(id): reputation})
+	_clear_bay(id)
 	_set_money(100)
 	_stand(id)
 	_press_e()
+
+
+## El tráfico detenido en el carril del prestado deja de contar hasta _restore().
+## También los dos corredores de StreetRace, que hoy esperan en la salida de Nacho
+## y en el juego la tapan (docs/KNOWN_LIMITATIONS.md).
+func _clear_bay(id: StringName) -> void:
+	for car in _tree.get_nodes_in_group(&"vehicles"):
+		if not car.controlled and car.global_position.distance_to(Solver.CONTACTS[id]["bay"]) < 12.0:
+			car.remove_from_group(&"vehicles")
+			_aside.append(car)
 
 
 func _go(at: Vector3) -> void:
@@ -126,7 +143,7 @@ func _go(at: Vector3) -> void:
 
 
 func _go_home(id: StringName) -> void:
-	_go(Solver.yard(id, Solver.STAND))
+	_go(_arcs.pending[0] if _arcs.pending.size() == 1 else Solver.CONTACTS[id]["stand"])
 
 
 ## Sube por la vía del juego a un coche quieto: la animación pide esperar.
@@ -138,6 +155,7 @@ func _board(car: VehicleBody3D) -> void:
 
 func _drive(car: VehicleBody3D, at: Vector3) -> void:
 	car.global_position = at + Vector3.UP
+	car.linear_velocity = Vector3.ZERO
 	_go(at)
 
 

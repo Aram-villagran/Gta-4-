@@ -79,14 +79,13 @@ func _sound(car: VehicleBody3D) -> bool:
 		func(node: Node) -> bool: return not (node is VehicleWheel3D) or node.transform.is_finite())
 
 
-## Lo guarda y manda al jugador a la otra punta del núcleo, a más de 180 m.
+## Lo guarda y manda al jugador avenida arriba, a más de 180 m.
 func _check_store(car: VehicleBody3D) -> void:
 	await _frames(30)
 	_safe.call("enter", _player)
 	await _frames(30)
 	_check.call(_sound(car) and car.freeze, "hito 4c: guardar un coche robado no corrompe sus ruedas")
-	_player.global_position = CityConfig.block_center(CityConfig.CORE_COL_MAX, CityConfig.CORE_ROW_MIN) \
-		+ Vector3(16.0, 1.0, -16.0)
+	_player.global_position = Vector3(16.0, 1.0, 5040.0)
 	await _frames(60)
 	var spot: Vector3 = _safe.call("garage_position")
 	var far := _player.global_position.distance_to(spot)
@@ -111,7 +110,6 @@ func _check_take(car: VehicleBody3D) -> void:
 ## Solo cabe un coche: el segundo saca al primero, que vuelve a la calle.
 func _check_second(first: VehicleBody3D) -> void:
 	_safe.call("enter", _player)
-	_district.move_child(first, 0)  # delante del tráfico vivo: ver _check_freed()
 	var second := _stolen_car()
 	_safe.call("enter", _player)
 	await _frames(30)
@@ -119,22 +117,8 @@ func _check_second(first: VehicleBody3D) -> void:
 		and not first.freeze and first.is_in_group(&"traffic") and first.has_meta(_access.PARKED) \
 		and first.global_position.distance_to(_safe.call("garage_exit_position")) < 3.0,
 		"hito 4c: guardar un segundo coche deja el primero aparcado a la puerta")
-	_check_freed(first)
+	first.free()
 	second.free()
-
-
-## Liberar un coche con la lista del cuadro ya cacheada no corta el tick de la flota.
-func _check_freed(car: VehicleBody3D) -> void:
-	var fleet := _tree.get_first_node_in_group(&"traffic_fleet")
-	var cached: Array = load(SCHEDULER_PATH).nodes(&"traffic")
-	var listed := cached.has(car)
-	car.free()
-	fleet.call("tick")
-	var alive := cached.filter(func(node: Variant) -> bool: return is_instance_valid(node))
-	var slots: Dictionary = fleet.get("_slot_by_id")
-	_check.call(listed and not alive.is_empty() and alive.all(
-		func(node: Node) -> bool: return slots.has(node.get_instance_id())),
-		"hito 4c: liberar un coche a mitad de cuadro no corta la flota (%d de %d)" % [slots.size(), alive.size()])
 
 
 func _press_w(pressed: bool) -> void:

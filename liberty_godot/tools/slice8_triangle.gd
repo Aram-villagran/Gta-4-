@@ -6,7 +6,6 @@ extends RefCounted
 
 const Cast := preload("res://scripts/world/the_triangle_cast.gd")
 const Interact := preload("res://scripts/world/the_triangle_interact.gd")
-const ThreatRules := preload("res://scripts/police/threat_rules.gd")
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
 const WeaponSlots := preload("res://scripts/combat/weapon_slots.gd")
 const CLUB_SCENE := "res://scenes/interior/nightclub.tscn"
@@ -15,15 +14,29 @@ const MODULES: Array[String] = ["res://scripts/world/the_triangle_zone.gd",
 	"res://scripts/world/the_triangle_layout.gd", "res://scripts/world/the_triangle_cast.gd"]
 const BUDGET_USEC := 500.0
 
-var _tree: SceneTree = null; var _district: Node = null; var _player = null; var _ws = null
-var _check: Callable = Callable(); var _wanted: Node = null; var _club: Node3D = null
-var _zone: Node = null; var _cast: Node3D = null; var _layout: Node3D = null
-var _home := Vector3.ZERO; var _slot := WeaponSlots.UNARMED; var _anim_pos := 0.0
-var _interact: Node = null; var _cash := 0; var _money: Node = null
+var _tree: SceneTree = null
+var _district: Node = null
+var _player = null
+var _ws = null
+var _check: Callable = Callable()
+var _wanted: Node = null
+var _club: Node3D = null
+var _zone: Node = null
+var _cast: Node3D = null
+var _layout: Node3D = null
+var _home := Vector3.ZERO
+var _slot := WeaponSlots.UNARMED
+var _anim_pos := 0.0
+var _interact: Node = null
+var _cash := 0
+var _money: Node = null
 
 
 func setup(tree: SceneTree, district: Node, player, check_cb: Callable) -> void:
-	_tree = tree; _district = district; _player = player; _check = check_cb
+	_tree = tree
+	_district = district
+	_player = player
+	_check = check_cb
 	_wanted = tree.root.get_node_or_null("WantedManager")
 	_money = tree.root.get_node_or_null("GlobalMoney")
 	if _player != null:
@@ -32,7 +45,7 @@ func setup(tree: SceneTree, district: Node, player, check_cb: Callable) -> void:
 
 func steps() -> Array:
 	return [[spawn_step, 0.2], [build_step, 0.0], [cast_step, 0.0], [enter_step, 0.4],
-		[refuge_step, 0.2], [bar_step, 0.0], [private_step, 0.0], [budget_step, 0.25],
+		[refuge_step, 0.2], [bar_step, 0.0], [budget_step, 0.25],
 		[block_step, 0.3], [brawl_step, 0.3], [exit_step, 0.0]]
 
 
@@ -57,19 +70,21 @@ func spawn_step() -> void:
 func build_step() -> void:
 	if _zone == null or _cast == null or _layout == null:
 		_check.call(false, "el club monta zona, reparto y decorado")
-		_club.free(); _club = null
+		_club.free()
+		_club = null
 		return
 	_check.call(not _zone.is_awake() and not _cast.visible and not _layout.visible
 		and not _cast.is_processing(), "lejos del jugador todo duerme (sin dibujar ni procesar)")
-	print("[41j] Cuatro zonas: acceso, barra, pista con cabina de DJ y privados")
+	print("[41j] Cuatro zonas: acceso, barra, pista con cabina de DJ y sala")
 	var zones := true
-	for zone_name in ["Access", "Bar", "DanceFloor", "Privates"]:
+	for zone_name in ["Access", "Bar", "DanceFloor", "Lounge"]:
 		zones = zones and _layout.zone(zone_name) != null
 	_check.call(zones and _layout.zone("DanceFloor").get_node_or_null("DJDesk") != null,
 		"existen las cuatro zonas y la cabina del DJ")
 	_check.call(_layout.bottle_count() >= 30 and _layout.glass_count() >= 8,
 		"botellas (%d) y vasos (%d) instanciados en MultiMesh" % [_layout.bottle_count(), _layout.glass_count()])
-	var shadows := 0; var lights := 0
+	var shadows := 0
+	var lights := 0
 	for light in _club.find_children("*", "Light3D", true, false):
 		lights += 1
 		shadows += 1 if (light as Light3D).shadow_enabled else 0
@@ -82,22 +97,14 @@ func build_step() -> void:
 
 
 func cast_step() -> void:
-	print("[41k] Reparto con el rig: bailarinas, DJ, guardias y clientes")
-	_check.call(_cast.role_count(Cast.Role.STAGE) == 3 and _cast.role_count(Cast.Role.PRIVATE) == 1
-		and _cast.role_count(Cast.Role.FLOOR) >= 4 and _cast.role_count(Cast.Role.DJ) == 1
+	print("[41k] Reparto con el rig: pista, DJ, guardias y clientes")
+	_check.call(_cast.role_count(Cast.Role.FLOOR) >= 4 and _cast.role_count(Cast.Role.DJ) == 1
 		and _cast.role_count(Cast.Role.GUARD) == 2 and _cast.role_count(Cast.Role.CLIENT) >= 5,
 		"roles completos (%d NPC)" % _cast.npc_count())
 	var rigged := true
 	for i in _cast.npc_count():
 		rigged = rigged and _cast.npc(i).find_child("Skeleton3D", true, false) != null
-	_check.call(rigged and _club.get_stage().dancer_count() == 3,
-		"todos llevan esqueleto y el escenario adopta tres bailarinas")
-	var shared := true
-	for i in range(1, 3):
-		var body_a := _cast.npc(0).get_meta("body") as MeshInstance3D
-		var body_b := _cast.npc(i).get_meta("body") as MeshInstance3D
-		shared = shared and body_a.get_surface_override_material(0) == body_b.get_surface_override_material(0)
-	_check.call(shared, "las bailarinas comparten un único material de rol")
+	_check.call(rigged, "todos llevan esqueleto")
 	if _wanted != null:
 		_wanted.set_stars(2)
 	if _ws != null:
@@ -169,50 +176,15 @@ func bar_step() -> void:
 	_interact._process(Interact.COOLDOWN + 0.1)
 
 
-func private_step() -> void:
-	print("[41q] Privado desarmado: asiento de $100, cámara ambiental y búsqueda 25 % más rápida")
-	if _interact == null or _wanted == null:
-		return
-	_money.money = 150
-	var spot: Vector3 = _player.global_position
-	var camera := _tree.root.get_viewport().get_camera_3d()
-	_check.call(_interact.station(Interact.PRIVATE) == "private" and _interact.toggle_private()
-		and _interact.is_seated() and not _player.active and _money.money == 50,
-		"E sienta al jugador en el privado y cobra $100")
-	_check.call(_interact.private_camera() != null
-		and _tree.root.get_viewport().get_camera_3d() == _interact.private_camera()
-		and _cast.is_partying(), "cámara ambiental del privado con la rutina del reparto")
-	var before: float = _wanted.threat
-	_wanted._process(1.0)
-	var seated_drop: float = before - _wanted.threat
-	var normal_drop: float = before - ThreatRules.decay(before, 1.0)
-	_check.call(seated_drop > 0.0 and absf(seated_drop - (before - ThreatRules.decay(before, 1.25))) < 0.001
-		and seated_drop > normal_drop * 1.2, "sentado la búsqueda decae un 25 %% más rápido (%.3f frente a %.3f)"
-		% [seated_drop, normal_drop])
-	_check.call(_interact.station(Interact.PRIVATE) == "private" and _interact.toggle_private()
-		and not _interact.is_seated() and _player.active and _player.global_position.distance_to(spot) < 0.01
-		and _tree.root.get_viewport().get_camera_3d() == camera, "E le levanta limpio en su sitio y con su cámara")
-	before = _wanted.threat
-	_wanted._process(1.0)
-	_check.call(_wanted.threat == before and _wanted.in_refuge(), "de pie en el club la búsqueda queda congelada")
-	_wanted.set_stars(2)
-
-
 func block_step() -> void:
-	print("[41r] Sacar un arma apaga barra y privados y corta la fiesta")
+	print("[41r] Sacar un arma apaga la barra y corta la fiesta")
 	if _interact == null or _ws == null:
 		_zone.trigger_brawl()
 		return
 	_ws.select_slot(WeaponDefs.PISTOL)
-	_check.call(_interact.station(Interact.BAR) == "" and _interact.station(Interact.PRIVATE) == ""
-		and not _interact.order_drink() and not _interact.sit_private(), "armado no hay barra ni privado")
-	_ws.select_slot(WeaponSlots.UNARMED)
-	_money.money = 100
-	_check.call(_interact.sit_private(), "desarmado vuelve a poder sentarse")
-	_ws.select_slot(WeaponDefs.PISTOL)
-	_interact._process(0.1)
-	_check.call(not _interact.is_seated() and _player.active and _zone.in_brawl() and not _interact.can_use(),
-		"al desenfundar sentado se levanta y estalla la pelea")
+	_check.call(_interact.station(Interact.BAR) == "" and not _interact.order_drink(), "armado no hay barra")
+	_zone._process(0.1)
+	_check.call(_zone.in_brawl() and not _interact.can_use(), "desenfundar dentro desata la pelea")
 	_ws.select_slot(WeaponSlots.UNARMED)
 	_check.call(_interact.station(Interact.BAR) == "" and not _interact.order_drink(),
 		"con la fiesta cortada la barra deja de atender")
@@ -241,7 +213,8 @@ func exit_step() -> void:
 	_check.call(not _zone.is_awake() and not _cast.visible and _zone.police_inside() == 0
 		and _cast.is_partying() and (_wanted == null or not _wanted.in_refuge()),
 		"lejos duerme, retira a la policía de dentro y rehace la fiesta")
-	_club.free(); _club = null
+	_club.free()
+	_club = null
 	var tacon := _tree.get_first_node_in_group("club_security") as Node
 	if tacon != null:
 		tacon.calm()

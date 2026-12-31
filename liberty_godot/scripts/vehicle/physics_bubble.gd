@@ -53,7 +53,7 @@ static var _tree: SceneTree = null
 
 ## Punto de entrada por tick. Devuelve true si el vehículo está en modo
 ## cinemático: el llamador debe saltarse raycasts, fuerzas y su IA.
-static func tick(veh, delta: float) -> bool:
+static func tick(veh, delta: float, travel: float = 0.0) -> bool:
 	if not (veh is RigidBody3D):
 		return false
 	var frame := Engine.get_physics_frames()
@@ -80,7 +80,7 @@ static func tick(veh, delta: float) -> bool:
 		active_count += 1
 		return false
 	frozen_count += 1
-	_advance(veh, delta)
+	_advance(veh, delta, travel if travel > 0.0 else delta)
 	return true
 
 
@@ -221,8 +221,9 @@ static func _set_kinematic(veh, on: bool) -> void:
 
 
 ## Avance analítico: gira con límite hacia el punto de su carril y converge a la
-## velocidad objetivo manteniendo la altura.
-static func _advance(veh, delta: float) -> void:
+## velocidad objetivo manteniendo la altura. `travel` es el tiempo que recorre: menor
+## que `delta` cuando el coche ya avanzó en los ticks intermedios.
+static func _advance(veh, delta: float, travel: float) -> void:
 	var xf: Transform3D = veh.global_transform
 	var target = veh.get(&"ai_target_speed")
 	var target_speed: float = target if target is float else DEFAULT_SPEED
@@ -236,7 +237,7 @@ static func _advance(veh, delta: float) -> void:
 		var step := TURN_RATE * delta
 		yaw += clampf(wrapf(atan2(xf.origin.x - aim.x, xf.origin.z - aim.z) - yaw, -PI, PI), -step, step)
 	xf.basis = Basis(Vector3.UP, yaw)
-	xf.origin += xf.basis.z * (-speed * delta)
+	xf.origin += xf.basis.z * (-speed * travel)
 	veh.global_transform = xf
 	# Congelado no se mueve solo: la velocidad la usan la deriva entre decisiones,
 	# las luces y el índice de carriles.

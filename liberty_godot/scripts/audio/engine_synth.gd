@@ -175,6 +175,8 @@ class EngineSynthNode extends Node3D:
 	var _players: Array[AudioStreamPlayer3D] = []
 	var _target_db := PackedFloat32Array()
 	var _target_pitch := PackedFloat32Array()
+	## Cada cuántos ticks trabaja. Lo fija quien le pasa las lecturas.
+	var every := 1
 	var _active := false
 	var _rpm := 0.0
 	var _throttle := 0.0
@@ -202,8 +204,9 @@ class EngineSynthNode extends Node3D:
 
 
 	func _physics_process(delta: float) -> void:
-		if _players.is_empty():
+		if _players.is_empty() or (Engine.get_physics_frames() + get_instance_id()) % every != 0:
 			return
+		delta *= every
 		_compute_targets()
 		for i in _players.size():
 			if i == BLOWOFF:

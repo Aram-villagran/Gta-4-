@@ -1,13 +1,14 @@
 extends Node
 ## Hito 7: pintura con laca en coches de la fábrica. Comprueba que el choque raya
 ## solo al coche golpeado, que reparar lo limpia, que el repintado usa el mismo
-## shader y que el puerto mide el agua con la ola de cada punto.
+## shader y que la presa mide el agua con la ola de cada punto.
 
 const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
 const Stage := preload("res://tools/h5_vehicle_stage.gd")
 const BezierCarBody := preload("res://scripts/vehicles/visual/bezier_car_body.gd")
 const AutomotiveShader := preload("res://scripts/vehicle/automotive_shader.gd")
 const VehiclePaint := preload("res://scripts/visual/vehicle_paint.gd")
+const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
 const STEP := 1.0 / 60.0
 const FRONT := &"u_zone_damage_front"
 const DIRT := &"u_dirt_amount"
@@ -81,10 +82,10 @@ func _waves() -> void:
 	var wrong := 0
 	var crests := 0
 	for i in 60:
-		var x := 350.0 + i * 1.5
-		var wave := HarborWaveSolver.sample_water_height(x, 60.0, harbor._time, harbor._shore_x())
-		crests += int(wave > harbor.water_surface_y() + 0.1)
-		probe.global_position = Vector3(x, wave - 0.02, 60.0)
+		var x := -720.0 + i * 1.5
+		var wave := HarborWaveSolver.sample_water_height(x, 4900.0, harbor._time, CorridorMap.EL_REJON)
+		crests += int(wave > CorridorMap.WATER_LEVEL[CorridorMap.EL_REJON] + 0.05)
+		probe.global_position = Vector3(x, wave - 0.02, 4900.0)
 		wrong += int(not harbor.is_in_water(probe))
 		probe.global_position.y = wave + 0.02
 		wrong += int(harbor.is_in_water(probe))

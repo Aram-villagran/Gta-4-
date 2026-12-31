@@ -106,11 +106,7 @@ func _check_curb() -> void:
 
 ## La pieza suelta de un choque no pasa por el origen, donde lanzaba al jugador.
 func _check_debris() -> void:
-	var born: Array[Vector3] = []
-	var holder := Node3D.new()
-	holder.child_entered_tree.connect(func(body: Node3D) -> void: born.append(body.position))
-	_district.add_child(holder)
-	load("res://scripts/visual/impact_fx.gd").debris(holder, "Debris",
-		Transform3D(Basis.IDENTITY, TRACK), Vector3.ONE, null, Vector3.ZERO)
-	_check.call(born == [TRACK], "conducción mx: los restos de un choque nacen en el coche %s" % [born])
-	holder.queue_free()
+	var piece: RigidBody3D = load("res://scripts/visual/impact_fx.gd").debris(
+		Transform3D(Basis.IDENTITY, TRACK), Vector3.ONE, StandardMaterial3D.new(), Vector3.ZERO)
+	_check.call(piece.position.is_equal_approx(TRACK),
+		"conducción mx: los restos de un choque nacen en el coche (%s)" % piece.position)

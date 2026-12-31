@@ -1,27 +1,23 @@
 extends SceneTree
-## Criterio de la fase 2B: recorrido recto a 120 km/h cruzando manzanas.
+## Criterio de la fase 2B: recorrido recto a 120 km/h cruzando celdas.
 ## Se ejecuta EN VENTANA (con --headless solo vale el ciclo de vida, no el render):
 ##   GODOT --path . -s res://tools/stream_probe.gd
-## Cinco vueltas por la calle z = -475, 2 s de calentamiento y 8 s de muestra
+## Cinco vueltas por la Carretera 45, 2 s de calentamiento y 8 s de muestra
 ## en cada una (~60 s). No tocar ni minimizar la ventana mientras corre.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const Report := preload("res://tools/stream_probe_report.gd")
-const DISTRICT := "res://scenes/world/district_01.tscn"
+const DISTRICT := "res://scenes/world/corridor.tscn"
 const SEDAN := "res://scenes/vehicle/sedan.tscn"
 
-## Calle horizontal z = -475 (entre las filas -9 y -8): 1 km recto fuera del
-## núcleo, con manzanas a ambos lados. Se recorre hacia +X desde x = -490:
-## 8 s a 120 km/h son 266 m, más de cuatro manzanas. (x = -475 no es calle,
-## es el centro de la columna -8, z = -525 es la calle del borde norte.)
-const ROUTE_Z := -475.0
-const START_X := -490.0
-const YAW := -PI / 2.0
+## Carretera 45, carril norte: 8 s a 120 km/h son 266 m, una celda de 250 m.
+const START := Vector3(8.0, 1.0, 2900.0)
+const YAW := 0.0
 const KMH := 120.0
 const WARMUP := 2.0
 const SAMPLE := 8.0
 const LAPS := 5
-const PLAYER_AWAY := Vector3(-150.0, 1.0, 45.0)
+const PLAYER_AWAY := Vector3(40.0, 1.0, 2900.0)
 ## Un chunk nuevo a menos de 200 m de la cámara es una aparición visible.
 const VISIBLE_RADIUS := 200.0
 ## Tras un teletransporte, esperar a que el streaming se asiente.
@@ -61,8 +57,7 @@ func _initialize() -> void:
 	_speed = KMH / 3.6
 	print("GPU: %s" % RenderingServer.get_video_adapter_name())
 	print("CPU: %s | ventana: %s" % [OS.get_processor_name(), DisplayServer.window_get_size()])
-	print("recorrido: z = %.0f, de x = %.0f hacia +X a %.0f km/h" % [
-		ROUTE_Z, START_X, KMH])
+	print("recorrido: Carretera 45, de z = %.0f hacia -Z a %.0f km/h" % [START.z, KMH])
 
 func _process(delta: float) -> bool:
 	match _state:
@@ -127,8 +122,7 @@ func _start_lap() -> void:
 	_new_total = 0
 	_min_new_dist = INF
 	_ensure_car()
-	_car.global_transform = Transform3D(Basis(Vector3.UP, YAW),
-		Vector3(START_X, 1.0, ROUTE_Z))
+	_car.global_transform = Transform3D(Basis(Vector3.UP, YAW), START)
 	_car.linear_velocity = Vector3.ZERO
 	_car.angular_velocity = Vector3.ZERO
 	_forget_impact()
@@ -194,12 +188,12 @@ func _close_lap() -> void:
 	var row := Report.lap_row(_frames, _process_sum, _physics_sum)
 	row.merge({
 		"lap": _lap + 1,
-		"distancia": absf(_sample_end.x - _sample_start.x),
+		"distancia": absf(_sample_end.z - _sample_start.z),
 		"apariciones": _appear,
 		"frustum": _frustum_new,
 		"nuevos": _new_total,
 		"dist_min": _min_new_dist,
-		"manzanas": absi(CityConfig.chunk_at(_sample_end).x - CityConfig.chunk_at(_sample_start).x) + 1,
+		"manzanas": absi(CityConfig.chunk_at(_sample_end).y - CityConfig.chunk_at(_sample_start).y) + 1,
 	})
 	_rows.append(row)
 	print(Report.line(row))
@@ -211,13 +205,13 @@ func _close_lap() -> void:
 		return
 	_start_lap()
 
-## Nombres de los chunks vivos bajo CityStreaming (Chunk_<col>_<row>).
+## Celdas con el detalle cercano montado; el detalle medio está siempre.
 func _present_chunks() -> Dictionary:
 	var present: Dictionary = {}
-	for child in _streaming.get_children():
-		var chunk_name := String(child.name).get_slice("@", 0)
-		if chunk_name.begins_with("Chunk_"):
-			present[chunk_name] = true
+	for col in range(CityConfig.COLS_MIN, CityConfig.COLS_MAX + 1):
+		for row in range(CityConfig.ROWS_MIN, CityConfig.ROWS_MAX + 1):
+			if _streaming.has_chunk(col, row):
+				present["Chunk_%d_%d" % [col, row]] = true
 	return present
 
 ## Un chunk que no estaba al empezar el cuadro anterior acaba de añadirse.

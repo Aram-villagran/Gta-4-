@@ -18,7 +18,7 @@ func _go_indoors() -> void:
 	_accept(NACHO, 30)
 	_car = _arcs.pool.lent(ERRAND)
 	_spot = _car.global_position
-	_player.global_position = Solver.yard(NACHO, Solver.STAND) + INDOORS
+	_player.global_position = Solver.CONTACTS[NACHO]["stand"] + INDOORS
 	_wait(60)
 
 

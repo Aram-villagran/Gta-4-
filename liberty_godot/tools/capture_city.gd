@@ -1,10 +1,10 @@
 extends SceneTree
-## Capturas de revisión de la ciudad grande con streaming activo: calle de día,
-## vista aérea del relevo núcleo/chunks, noche, puerto, borde y anillo lejano.
+## Capturas de revisión del corredor con streaming activo: calle y vista aérea de
+## Chihuahua, noche, presa El Rejón, Carretera 45, Juárez, puente y El Paso.
 ## Se ejecuta EN VENTANA (necesita render), nunca con --headless:
 ##   GODOT --path . -s res://tools/capture_city.gd
 
-const DISTRICT := "res://scenes/world/district_01.tscn"
+const DISTRICT := "res://scenes/world/corridor.tscn"
 ## Carpeta de usuario del proyecto: la ruta absoluta sale en el resumen final.
 const SHOTS_DIR := "user://shots"
 const DAY_TIME := 120.0
@@ -20,40 +20,58 @@ const BLACK_LIMIT := 99.5
 ## Cada vista fija la hora, la posición y el objetivo de la cámara libre.
 var _views: Array[Dictionary] = [
 	{
-		"file": "ciudad_dia_calle.png",
-		"pos": Vector3(-350.0, 1.8, 150.0),
-		"target": Vector3(-350.0, 1.8, -200.0),
+		"file": "chihuahua_dia.png",
+		"pos": Vector3(47.0, 1.85, 5352.0),
+		"target": Vector3(50.0, 14.0, 5290.0),
 		"time": DAY_TIME,
 	},
 	{
-		"file": "ciudad_dia_aerea.png",
-		"pos": Vector3(160.0, 180.0, 160.0),
-		"target": Vector3(-20.0, 0.0, -20.0),
+		"file": "chihuahua_aerea.png",
+		"pos": Vector3(160.0, 180.0, 5700.0),
+		"target": Vector3(0.0, 0.0, 5300.0),
 		"time": DAY_TIME,
 	},
 	{
-		"file": "ciudad_noche.png",
-		"pos": Vector3(-350.0, 1.8, 150.0),
-		"target": Vector3(-350.0, 1.8, -200.0),
+		"file": "chihuahua_noche.png",
+		"pos": Vector3(20.0, 1.85, 5470.0),
+		"target": Vector3(45.0, 6.0, 5380.0),
 		"time": NIGHT_TIME,
 	},
 	{
-		"file": "puerto.png",
-		"pos": Vector3(180.0, 130.0, 190.0),
-		"target": Vector3(400.0, 0.0, 0.0),
+		"file": "presa_el_rejon.png",
+		"pos": Vector3(-455.0, 2.6, 4950.0),
+		"target": Vector3(-620.0, 2.0, 4850.0),
 		"time": DAY_TIME,
 	},
 	{
-		"file": "borde_ciudad.png",
-		"pos": Vector3(482.0, 2.3, 277.0),
-		"target": Vector3(640.0, 2.0, 277.0),
+		"file": "carretera_45.png",
+		"pos": Vector3(6.0, 1.85, 1000.0),
+		"target": Vector3(3.0, 4.0, 800.0),
 		"time": DAY_TIME,
 	},
 	{
-		"file": "relevo_lod.png",
-		"pos": Vector3(0.0, 200.0, 380.0),
-		"target": Vector3(0.0, 0.0, -50.0),
+		"file": "juarez_la_x.png",
+		"pos": Vector3(-255.0, 1.85, -4225.0),
+		"target": Vector3(-310.0, 26.0, -4300.0),
 		"time": DAY_TIME,
+	},
+	{
+		"file": "puente.png",
+		"pos": Vector3(5.0, 7.0, -4715.0),
+		"target": Vector3(0.0, 4.0, -4860.0),
+		"time": DAY_TIME,
+	},
+	{
+		"file": "el_paso_dia.png",
+		"pos": Vector3(6.0, 1.85, -5290.0),
+		"target": Vector3(12.0, 18.0, -5450.0),
+		"time": DAY_TIME,
+	},
+	{
+		"file": "el_paso_noche.png",
+		"pos": Vector3(6.0, 1.85, -5290.0),
+		"target": Vector3(12.0, 18.0, -5450.0),
+		"time": NIGHT_TIME,
 	},
 ]
 

@@ -45,7 +45,9 @@ func _run() -> void:
 		return
 	_signals.is_player_dead = false
 	_witness = _district.find_child("WitnessSystem", true, false)
-	_custom = _player.get_node_or_null("PlayerCustomization")
+	# El perchero la monta al primer uso.
+	_custom = _district.get_node("Slice7World/Wardrobe").call("_customization", _player, true)
+	_wanted.set_refuge(false)
 	_wanted.set_process(false)
 	if _witness != null:
 		_witness.call("cancel")
@@ -162,6 +164,7 @@ func _witness_merge() -> void:
 	var merged: float = float(ThreatRules.group([15.0, 25.0]))
 	_check.call(is_equal_approx(float(_wanted.threat), merged),
 		"la carga fusionada aplica %.1f (%s)" % [merged, _wanted.threat])
+	print("TRZ ", _wanted.call("search_center"), _wanted._refuge, _wanted._search_center)
 	_check.call(_wanted.call("search_center") == spot,
 		"el reporte conserva las coordenadas estáticas")
 	_witness.call("cancel")

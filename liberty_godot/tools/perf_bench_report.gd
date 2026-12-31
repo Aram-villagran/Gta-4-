@@ -4,8 +4,8 @@ extends RefCounted
 
 const PedKinematics := preload("res://scripts/pedestrian/ped_kinematics.gd")
 const SLOW_FRAME_MS := 1000.0 / 75.0
-## Posiciones XZ fijas del jugador: su arranque y a 300 m, fuera del núcleo.
-const PLAYER_XZ := {"cerca": Vector2(-1.0, -9.0), "lejos": Vector2(300.0, 40.0)}
+## Posiciones XZ fijas del jugador: su arranque y a 300 m.
+const PLAYER_XZ := {"cerca": Vector2(16.0, 5440.0), "lejos": Vector2(16.0, 5740.0)}
 
 
 ## Ancla al jugador en XZ cada tick: sin esto algo lo arrastra cientos de metros

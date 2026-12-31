@@ -85,8 +85,8 @@ static func _check_softlock(failures: Array[String]) -> void:
 static func _check_bounds(failures: Array[String]) -> void:
 	var dog := Watchdogs.new()
 	dog.reset(Vector3.ZERO)
-	var sea := Vector3(CityConfig.HARBOR_WATER_X + 40.0, -4.0, 0.0)
-	_expect(failures, dog.evaluate_step(sea, false, 0.1) == 0, "el mar cuenta como caída")
+	var sea := Vector3(-615.0, -4.0, 4950.0)
+	_expect(failures, dog.evaluate_step(sea, false, 0.1) == 0, "la presa cuenta como caída")
 	_expect(failures, dog.evaluate_step(Vector3(0.0, -200.0, 0.0), false, 0.1) == 0,
 		"el club cuenta como caída")
 	_expect(failures, dog.evaluate_step(Vector3(50.0, -6.0, 50.0), false, 0.1) == 2

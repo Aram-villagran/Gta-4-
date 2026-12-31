@@ -1,15 +1,12 @@
 extends "res://tools/slice7_base.gd"
-## Rebanada 7: puerto, tren elevado, túnel, comercios, carrera nocturna, clima,
-## parkour, frenesí y récords. Los módulos viven bajo Slice7World del distrito.
-const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
+## Rebanada 7: comercios, carrera nocturna, clima, parkour, frenesí y récords. El
+## agua se comprueba en h6_water_live.gd y vulkan_playtester_live.gd.
+const HOTDOG := 10
+const ROAD := Vector3(16.0, 0.6, 5040.0)
 func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 	super.bind(tree, district, check_cb)
 	_steps = [
-		[_presence, 0.1], [_harbor_enter, 4.2], [_harbor_sunk, 0.1],
-		[_harbor_swim, 0.15], [_harbor_dock, 0.2],
-		[_harbor_driver_sink, 0.1], [_harbor_driver_eject, 0.0],
-		[_train_board, 0.15],
-		[_train_ride, 0.1], [_tunnel_enter, 0.2], [_tunnel_exit, 0.15],
+		[_presence, 0.1],
 		[_store_buy, 0.0], [_safehouse_enter, 0.1], [_safehouse_car, 0.1],
 		[_economy_buy, 0.0], [_race_start, 0.2], [_race_finish, 0.0],
 		[_weather_storm, 0.25], [_weather_clear, 0.1], [_parkour_climb, 0.15],
@@ -19,71 +16,15 @@ func bind(tree: SceneTree, district: Node, check_cb: Callable) -> void:
 func _presence() -> void:
 	print("[30] Módulos de la Rebanada 7 presentes")
 	_check.call(_world != null, "el distrito monta los módulos de la Rebanada 7")
-	for module in [_harbor, _train, _tunnel, _store, _safehouse, _economy,
+	for module in [_store, _safehouse, _economy,
 			_race, _weather, _mayhem, _hub, _records, _parkour]:
 		_check.call(module != null, "módulo presente (%s)" % str(module))
-	_check.call(_harbor.water_bounds().size.x >= 100.0, "el puerto abre una dársena amplia")
-	_check.call(_train.train_cycle_seconds() == 45.0, "un tren cruza el distrito cada 45 s")
-	_check.call(_tunnel.is_inside(Vector3(0.0, -7.0, 0.0)), "el túnel cruza bajo la avenida")
 	_check.call(_store.prices().size() == 6, "la armería tiene seis puestos")
 	_check.call(_safehouse.hours_advanced() == 6.0, "el piso franco adelanta 6 horas")
-	_check.call(_economy.prices()["hotdog"] == 13, "el perrito caliente cuesta $13 en el centro")
+	_check.call(_economy.prices()["hotdog"] == HOTDOG, "el perrito caliente cuesta $%d en Chihuahua" % HOTDOG)
 	_check.call(_weather.friction_multiplier() == 0.75, "la tormenta deja el asfalto al 75 %")
 	_check.call(_mayhem.time_left() == 0.0, "el frenesí espera apagado")
 	_check.call(_records.path().ends_with(".json"), "los récords se guardan en JSON")
-func _harbor_enter() -> void:
-	print("[31] Puerto: flotación de 4 s y hundimiento")
-	_water_car = _make_car("sedan", Vector3(360.0, -0.5, 0.0))
-	_player.global_position = Vector3(360.0, -0.6, 0.0)
-	_check.call(_harbor.is_in_water(_water_car), "el coche entra en la dársena")
-	_check.call(_harbor.floating_time(_water_car) == 0.0, "el coche flota al tocar el agua")
-func _harbor_sunk() -> void:
-	_check.call(_harbor.is_sunk(_water_car), "pasados 4 s el coche se hunde")
-	_check.call(_harbor.sunk_count() >= 1, "el puerto contabiliza el hundimiento")
-func _harbor_swim() -> void:
-	_check.call(_harbor.is_player_swimming(), "el jugador nada al caer al agua")
-	_check.call(_player.is_swimming(), "el controlador cambia al modo natación")
-func _harbor_dock() -> void:
-	_check.call(_harbor.return_to_dock(_player), "las escaleras devuelven al jugador a tierra")
-	_check.call(_player.global_position.distance_to(_harbor.swim_exit_position()) < 3.0,
-		"el jugador sale por el muelle")
-	_check.call(not _player.is_swimming(), "al pisar tierra se acaba la natación")
-## [31c] Softlock del puerto (WORLD-4): si el coche conducido se hunde del
-## todo, el jugador debe quedar expulsado, visible y con colisión, no
-## encerrado en un RigidBody3D que está a punto de liberarse.
-func _harbor_driver_sink() -> void:
-	print("[31c] Puerto: hundir el coche conducido no deja al jugador encerrado")
-	_driven_car = _make_car("sedan", Vector3(360.0, -0.2, 10.0))
-	_district.call("_enter_vehicle", _driven_car)
-	# Salta directo a "a punto de borrarse" para no esperar los 4 s de
-	# flotación + 10 s de hundimiento en tiempo real.
-	_harbor._vehicles[_driven_car.get_instance_id()] = \
-		{"t": _harbor.FLOAT_DURATION, "sunk": _harbor.SINK_LIFETIME - 0.02}
-func _harbor_driver_eject() -> void:
-	_check.call(not is_instance_valid(_driven_car) and _player.visible and _player.collision_layer != 0,
-		"hundir el coche conducido expulsa al jugador, visible y con colisión (softlock WORLD-4)")
-func _train_board() -> void:
-	print("[32] Tren elevado: vagones transitables")
-	_train_car = _train.spawn_train_now()
-	_check.call(_train.train_present() and _train_car != null, "el tren entra en la vía elevada")
-	var wagon = _train_car.get_child(0) if _train_car.get_child_count() > 0 else _train_car
-	_player.global_position = wagon.global_position + Vector3(0.0, 1.5, 0.0)
-	_check.call(_train.board(_player), "el jugador sube al techo del vagón")
-	_check.call(_train.is_on_roof(_player), "el techo sostiene al jugador")
-	_check.call(absf(_player.global_position.y - _train.ride_y()) < 2.0,
-		"el jugador viaja a la altura del techo (%.1f)" % _player.global_position.y)
-func _train_ride() -> void:
-	_player.global_position = Vector3(0.0, 1.0, 0.0)
-	_check.call(_train.station_count() == 2, "el tren enlaza dos estaciones")
-func _tunnel_enter() -> void:
-	print("[33] Túnel subterráneo con eco")
-	_player.global_position = Vector3(0.0, -7.0, 0.0)
-	_check.call(_tunnel.tunnel_bounds().size.z >= 400.0, "el túnel cruza el distrito entero")
-func _tunnel_exit() -> void:
-	_check.call(_tunnel.reverb_active(), "dentro del túnel el motor y los tiros tienen eco")
-	_check.call(_tunnel.effect_index() >= 0 and _tunnel.effect_valid(), "el efecto de reverb vive en el bus Master")
-	_player.global_position = Vector3(0.0, 1.0, 0.0)
-	_check.call(not _tunnel.is_inside(_player.global_position), "la avenida queda fuera del túnel")
 func _store_buy() -> void:
 	print("[34] Armería clandestina")
 	_money.add(2000)
@@ -124,9 +65,9 @@ func _economy_buy() -> void:
 	_player.health = 50.0
 	_money.add(100)
 	_money_before = _money.money
-	_check.call(_economy.buy_hotdog(_player), "el carrito vende un perrito por $13")
+	_check.call(_economy.buy_hotdog(_player), "el carrito vende un perrito")
 	_check.call(_player.health >= 74.0, "el perrito cura un 25 % de salud")
-	_check.call(_money.money == _money_before - 13, "el carrito cobra $13")
+	_check.call(_money.money == _money_before - HOTDOG, "el carrito cobra $%d" % HOTDOG)
 	_stars_before = _wanted.stars
 	_check.call(_economy.smash(_economy.atms()[0]), "el cajero se puede reventar")
 	_check.call(_wanted.stars == mini(6, _stars_before + 2), "reventar el cajero suma 2 estrellas")
@@ -174,25 +115,16 @@ func _weather_clear() -> void:
 	_check.call(not _weather.wet_asphalt_visible(), "el asfalto vuelve a su acabado seco")
 	_check.call(_weather.affected_wheels() == 0, "las ruedas recuperan el agarre")
 func _parkour_climb() -> void:
-	print("[39] Parkour: bardas, cofres y escaleras de incendio")
+	print("[39] Parkour: deslizarse sobre un cofre")
 	_check.call(_parkour != null, "el jugador lleva el módulo de parkour")
-	_player.global_position = Vector3(41.1, 1.1, 8.0)
-	_player.rotation.y = PI * 0.5
-	_check.call(_parkour.try_climb(), "el jugador trepa la fachada de una manzana")
-	_check.call(_player.velocity.y > 0.0, "la trepa impulsa hacia arriba")
-	_check.call(_parkour.ladders().size() == 2, "hay dos escaleras de incendio")
-	_check.call(_parkour.roof_position(0).y >= 12.0, "la escalera alcanza la azotea")
-	_slide_car = _make_car("sedan", Vector3(12.0, 0.55, 25.0))
+	_slide_car = _make_car("sedan", ROAD)
 	_slide_car.freeze = true
 func _parkour_slide() -> void:
-	_player.global_position = Vector3(12.0, 0.6, 22.0)
+	_player.global_position = ROAD + Vector3(0.0, 0.0, -3.0)
 	_player.rotation.y = PI
 	_player.velocity = Vector3(0.0, 0.0, 6.0)
 	_check.call(_parkour.try_slide(), "el jugador se desliza sobre el cofre de un coche")
 	_check.call(_parkour.last_slide_vehicle() == _slide_car, "el deslizamiento detecta el coche")
-	_player.global_position = _parkour.ladder_base(1) + Vector3(0.0, 0.0, 1.5)
-	_check.call(_parkour.climb_fire_escape(_player), "la escalera de incendio sube a la azotea")
-	_check.call(_parkour.is_on_roof(_player), "el jugador queda sobre la azotea")
 func _mayhem_run() -> void:
 	print("[40] Frenesí: lanzacohetes y munición infinita")
 	_player.global_position = _mayhem.icon_position() + Vector3(0.0, -1.2, 0.0)
@@ -201,7 +133,7 @@ func _mayhem_run() -> void:
 	_check.call(_mayhem.is_active(), "el modo queda activo")
 	_check.call(_mayhem.rocket_equipped(), "el lanzacohetes sustituye al arma")
 	_check.call(_mayhem.time_left() > 80.0, "el frenesí dura 90 s")
-	var victim = _make_car("sedan", Vector3(0.0, 1.0, 10.0))
+	var victim = _make_car("sedan", ROAD + Vector3(0.0, 0.5, 40.0))
 	victim.set_meta("player_caused", true)  # el frenesí solo paga coches del jugador
 	_signals.emit_vehicle_destroyed(victim)
 	_check.call(_mayhem.score() >= 3, "destruir coches suma puntos de daño")
@@ -232,7 +164,7 @@ func _cleanup() -> void:
 		_signals.k9_enabled = false
 		_signals.melee_mode = false
 	if _player != null:
-		_player.global_position = Vector3(0.0, 1.0, 0.0)
+		_player.global_position = ROAD
 		_player.velocity = Vector3.ZERO
 		_player.swimming = false
 		if _player.is_dead():

@@ -283,6 +283,7 @@ func _check_curb_climb() -> void:
 		car._state = "drive"
 		car._braking = false
 		car._target_waypoint = target
+		if _i % 20 == 0: print("TRZ ", _i, " ", car.global_position.z - ARENA_Z, " ", car.linear_velocity.length(), " x=", car.global_position.x - ARENA_X, " yaw=", car.global_rotation.y, " st=", car.steering, " ", car._target_waypoint)
 		max_y = maxf(max_y, float(car.global_position.y))
 		if car.global_position.z < CURB_FRONT - 1.0 \
 				and float(car.global_position.y) > CURB_TOP_MIN_Y:
