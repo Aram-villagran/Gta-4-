@@ -5,9 +5,7 @@ extends RefCounted
 ## se usa move_and_slide() normal; fuera, integración analítica en XZ sin
 ## colisiones ni gravedad. Uso en pedestrian_ai.gd: PedKinematics.move(self, delta)
 
-## Burbuja de física completa: 45 m (entrada) y 50 m (salida, histéresis).
-const PED_BUBBLE_SQ := 2025.0
-const PED_BUBBLE_EXIT_SQ := 2500.0
+const Niveles := preload("res://scripts/world/sim_levels.gd")
 ## Por debajo de esta normal Y un contacto no cuenta como suelo.
 const FLOOR_NORMAL_Y := 0.7
 ## Meta con el physics frame hasta el que el peatón va en física completa.
@@ -104,8 +102,8 @@ static func _needs_full(ped: CharacterBody3D, frame: int, st: int, state: State)
 	if (st >> 1) != frame - 1:
 		return true
 	var was_full := (st & 1) == 1
-	var limit := PED_BUBBLE_EXIT_SQ if was_full else PED_BUBBLE_SQ
-	if ped.global_position.distance_squared_to(_player_pos) < limit:
+	var limit := Niveles.RADIO[0] - (0.0 if was_full else Niveles.HISTERESIS)
+	if ped.global_position.distance_squared_to(_player_pos) < limit * limit:
 		return true
 	if frame < int(ped.get_meta(META_WAKE, 0)):
 		return true

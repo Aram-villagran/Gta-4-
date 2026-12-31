@@ -16,12 +16,15 @@ extends RefCounted
 const VehicleCatalog := preload("res://scripts/vehicle/vehicle_catalog.gd")
 const MxFleetIdentity := preload("res://scripts/vehicle/mx_fleet_identity.gd")
 
-const NEIGHBORHOODS: Array[StringName] = [
-	&"centro", &"residencial", &"industrial", &"puerto"]
+const CityConfig := preload("res://scripts/world/city_config.gd")
+
+## Acabado de la pintura por barrio: el polvo de la carretera es el que más la castiga.
+const FINISH: Dictionary[StringName, float] = {
+	&"chihuahua": 0.90, &"carretera": 0.62, &"juarez": 0.75, &"el_paso": 1.0}
 
 
 ## Modelo canónico para un barrio y un roll en [0,1). Barrio desconocido ->
-## centro. Roll fuera de rango (incluido NaN) -> último modelo de la mezcla.
+## la mezcla por defecto. Roll fuera de rango (incluido NaN) -> último modelo de la mezcla.
 static func pick_model(neighborhood: StringName, roll: float) -> String:
 	var mix := models(neighborhood)
 	if roll >= 0.0 and roll < 1.0:
@@ -33,16 +36,9 @@ static func pick_model(neighborhood: StringName, roll: float) -> String:
 	return String(mix[-1][0])
 
 
-## Factor de acabado: 1.0 limpio y brillante. Industrial/puerto lo bajan a
-## pintura mate y desgastada. Barrio desconocido -> 1.0.
+## Factor de acabado: 1.0 limpio y brillante, menos es pintura mate y desgastada.
 static func finish_factor(neighborhood: StringName) -> float:
-	match String(neighborhood):
-		"industrial":
-			return 0.62
-		"puerto":
-			return 0.55
-		_:
-			return 1.0
+	return FINISH.get(neighborhood, 1.0)
 
 
 ## Multiplicador de alerta por tier del modelo. Solo los ids canónicos del
@@ -60,15 +56,15 @@ static func alert_multiplier(model_id: String) -> float:
 			return 1.0
 
 
-## Mezcla [id, peso] del barrio (suma 1.0). Barrio desconocido -> centro.
+## Mezcla [id, peso] del barrio (suma 1.0).
 static func models(neighborhood: StringName) -> Array:
 	return MxFleetIdentity.models(neighborhood)
 
 
-## Resumen legible para diagnóstico: "centro: hatch_econ 17%, corolla 17%, ...".
+## Resumen legible para diagnóstico: "juarez: hatch_econ 17%, corolla 17%, ...".
 static func report() -> String:
 	var lines: PackedStringArray = []
-	for key in NEIGHBORHOODS:
+	for key in CityConfig.NEIGHBORHOODS:
 		var pieces: PackedStringArray = []
 		for entry in models(key):
 			var percent := int(round(float(entry[1]) * 100.0))

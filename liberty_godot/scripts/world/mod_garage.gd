@@ -229,7 +229,6 @@ func _build_facade() -> void:
 		_concrete, self)
 	_add_static("DoorGlow", Vector3(2.4, 2.9, 0.08),
 		Vector3(0.0, 1.45, 0.34), _neon, self)
-	_add_label("TALLER CLANDESTINO", Vector3(0.0, 3.4, 0.34), 64, self)
 	ThresholdSlab.build(self, Vector3(0.0, -0.17, 1.6), Vector3(5.5, 0.3, 3.4))
 	_add_light(self, Vector3(0.0, 3.2, 1.4), NEON, 2.6)
 func _build_interior() -> void:

@@ -1,16 +1,15 @@
 extends VehicleBody3D
 ## Vehículo con IA o conducido por el jugador. La clase (sedán, SUV, deportivo,
 ## camión, grúa) se ajusta por exportadas y la comparten el tráfico y la consola.
-## Grupo: "traffic". Se recicla al salir del área del jugador.
+## Grupo: "traffic". Lo recicla sim_director.gd al salir del área del jugador.
 
 const Drivetrain := preload("res://scripts/vehicle/drivetrain.gd")
 const VehicleMotion := preload("res://scripts/vehicle/vehicle_motion.gd")
 const VehicleFX := preload("res://scripts/visual/vehicle_fx.gd")
 const VehicleExtras := preload("res://scripts/vehicle/vehicle_extras.gd")
 const DriveControls := preload("res://scripts/vehicle/drive_controls.gd")
-const TrafficAI := preload("res://scripts/traffic/traffic_ai.gd")
-const TurnPlanner := preload("res://scripts/traffic/turn_planner.gd")
-const TrafficRespawn := preload("res://scripts/traffic/traffic_respawn.gd")
+const LaneRoute := preload("res://scripts/traffic/lane_route.gd")
+const Niveles := preload("res://scripts/world/sim_levels.gd")
 const SteerAssist := preload("res://scripts/vehicle/steer_assist.gd")
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 
@@ -38,11 +37,10 @@ const PLAYER_HANDBRAKE := 0.11
 
 ## IA
 const SENSOR_RANGE := 18.0
-const SENSOR_OFFSET := 2.2
+## Hueco que deja el rayo central ante lo que tenga delante (m).
+const SENSOR_GAP := 3.0
 const PANIC_SPEED_MULT := 2.2
 const PANIC_DURATION := 8.0
-const RECYCLE_DISTANCE := 180.0
-const INTERSECTION_STOP_TIME := 1.5
 
 var controlled := false
 var drivetrain = Drivetrain.new()
@@ -54,13 +52,14 @@ var _braking := false
 var _handbrake := false
 var _steer_input := 0.0
 
-var _state := "drive"  # drive, stop_at_intersection, panic, reverse_maneuver
+var route = LaneRoute.new()
+var _state := "drive"  # drive, panic, reverse_maneuver
 var _state_timer := 0.0
 var _target_waypoint: Vector3 = Vector3.ZERO
-## Rumbo ya decidido para el cruce que viene, o INF (ver turn_planner.gd).
+## Salida del cruce que viene si toca girar, o INF (intermitentes).
 var _next_waypoint := Vector3.INF
-var _next_crossing := Vector3.INF
-var _current_lane := 0  # -1 left, 0 center, 1 right
+## Punto del carril al que apunta el volante.
+var _aim := Vector3.INF
 var _panic_timer := 0.0
 var _player_reference = null
 var _extras: Node = null
@@ -84,7 +83,6 @@ func _ready() -> void:
 	_sensor_right.enabled = false
 	add_to_group("traffic")
 	add_to_group("vehicles")
-	_pick_random_waypoint()
 	GlobalSignals.shots_fired.connect(_on_shots_fired)
 	VehicleFX.attach(self)
 	_assist.configure(vehicle_class)
@@ -100,27 +98,48 @@ func _physics_process(delta: float) -> void:
 		_player_reference = get_tree().get_first_node_in_group("player")
 		if _player_reference == null:
 			return
-	if has_meta(&"parked") and VehicleAccess.parked(self, _player_reference, RECYCLE_DISTANCE): return  # robado y aparcado
+	if has_meta(&"parked") and VehicleAccess.parked(self, _player_reference, Niveles.RADIO[1]): return  # robado y aparcado
+	if PhysicsBubble.is_body_frozen(self):
+		var every: int = Niveles.TICKS[1]
+		if (Engine.get_physics_frames() + get_instance_id()) % every != 0:
+			global_position += linear_velocity * delta
+			return
+		delta *= every
 	drivetrain.update(_throttle, forward_speed, delta)
-	_check_recycle()
+	_follow_route(forward_speed, delta)
 	var kin: bool = PhysicsBubble.tick(self, delta)
-	TurnPlanner.update(self, kin)
-	_sync_sensor()
+	if _sensor_center.enabled == kin: _sensor_center.enabled = not kin
 	if kin: return
 	_update_state(delta)
 	_execute_state(forward_speed, delta)
 	_apply_steering(delta)
 	VehicleMotion.spin_tires(_tires, forward_speed, wheel_radius, delta)
 
-## Rayo central solo con física rígida; en la parada en cruce se mantiene
-## encendido hasta estar realmente detenido y al reencenderlo se fuerza lectura.
-func _sync_sensor() -> void:
-	var fwd_speed := linear_velocity.dot(-global_transform.basis.z)
-	var stopped_at_crossing: bool = _state == "stop_at_intersection" and absf(fwd_speed) < 0.25
-	var on: bool = not freeze and not stopped_at_crossing
-	if on == _sensor_center.enabled: return
-	_sensor_center.enabled = on
-	if on: _sensor_center.force_raycast_update()
+## Carril, curvas, semáforos y coche de delante salen de la ruta. Una velocidad
+## objetivo a cero antes de engancharse deja el coche quieto (vehicle_cli.gd).
+func _follow_route(speed: float, delta: float) -> void:
+	if not route.ready():
+		if ai_target_speed <= 0.0: return
+		route.setup(2.0 * wheelbase, hash(name))
+		route.attach(global_position, -global_transform.basis.z)
+	route.step(global_position, speed, delta)
+	ai_target_speed = route.limit
+	_aim = route.aim
+	_target_waypoint = route.to_point()
+	_next_waypoint = route.after_point() if route.turning() else Vector3.INF
+
+## Anillo visual: sin cuerpo ni script propio, el director lo pasea por su carril.
+func far_step(delta: float) -> void:
+	var speed := move_toward(linear_velocity.length(), route.limit, PhysicsBubble.KIN_ACCEL * delta)
+	route.step(global_position, speed, delta)
+	ai_target_speed = route.limit
+	linear_velocity = route.heading * speed
+
+func far_glide(delta: float) -> void:
+	var speed := linear_velocity.length()
+	var spot: Vector3 = route.glide(global_position, speed * delta)
+	global_transform = Transform3D(Basis.looking_at(route.heading), spot)
+	linear_velocity = route.heading * speed
 
 func _drive_player(forward_speed: float, delta: float) -> void:
 	var throttle := DriveControls.throttle()
@@ -154,22 +173,6 @@ func _drive_player(forward_speed: float, delta: float) -> void:
 	_steer = move_toward(_steer, _assist.shape(self, DriveControls.steer(), delta) * MAX_STEER * fade + bias * 0.25, STEER_RATE * delta)
 	VehicleMotion.apply_ackermann(_front_left, _front_right, _steer + bias + _assist.counter_angle, wheelbase, track_width)
 
-func _check_recycle() -> void:
-	if _player_reference == null:
-		return
-	if global_position.distance_to(_player_reference.global_position) > RECYCLE_DISTANCE:
-		_recycle()
-
-func _recycle() -> void:
-	if TrafficRespawn.recycle(self, _target_waypoint):
-		_next_waypoint = Vector3.INF  # era para el cruce de donde se fue
-		_pick_random_waypoint()
-	# Sin candidato válido se cancela el reciclado y el coche sigue donde está.
-
-func _pick_random_waypoint() -> void:
-	_target_waypoint = _next_waypoint if _next_waypoint != Vector3.INF else TrafficAI.pick_waypoint(global_position)
-	_next_waypoint = Vector3.INF
-
 func _update_state(delta: float) -> void:
 	_state_timer += delta
 	if _panic_timer > 0.0:
@@ -180,30 +183,21 @@ func _update_state(delta: float) -> void:
 	elif _state == "panic":
 		_state = "drive"
 		_state_timer = 0.0
-		_pick_random_waypoint()
+		route.attach(global_position, -global_transform.basis.z)
 	var center_hit := _sensor_center.is_colliding()
-	if _state == "drive": _braking = false  # el freno por obstáculo no queda enclavado
 	if center_hit:
 		var collider = _sensor_center.get_collider()
-		if collider and (collider.is_in_group("player")
-				or collider.is_in_group("traffic") or collider.is_in_group("vehicles")):
-			_braking = true
-			_throttle = 0.0
-			return
-
-	var at_intersection := TrafficAI.near_intersection(global_position)
-	if at_intersection and _state == "drive" and _next_waypoint != Vector3.INF:
-		_state = "stop_at_intersection"
-		_state_timer = 0.0
-		_braking = true
-		_throttle = 0.0
+		if collider and (collider.is_in_group("player") or collider.is_in_group("pedestrians")
+				or collider.is_in_group("vehicles")):
+			var room := global_position.distance_to(_sensor_center.get_collision_point()) \
+				- route.half_length - SENSOR_GAP
+			ai_target_speed = minf(ai_target_speed, sqrt(2.0 * LaneRoute.BRAKE * maxf(room, 0.0)))
+	_braking = _state == "drive" and ai_target_speed < linear_velocity.length() - 1.0
 
 func _execute_state(forward_speed: float, delta: float) -> void:
 	match _state:
 		"drive":
 			_drive_normal(forward_speed, delta)
-		"stop_at_intersection":
-			_stop_at_intersection(forward_speed, delta)
 		"panic":
 			_drive_panic(forward_speed, delta)
 		"reverse_maneuver":
@@ -213,31 +207,22 @@ func _drive_normal(forward_speed: float, delta: float) -> void:
 	engine_force = 0.0
 	reversing = false
 	var brake_force := 0.0
-	if _braking and forward_speed > 0.6:
-		brake_force = max_brake_force
-	elif _braking:
-		reversing = true
-		if forward_speed > -REVERSE_SPEED_LIMIT:
-			engine_force = REVERSE_FORCE
-		else:
-			brake_force = PARK_BRAKE
-	else:
-		var speed_error := ai_target_speed - forward_speed
-		_throttle = clampf(speed_error * 0.08, 0.0, 1.0)
-		if _throttle > 0.0:
-			# Jolt empuja +Z con fuerza positiva; se niega para avanzar hacia -Z.
-			engine_force = -VehicleMotion.engine_force(drivetrain, wheel_radius, engine_factor, max_engine_force)
-		elif forward_speed > ai_target_speed + 1.0:
-			brake_force = clampf((forward_speed - ai_target_speed) * 300.0, 0.0, max_brake_force)
-		elif absf(forward_speed) < 1.0:
-			brake_force = PARK_BRAKE
+	var speed_error := ai_target_speed - forward_speed
+	_throttle = clampf(speed_error * 0.08, 0.0, 1.0) if ai_target_speed > 0.2 else 0.0
+	if _throttle > 0.0:
+		# Jolt empuja +Z con fuerza positiva; se niega para avanzar hacia -Z.
+		engine_force = -VehicleMotion.engine_force(drivetrain, wheel_radius, engine_factor, max_engine_force)
+	elif speed_error < -0.5:
+		brake_force = clampf(-speed_error * 0.03 * mass, PARK_BRAKE * 0.1, max_brake_force)
+	elif absf(forward_speed) < 1.0:
+		brake_force = PARK_BRAKE
 	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right, brake_force, brake_front_share)
 	_steer_toward_waypoint()
 
 func _drive_panic(forward_speed: float, delta: float) -> void:
 	engine_force = 0.0
 	reversing = false
-	var panic_speed := ai_target_speed * PANIC_SPEED_MULT
+	var panic_speed: float = route.cruise * PANIC_SPEED_MULT
 	var speed_error := panic_speed - forward_speed
 	_throttle = clampf(speed_error * 0.12, 0.7, 1.0)
 	engine_force = -VehicleMotion.engine_force(drivetrain, wheel_radius,
@@ -245,17 +230,6 @@ func _drive_panic(forward_speed: float, delta: float) -> void:
 	var jitter := sin(_state_timer * 15.0) * 0.4
 	_steer_input = clampf(_steer_input + jitter * delta * 3.0, -1.0, 1.0)
 	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right, 0.0, brake_front_share)
-
-func _stop_at_intersection(forward_speed: float, _delta: float) -> void:
-	_braking = true
-	_throttle = 0.0
-	engine_force = 0.0
-	VehicleMotion.apply_brakes(_front_left, _front_right, _rear_left, _rear_right, max_brake_force, brake_front_share)
-	if _state_timer >= INTERSECTION_STOP_TIME and absf(forward_speed) < 0.25:
-		_braking = false
-		_state = "drive"
-		_state_timer = 0.0
-		_pick_random_waypoint()
 
 func _reverse_maneuver(_forward_speed: float, _delta: float) -> void:
 	reversing = true
@@ -265,7 +239,8 @@ func _reverse_maneuver(_forward_speed: float, _delta: float) -> void:
 		_state_timer = 0.0
 
 func _steer_toward_waypoint() -> void:
-	var to_target := (_target_waypoint - global_position).normalized()
+	if _aim == Vector3.INF: return
+	var to_target := (_aim - global_position).normalized()
 	var forward := -global_transform.basis.z
 	var angle := atan2(to_target.x, to_target.z) - atan2(forward.x, forward.z)
 	angle = wrapf(angle, -PI, PI)

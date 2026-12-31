@@ -2,6 +2,7 @@ extends Node3D
 ## Sistema de salud vehicular: humo → fuego → explosión con onda física.
 ## Se añade como hijo del vehículo. Puntos de daño: 100 → humo, 50 → fuego, 0 → explota.
 const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
+const FxPool := preload("res://scripts/visual/fx_pool.gd")
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 ## Salud máxima: el taller clandestino la sube a 200 con el blindaje.
 var max_health: float = 100.0
@@ -12,6 +13,7 @@ const EXPLOSION_RADIUS := 8.0
 const EXPLOSION_DAMAGE := 200.0
 ## Chatarra: cuerpo inerte carbonizado que humea antes de reciclarse.
 const SCRAP_LIFETIME := 20.0
+const SCRAP_RECHECK := 1.0
 const SCRAP_RECYCLE_DISTANCE := 60.0
 const SCRAP_COLOR := Color(0.102, 0.102, 0.102, 1.0)
 var health: float = max_health
@@ -21,7 +23,7 @@ var _smoke_particles: GPUParticles3D = null
 var _fire_particles: GPUParticles3D = null
 var _exploded := false
 var _vehicle_ref = null
-var _scrap_time := 0.0
+static var _scrap_material: StandardMaterial3D = null
 ## Verdadero si el jugador causó daño: solo entonces la explosión es su crimen.
 var _player_caused := false
 func _ready() -> void:
@@ -30,7 +32,6 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if _exploded:
-		_update_scrap(delta)
 		return
 
 	if _explosion_timer > 0.0:
@@ -179,11 +180,12 @@ func _make_scrap() -> void:
 	vehicle.engine_force = 0.0
 	vehicle.brake = 0.0
 	vehicle.set_physics_process(false)
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = SCRAP_COLOR
-	dark.roughness = 0.95
+	if _scrap_material == null:
+		_scrap_material = StandardMaterial3D.new()
+		_scrap_material.albedo_color = SCRAP_COLOR
+		_scrap_material.roughness = 0.95
 	for mesh in vehicle.find_children("*", "MeshInstance3D", true, false):
-		(mesh as MeshInstance3D).material_override = dark
+		(mesh as MeshInstance3D).material_override = _scrap_material
 	for light in vehicle.find_children("*", "Light3D", true, false):
 		(light as Light3D).visible = false
 	var lights = vehicle.get_node_or_null("VehicleLights")
@@ -196,63 +198,27 @@ func _make_scrap() -> void:
 		_fire_particles.emitting = false
 	if _smoke_particles:
 		_smoke_particles.emitting = true
-	_scrap_time = 0.0
+	_recycle_in(SCRAP_LIFETIME)
 
 
 ## La chatarra humea al menos 20 s y solo se recicla cuando el jugador ya no
 ## la tiene a la vista.
-func _update_scrap(delta: float) -> void:
+func _recycle_scrap() -> void:
 	if not is_instance_valid(_vehicle_ref):
-		return
-	if _smoke_particles:
-		_smoke_particles.emitting = true
-	_scrap_time += delta
-	if _scrap_time < SCRAP_LIFETIME:
 		return
 	var player = get_tree().get_first_node_in_group("player")
 	if player != null and is_instance_valid(player) \
 			and player.global_position.distance_to(_vehicle_ref.global_position) \
 			< SCRAP_RECYCLE_DISTANCE:
+		_recycle_in(SCRAP_RECHECK)
 		return
 	_vehicle_ref.queue_free()
 
+func _recycle_in(seconds: float) -> void:
+	get_tree().create_timer(seconds, false).timeout.connect(_recycle_scrap)
+
 func _spawn_explosion_visual(position3: Vector3) -> void:
-	var particles := GPUParticles3D.new()
-	particles.name = "VehicleExplosion"
-	particles.one_shot = true
-	particles.lifetime = 1.5
-	particles.explosiveness = 1.0
-	particles.amount = 100
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.9, 0.3, 1.0))
-	ramp.set_color(0.3, Color(1.0, 0.5, 0.1, 1.0))
-	ramp.set_color(1, Color(0.1, 0.1, 0.1, 0.0))
-	particles.process_material = _make_material(
-		Vector3.UP, 180.0, 30.0, Vector3(0, -6, 0), 2.0, ramp)
-	ParticleFX.apply(particles, 1.3)
-	get_tree().root.add_child(particles)
-	particles.global_position = position3
-	_spawn_explosion_light(position3, particles)
-
-func _spawn_explosion_light(position3: Vector3, particles: GPUParticles3D) -> void:
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.6, 0.2, 1.0)
-	light.light_energy = 10.0
-	light.omni_range = EXPLOSION_RADIUS * 1.5
-	light.shadow_enabled = false
-	get_tree().root.add_child(light)
-	light.global_position = position3
-	# Tween de la luz, no del coche: si lo liberan antes, la luz se borra igual.
-	var tween := light.create_tween()
-	tween.tween_property(light, "light_energy", 0.0, 0.5)
-	tween.tween_callback(light.queue_free)
-
-	var timer := Timer.new()
-	timer.wait_time = 2.5
-	timer.one_shot = true
-	timer.timeout.connect(particles.queue_free.bind())
-	particles.add_child(timer)
-	timer.start()
+	FxPool.blast(position3, 10.0, EXPLOSION_RADIUS * 1.5)
 
 
 ## Reparación completa (taller Pay 'n' Spray): corta el humo, el fuego y la

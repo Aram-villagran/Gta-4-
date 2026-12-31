@@ -7,6 +7,7 @@ extends Node3D
 
 const SaveSession := preload("res://scripts/world/save_session.gd")
 const PROMPT_RANGE := 2.4
+const OLD_MAP := "partida del mapa anterior"
 const ADVANCE_SECONDS := 120.0
 const REST_MESSAGE := "Piso franco: 6 horas de descanso, salud al 100 % y sin reporte policial"
 
@@ -73,6 +74,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func next_slot() -> String:
 	_slot = (chosen_slot() + 1) % SaveSlotSerializer.MAX_SLOTS
 	var info := SaveSession.manager(self).list_slot_summaries()[_slot]
+	if info.get("error", "") == "old_map":
+		return "Ranura %d: %s (dormir la aparta y guarda aquí)" % [_slot + 1, OLD_MAP]
 	if not info["occupied"]:
 		return "Ranura %d: vacía" % (_slot + 1)
 	return "Ranura %d: %s, $%d (dormir la sobrescribe)" % [_slot + 1, info["district"], info["cash"]]
@@ -81,6 +84,8 @@ func next_slot() -> String:
 func load_chosen() -> String:
 	var slot := chosen_slot()
 	if not SaveSession.load_from(self, slot):
+		if SaveSession.manager(self).last_error == "old_map":
+			return "Ranura %d: %s. No se puede cargar, el archivo queda intacto" % [slot + 1, OLD_MAP]
 		return "Ranura %d: no hay partida que cargar" % (slot + 1)
 	_slot = -1
 	return "Partida de la ranura %d cargada" % (slot + 1)

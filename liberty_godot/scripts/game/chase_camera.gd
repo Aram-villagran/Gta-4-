@@ -1,9 +1,7 @@
 extends Node3D
 ## Cámara de persecución con tres vistas (V): 3ª cercana, 3ª lejana y cofre.
-## El ratón vertical mueve el pitch (sin invertir) y este nodo es el único
-## dueño del FOV: base 68, bonus de velocidad en coche y el objetivo que pida
-## el arma (ADS o zoom del francotirador). En coche el ratón horizontal añade
-## un giro de cabeza relativo que vuelve solo al frente.
+## Es el único dueño del FOV: base 68, bonus de velocidad y lo que pida el arma.
+## En coche el ratón horizontal gira la cabeza y vuelve solo al frente.
 
 const MouseLook := preload("res://scripts/player/mouse_look.gd")
 const WeaponBallistics := preload("res://scripts/combat/weapon_ballistics.gd")
@@ -23,6 +21,8 @@ const ADS_LENGTH := 1.4
 const FOOT_SMOOTH := 10.0
 const DRIVING_SMOOTH := 4.0
 const COLLISION_MARGIN := 0.25
+## Más lejos que esto en un tick es un teletransporte: la cámara salta con el objetivo.
+const JUMP_M := 12.0
 const POSITION_SMOOTH := 18.0
 ## Altura amortiguada aparte: los baches no hacen temblar la vista.
 const HEIGHT_SMOOTH := 7.0
@@ -110,6 +110,7 @@ func set_target(target: Node3D, driving: bool) -> void:
 	if target != null:
 		_yaw = target.global_rotation.y
 		global_position = target.global_position + _height_offset()
+		reset_physics_interpolation()
 
 
 func cycle_mode() -> String:
@@ -123,10 +124,7 @@ func mode_name() -> String:
 
 
 func _apply_mode() -> void:
-	if not _driving:
-		arm.spring_length = FOOT_LENGTH
-	else:
-		arm.spring_length = float(MODES[_mode]["length"])
+	arm.spring_length = float(MODES[_mode]["length"]) if _driving else FOOT_LENGTH
 	camera.fov = FOV_BASE
 	var limit := _pitch_limit()
 	_pitch_target = clampf(_pitch_target, -limit, limit)
@@ -184,6 +182,18 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_update_look(delta)
+	if _target == null or not is_instance_valid(_target):
+		return
+	if _driving and bool(MODES[_mode]["direct"]):
+		_ride_hood(delta)
+	else:
+		_follow(delta)
+	_update_fov(delta)
+
+
+## Cabeceo con retroceso y vuelta de la vista al frente.
+func _update_look(delta: float) -> void:
 	_recoil.step(delta)
 	var limit := _pitch_limit()
 	_pitch = lerpf(_pitch, clampf(_pitch_target + _recoil.pitch, -limit, limit),
@@ -193,32 +203,31 @@ func _physics_process(delta: float) -> void:
 		_look_yaw = lerpf(_look_yaw, 0.0, 1.0 - exp(-LOOK_RETURN * delta))
 		if absf(_look_yaw) < 0.001:
 			_look_yaw = 0.0
-	if _target == null or not is_instance_valid(_target):
-		return
-	var rate := DRIVING_SMOOTH if _driving else FOOT_SMOOTH
-	var direct := _driving and bool(MODES[_mode].get("direct", false))
 	var aiming := MouseLook.aiming and not _driving
-	_aim_blend = lerpf(_aim_blend, 1.0 if aiming else 0.0,
-		1.0 - exp(-SHOULDER_SMOOTH * delta))
-	_shoulder = lerpf(_shoulder, SHOULDER_AIM if aiming else SHOULDER_SIDE,
-		1.0 - exp(-SHOULDER_SMOOTH * delta))
+	var blend := 1.0 - exp(-SHOULDER_SMOOTH * delta)
+	_aim_blend = lerpf(_aim_blend, 1.0 if aiming else 0.0, blend)
+	_shoulder = lerpf(_shoulder, SHOULDER_AIM if aiming else SHOULDER_SIDE, blend)
 
-	if direct:
-		# Cofre: posición fija respecto al coche, sin rebote ni viewmodel.
-		_yaw = lerp_angle(_yaw, _target.global_rotation.y, 1.0 - exp(-rate * 2.0 * delta))
-		var basis := Basis(Vector3.UP, _yaw)
-		global_position = _target.global_position \
-			+ basis * Vector3(0.0, MODES[_mode]["height"], MODES[_mode]["z"])
-		rotation = Vector3(_pitch, _yaw + _look_yaw + _recoil.yaw, 0.0)
-		_update_fov(delta)
-		return
 
+## Cofre: posición fija respecto al coche, sin rebote ni viewmodel.
+func _ride_hood(delta: float) -> void:
+	_yaw = lerp_angle(_yaw, _target.global_rotation.y, 1.0 - exp(-DRIVING_SMOOTH * 2.0 * delta))
+	global_position = _target.global_position \
+		+ Basis(Vector3.UP, _yaw) * Vector3(0.0, MODES[_mode]["height"], MODES[_mode]["z"])
+	rotation = Vector3(_pitch, _yaw + _look_yaw + _recoil.yaw, 0.0)
+
+
+## Tercera persona: sigue al objetivo con retardo, balanceo y brazo elástico.
+func _follow(delta: float) -> void:
 	var desired := _target.global_position + _height_offset() \
 		+ Basis(Vector3.UP, _yaw) * Vector3(_shoulder, 0.0, 0.0)
+	var jumped := global_position.distance_squared_to(desired) > JUMP_M * JUMP_M
 	var next := global_position.lerp(desired, 1.0 - exp(-POSITION_SMOOTH * delta))
 	next.y = lerpf(global_position.y, desired.y, 1.0 - exp(-HEIGHT_SMOOTH * delta))
-	global_position = next
-	_yaw = lerp_angle(_yaw, _target.global_rotation.y, 1.0 - exp(-rate * delta))
+	global_position = desired if jumped else next
+	var rate := DRIVING_SMOOTH if _driving else FOOT_SMOOTH
+	_yaw = _target.global_rotation.y if jumped \
+		else lerp_angle(_yaw, _target.global_rotation.y, 1.0 - exp(-rate * delta))
 	var tilt := 0.0
 	if _driving:
 		_free_length = float(MODES[_mode]["length"]) + ARM_GAIN * _speed_ratio()
@@ -228,7 +237,8 @@ func _physics_process(delta: float) -> void:
 		_free_length = lerpf(FOOT_LENGTH, ADS_LENGTH, _aim_blend)
 	rotation = Vector3(_pitch, _yaw + _look_yaw + _recoil.yaw, tilt)
 	_occlude(delta)
-	_update_fov(delta)
+	if jumped:
+		reset_physics_interpolation()
 
 
 ## Barre la esfera del hombro a la lente y recorta el brazo antes del muro.
@@ -271,24 +281,16 @@ func _update_fov(delta: float) -> void:
 
 
 func _weapons() -> Node:
-	if _weapon_system != null and is_instance_valid(_weapon_system):
-		return _weapon_system
-	var player := get_tree().get_first_node_in_group("player")
-	if player != null:
-		_weapon_system = player.get_node_or_null("WeaponSystem")
+	if not is_instance_valid(_weapon_system):
+		var player := get_tree().get_first_node_in_group("player")
+		_weapon_system = null if player == null else player.get_node_or_null("WeaponSystem")
 	return _weapon_system
 
 
-## 0 a 120 km/h en proporción 0..1 para el brazo y el FOV.
+## 0 a 120 km/h en proporción 0..1. Un ancla sin física real cuenta como parada.
 func _speed_ratio() -> float:
-	var body := _target as PhysicsBody3D
-	if body == null:
-		return 0.0
-	# Un ancla sin física real (StaticBody3D) no tiene velocidad: cuenta como 0.
-	var velocity: Variant = body.get("linear_velocity")
-	if not (velocity is Vector3):
-		return 0.0
-	return clampf((velocity as Vector3).length() * 3.6 / TOP_KMH, 0.0, 1.0)
+	var velocity: Variant = _target.get("linear_velocity")
+	return clampf(velocity.length() * 3.6 / TOP_KMH, 0.0, 1.0) if velocity is Vector3 else 0.0
 
 
 func _height_offset() -> Vector3:

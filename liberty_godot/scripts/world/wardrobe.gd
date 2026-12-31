@@ -91,7 +91,6 @@ func _build() -> void:
 		_dark_wood)
 	_build_doors()
 	_build_rack()
-	_add_label()
 	_build_collision()
 	# Losa de acera bajo el armario y el tramo de calle donde se planta el jugador.
 	ThresholdSlab.build(self, Vector3(0.0, -0.17, 1.0), Vector3(3.2, 0.3, 2.2))
@@ -129,20 +128,6 @@ func _build_rack() -> void:
 			Vector3(x, 1.72, 0.0), _brass)
 		_box(self, "HangerBar%d" % index, Vector3(0.03, 0.03, 0.24),
 			Vector3(x, 1.64, 0.0), _wood)
-
-
-func _add_label() -> void:
-	var label := Label3D.new()
-	label.name = "WardrobeSign"
-	label.text = "VESTUARIO"
-	label.font_size = 56
-	label.pixel_size = 0.006
-	label.modulate = Color(0.98, 0.9, 0.78)
-	label.outline_size = 9
-	label.outline_modulate = Color(0.1, 0.06, 0.04, 1.0)
-	label.position = Vector3(0.0, 2.34, 0.1)
-	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(label)
 
 
 func _build_collision() -> void:

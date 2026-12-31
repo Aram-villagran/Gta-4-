@@ -57,14 +57,19 @@ func _write_text_file(path: String, content: String) -> bool:
 	f.close()
 	return true
 
-func _rotate_valid_primary_to_backup(slot: int) -> void:
+## false = no se pudo poner a salvo lo que hay, y entonces no se debe sobrescribir.
+func _rotate_valid_primary_to_backup(slot: int) -> bool:
 	var primary := slot_path(slot)
 	var existing := _read_text_file(primary)
 	if existing.is_empty():
-		return
+		return true
 	var check := SaveSlotSerializer.unpack_and_verify(existing)
 	if bool(check.get("ok", false)):
-		_write_text_file(backup_path(slot), existing)
+		return _write_text_file(backup_path(slot), existing)
+	if check["error"] == "old_map":
+		# Se aparta con otro nombre: guardar encima no debe destruir la partida anterior.
+		return _write_text_file("%s.mapa_anterior" % primary, existing)
+	return true
 
 func save_slot(slot: int, raw_state: Dictionary) -> bool:
 	var s := SaveSlotSerializer.sanitize_slot(slot)
@@ -76,7 +81,9 @@ func save_slot(slot: int, raw_state: Dictionary) -> bool:
 	if not _write_text_file(tmp, encoded):
 		last_error = "tmp_write_failed"
 		return false
-	_rotate_valid_primary_to_backup(s)
+	if not _rotate_valid_primary_to_backup(s):
+		last_error = "backup_failed"
+		return false
 	var primary := slot_path(s)
 	var abs_tmp := ProjectSettings.globalize_path(tmp)
 	var abs_pri := ProjectSettings.globalize_path(primary)
@@ -128,7 +135,7 @@ func list_slot_summaries() -> Array[Dictionary]:
 	for s in range(SaveSlotSerializer.MAX_SLOTS):
 		var loaded := load_slot(s)
 		if not bool(loaded.get("ok", false)):
-			list.append({"slot": s, "occupied": false})
+			list.append({"slot": s, "occupied": false, "error": str(loaded["error"])})
 			continue
 		var p: Dictionary = loaded["payload"]
 		var fleet: Array = p.get("garage_fleet", [])
@@ -136,7 +143,7 @@ func list_slot_summaries() -> Array[Dictionary]:
 		list.append({
 			"slot": s,
 			"occupied": true,
-			"district": str(p.get("district", "Centro")),
+			"district": str(p.get("district", "chihuahua")),
 			"cash": int(p.get("cash", 0)),
 			"garage_count": fleet.size(),
 			"contact_count": arcs.size(),

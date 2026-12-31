@@ -1,6 +1,6 @@
 class_name PoiWorldSpawner
 extends Node3D
-## Locales de las manzanas exteriores (city_poi_table.gd) con los mismos scripts que
+## Locales de todo el corredor (city_poi_table.gd) con los mismos scripts que
 ## los del núcleo. Un temporizador monta de uno en uno los que quedan cerca del
 ## jugador y suelta los lejanos. El interior de un local está en su misma vertical,
 ## así que nunca se suelta con el jugador dentro. Va a cero: posición local = mundo.
@@ -18,8 +18,8 @@ const SCRIPTS := {
 const MOUNT_RADIUS := 150.0
 const RELEASE_RADIUS := 190.0
 const REFRESH_SEC := 0.25
-## A menos de media manzana de un local ya montado sería el mismo sitio.
-const DEDUPE_RADIUS := 18.0
+## A menos de un frente de fachada de un local ya montado sería el mismo sitio.
+const DEDUPE_RADIUS := 8.0
 ## Lo que cada local recuerda al soltarse: sin esto, alejarse y volver rellenaría
 ## la caja, la chatarra y el cajero.
 const MEMORY := {
@@ -82,13 +82,13 @@ func refresh(origin: Vector3) -> void:
 
 func _mount(entry: Dictionary) -> void:
 	var kind: String = entry["kind"]
-	var block: Vector2i = entry["block"]
+	var at: Vector3 = entry["position"]
 	var node := _create(kind)
-	node.name = "%s_%d_%d" % [kind, block.x, block.y]
+	node.name = "%s_%d_%d" % [kind, roundi(at.x), roundi(at.z)]
 	if node.has_method(&"setup"):
-		node.call(&"setup", entry["position"])
+		node.call(&"setup", at)
 	else:
-		node.position = entry["position"]
+		node.position = at
 	add_child(node)
 	entry["node"] = node
 	node.add_to_group(&"map_markers")

@@ -7,7 +7,6 @@ static func build() -> Node3D:
 	var icon := Node3D.new()
 	icon.name = "MayhemIcon"
 	_body(icon)
-	_label(icon)
 	_glow(icon)
 	return icon
 
@@ -24,18 +23,6 @@ static func _body(icon: Node3D) -> void:
 		Vector3(0.0, 0.02, 0.18), true)
 	_add_mesh(icon, "Muzzle", _tube_mesh(0.18, 0.16, hot),
 		Vector3(0.0, 0.02, 0.95), true)
-
-
-static func _label(icon: Node3D) -> void:
-	var label := Label3D.new()
-	label.name = "Label"
-	label.text = "FRENESÍ"
-	label.font_size = 72
-	label.pixel_size = 0.006
-	label.modulate = Color(1.0, 0.4, 0.25)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position = Vector3(0.0, 0.95, 0.0)
-	icon.add_child(label)
 
 
 static func _glow(icon: Node3D) -> void:

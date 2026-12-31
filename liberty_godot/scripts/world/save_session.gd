@@ -8,6 +8,7 @@ const ContactSolver := preload("res://scripts/world/contact_arc_solver.gd")
 const GarageFleet := preload("res://scripts/world/save_garage_fleet.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
+const GroundGate := preload("res://scripts/world/ground_gate.gd")
 const GROUP := &"save_slots"
 
 
@@ -82,7 +83,10 @@ static func load_from(node: Node, slot: int) -> bool:
 
 static func _restore_player(player: CharacterBody3D, data: Dictionary) -> void:
 	player.velocity = Vector3.ZERO
-	player.global_position = WorldPersistenceBridge.extract_player_position(data)
+	var at := WorldPersistenceBridge.extract_player_position(data)
+	GroundGate.settle(player.get_tree(), at)
+	player.global_position = at
+	player.reset_physics_interpolation()
 	player._visual_yaw = float(data["player_yaw"])
 	player.health = float(data["health"])
 	player.armor = float(data["armor"])

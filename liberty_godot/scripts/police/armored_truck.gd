@@ -4,6 +4,7 @@ extends VehicleBody3D
 const CurvedSkin := preload("res://scripts/vehicles/visual/curved_skin.gd")
 const FleetSpecs := preload("res://scripts/vehicles/visual/fleet_specs.gd")
 const AutomotiveShader := preload("res://scripts/vehicle/automotive_shader.gd")
+const RocketProjectile := preload("res://scripts/combat/rocket_projectile.gd")
 
 const MASS := 9000.0
 const RAM_SPEED := 22.0
@@ -11,7 +12,6 @@ const ROCKET_COOLDOWN := 4.0
 const ROCKET_DAMAGE := 90.0
 const ROCKET_RADIUS := 6.0
 const ROCKET_SPEED := 40.0
-const ROCKET_SCENE := "res://scenes/combat/rocket_projectile.tscn"
 const ROCKET_MOUNT := Vector3(0.0, 1.7, -3.6)
 const ENGINE_FORCE := 12000.0
 const STEER_LIMIT := 0.6
@@ -74,19 +74,10 @@ func fire_rocket() -> Node:
 	var player = get_tree().get_first_node_in_group("player")
 	if player == null:
 		return null
-	var scene = load(ROCKET_SCENE)
-	if scene == null:
-		return null
-	var rocket = scene.instantiate()
-	if rocket == null:
-		return null
-	# Primero al árbol: initialize lee global_transform para su velocidad inicial.
-	get_tree().root.add_child(rocket)
-	rocket.global_position = global_transform * ROCKET_MOUNT
-	rocket.initialize(ROCKET_DAMAGE, ROCKET_RADIUS, ROCKET_SPEED, null, self)
-	var direction: Vector3 = (player.global_position + Vector3.UP * 1.0
-		- rocket.global_position).normalized()
-	rocket.linear_velocity = direction * ROCKET_SPEED
+	var mount := global_transform * ROCKET_MOUNT
+	var aim: Vector3 = player.global_position + Vector3.UP
+	var rocket := RocketProjectile.fire(mount, mount.direction_to(aim), ROCKET_SPEED,
+		ROCKET_DAMAGE, ROCKET_RADIUS, null, self)
 	rocket.add_to_group("police_rockets")
 	return rocket
 

@@ -1,7 +1,10 @@
 class_name SaveSlotSerializer
 extends RefCounted
 
-const SCHEMA_VERSION := 1
+const Map := preload("res://scripts/corridor/corridor_map.gd")
+
+## 1 = mapa anterior: sus coordenadas no existen en el corredor y se rechaza sin tocarla.
+const SCHEMA_VERSION := 2
 const MAX_SLOTS := 3
 const HASH_SALT := "LIBERTY_MX_SAVE_V1_2026"
 const MAX_GARAGE_VEHICLES := 8
@@ -28,7 +31,8 @@ static func sanitize_vec3_array(raw_pos: Variant) -> Array[float]:
 		x = sanitize_float(float(raw_pos[0]), 0.0)
 		y = sanitize_float(float(raw_pos[1]), 0.18)
 		z = sanitize_float(float(raw_pos[2]), 0.0)
-	return [clampf(x, -450.0, 550.0), clampf(y, -5.0, 120.0), clampf(z, -500.0, 550.0)]
+	return [clampf(x, -Map.X_LIMIT, Map.X_LIMIT), clampf(y, -5.0, 120.0),
+		clampf(z, Map.Z_NORTH, Map.Z_SOUTH)]
 
 static func sanitize_garage_list(raw_list: Variant) -> Array[Dictionary]:
 	var clean: Array[Dictionary] = []
@@ -70,7 +74,7 @@ static func build_clean_payload(slot: int, raw: Dictionary) -> Dictionary:
 	return {
 		"schema_version": SCHEMA_VERSION,
 		"slot_index": s,
-		"district": str(raw.get("district", "Centro")),
+		"district": str(raw.get("district", "chihuahua")),
 		"player_pos": sanitize_vec3_array(raw.get("player_pos", Vector3(0.0, 0.18, 0.0))),
 		"player_yaw": sanitize_float(float(raw.get("player_yaw", 0.0)), 0.0),
 		"health": clampf(sanitize_float(float(raw.get("health", 100.0)), 100.0), 1.0, 100.0),
@@ -106,8 +110,10 @@ static func unpack_and_verify(raw_text: String) -> Dictionary:
 	if not (parsed is Dictionary):
 		return {"ok": false, "error": "malformed_json", "payload": {}}
 	var env: Dictionary = parsed
-	if int(env.get("schema_version", -1)) != SCHEMA_VERSION:
-		return {"ok": false, "error": "schema_mismatch", "payload": {}}
+	var version := int(env.get("schema_version", -1))
+	if version != SCHEMA_VERSION:
+		var old := version > 0 and version < SCHEMA_VERSION
+		return {"ok": false, "error": "old_map" if old else "schema_mismatch", "payload": {}}
 	var raw_payload: Variant = env.get("payload", null)
 	if not (raw_payload is Dictionary):
 		return {"ok": false, "error": "missing_payload", "payload": {}}

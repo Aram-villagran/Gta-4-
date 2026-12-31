@@ -37,14 +37,14 @@ func step_submersion(
 	throttle_input: float,
 	delta: float,
 	time_s: float,
-	shore_x: float
+	volume: int
 ) -> bool:
 	var dt := clampf(HarborWaveSolver.sanitize_float(delta, 0.0), 0.0, 0.25)
 	if dt <= 0.0:
 		return engine_flooded
 	var thr := clampf(absf(HarborWaveSolver.sanitize_float(throttle_input, 0.0)), 0.0, 1.0)
 	var intake_pos := get_intake_world_pos(xform)
-	var sub_depth := HarborWaveSolver.compute_submersion_depth(intake_pos, time_s, shore_x)
+	var sub_depth := HarborWaveSolver.compute_submersion_depth(intake_pos, time_s, volume)
 	if sub_depth > INTAKE_MIN_SUBMERSION_M:
 		var depth_scale := clampf(sub_depth / 0.45, 0.35, 2.5)
 		var suction := 1.0 + thr * THROTTLE_SUCTION_MULT
@@ -63,9 +63,9 @@ func get_water_power_multiplier() -> float:
 func should_force_occupant_exit(
 	xform: Transform3D,
 	time_s: float,
-	shore_x: float
+	volume: int
 ) -> bool:
-	var cabin_depth := HarborWaveSolver.compute_submersion_depth(xform.origin, time_s, shore_x)
+	var cabin_depth := HarborWaveSolver.compute_submersion_depth(xform.origin, time_s, volume)
 	return cabin_depth >= CABIN_FORCE_EXIT_DEPTH_M
 
 func reset_flood_state() -> void:

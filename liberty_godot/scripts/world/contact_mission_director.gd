@@ -19,7 +19,7 @@ const SAVE_ID := "contact_arcs"
 const ERRAND := &"encargo"
 const SEE_RANGE := 120.0
 ## Dónde espera un coche como el pedido si no queda ninguno en la calle.
-const SPARE_STOP := [3, 6, -5, 9]
+const SPARE_STOP := [185, 5647.2]
 const ABANDON_KEY := KEY_BACKSPACE
 
 var reputation := {}
@@ -94,7 +94,7 @@ func talk(id: StringName, player) -> void:
 
 func _accept(id: StringName, player) -> void:
 	var next := Solver.open_mission(id, reputation[id])
-	var bay := Solver.yard(id, Solver.BAY)
+	var bay: Vector3 = Solver.CONTACTS[id]["bay"]
 	pool.retire(ERRAND)
 	if next.has("clean") and WantedManager.stars > 0:
 		view.say("%s: primero pierde a la policía" % _name_of(id))
@@ -251,10 +251,10 @@ func _clear() -> void:
 	_refresh_offers()
 
 
-## A quien nada lo sube el puerto: del agua no se sale por su propio pie.
+## A quien nada lo sube a la orilla: la cita no espera a que salga braceando.
 func _hoist() -> void:
 	if is_instance_valid(_player) and _player.is_swimming() and not GlobalSignals.is_player_dead:
-		get_tree().get_first_node_in_group(&"harbor_water").return_to_dock(_player)
+		get_tree().get_first_node_in_group(&"harbor_water").return_to_shore(_player)
 
 
 ## Mientras no conduzca la clase pedida, la baliza va sobre el coche más cercano.

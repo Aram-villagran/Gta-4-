@@ -5,6 +5,7 @@ extends RefCounted
 ## el jugador y lleva el resultado al mundo.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
 
 enum Step { REACH, SPEED, HEAT, CLEAN, RACE }
 enum Mode { ANY, FOOT, SWIM, DRIVE }
@@ -14,11 +15,6 @@ enum Race { NONE, WON, LOST }
 ## misión se cobra una vez y el favor del contacto se deduce del último valor.
 const REPUTATION: Array[int] = [30, 60, 100]
 
-## Patio suroeste de la manzana, en coordenadas locales: el contacto espera junto
-## a la fachada y el vehículo prestado sale de frente a la calle oeste.
-const STAND := Vector2(-14.0, 3.8)
-const BAY := Vector2(-5.0, 9.0)
-
 ## Alcance de lo que hay que tocar a pie o nadando, alcance del resto (en coche o
 ## de vuelta con el contacto) y desnivel máximo.
 const FOOT_REACH := 3.0
@@ -27,18 +23,23 @@ const MAX_RISE := 6.0
 ## Con el vehículo prestado hay que frenar en el punto, no solo pasar.
 const STOP_KMH := 15.0
 
+## `stand`, banqueta donde espera; `bay`, carril de su calle donde sale el prestado.
 const CONTACTS := {
-	&"mecanico": {"name": "Nacho Bujías", "job": "Mecánico", "block": Vector2i(2, 6),
+	&"mecanico": {"name": "Nacho Bujías", "job": "Mecánico",
+		"stand": Vector3(165.0, CorridorMap.CURB, 5642.1), "bay": Vector3(155.0, 0.0, 5647.2),
 		"seed": 5163, "color": Color(1.0, 0.55, 0.15)},
-	&"comerciante": {"name": "Doña Lupe", "job": "Comerciante", "block": Vector2i(1, 3),
+	&"comerciante": {"name": "Doña Lupe", "job": "Comerciante",
+		"stand": Vector3(25.0, CorridorMap.CURB, -4007.9), "bay": Vector3(25.0, 0.0, -4002.8),
 		"seed": 2210, "color": Color(0.35, 0.95, 0.5)},
-	&"muelle": {"name": "Capitán Toño", "job": "Encargado de muelle", "block": Vector2i(7, 2),
+	&"muelle": {"name": "Capitán Toño", "job": "Encargado de muelle",
+		"stand": Vector3(-385.0, CorridorMap.CURB, 4488.2), "bay": Vector3(-385.0, 0.0, 4496.0),
 		"seed": 7384, "color": Color(0.3, 0.75, 1.0)},
-	&"corredor": {"name": "Vale Relámpago", "job": "Corredora nocturna", "block": Vector2i(1, -4),
+	&"corredor": {"name": "Vale Relámpago", "job": "Corredora nocturna",
+		"stand": Vector3(65.0, CorridorMap.CURB, 6242.1), "bay": Vector3(65.0, 0.0, 6247.2),
 		"seed": 9025, "color": Color(1.0, 0.3, 0.65)},
 }
 
-## Destinos como [columna, fila, x local, z local]. `time` en segundos; `car`,
+## Destinos como [x, z] de mundo. `time` en segundos; `car`,
 ## vehículo prestado; `wants`, clase que hay que traer; `health`, integridad
 ## mínima; `clean`, sin búsqueda en ningún momento. En un paso: `any`, paradas en
 ## cualquier orden; `heat`, Código que deja al cumplirlo; `hoist`, saca del agua.
@@ -47,79 +48,79 @@ const MISSIONS := {
 		{"title": "El encargo ejecutivo", "pay": 250, "wants": "ls400", "steps": [
 			{"kind": Step.REACH, "mode": Mode.DRIVE, "tag": "Nacho",
 				"text": "Consigue una berlina ejecutiva y llévala con Nacho",
-				"stops": [[2, 6, -15, 8]]}]},
+				"stops": [[155, 5647.2]]}]},
 		{"title": "Sin un rayón", "pay": 350, "time": 100.0, "car": "aston_gt",
 			"health": 0.85, "steps": [
 			{"kind": Step.REACH, "mode": Mode.DRIVE, "tag": "Entrega",
-				"text": "Entrega el Gran Turismo en Centro sin golpearlo y frena en el punto",
-				"stops": [[5, 1, -21, 4]]}]},
+				"text": "Entrega el Gran Turismo en la Calle Allende sin golpearlo y frena en el punto",
+				"stops": [[150, 4847.2]]}]},
 		{"title": "Prueba de carretera", "pay": 450, "time": 150.0, "steps": [
 			{"kind": Step.SPEED, "kmh": 85.0, "hold": 4.0,
 				"text": "Sostén 85 km/h durante 4 s en cualquier coche"},
 			{"kind": Step.REACH, "mode": Mode.DRIVE, "tag": "Nacho",
 				"text": "Vuelve en coche con Nacho y cuéntale cómo jala el motor",
-				"stops": [[2, 6, -15, 8]]}]},
+				"stops": [[155, 5647.2]]}]},
 	],
 	&"comerciante": [
 		{"title": "Tres encargos a pie", "pay": 250, "time": 90.0, "steps": [
 			{"kind": Step.REACH, "mode": Mode.FOOT, "tag": "Encargo",
 				"text": "Entrega los encargos a pie y en orden",
-				"stops": [[0, 3, -8, 8], [1, 4, -8, 8], [2, 3, -8, 8]]}]},
+				"stops": [[-75, -4007], [-75, -4157], [75, -4157]]}]},
 		{"title": "La cobranza", "pay": 300, "clean": true, "steps": [
 			{"kind": Step.REACH, "mode": Mode.FOOT, "tag": "Cobranza", "crate": true,
 				"text": "Recoge a pie la cobranza de la semana",
-				"stops": [[4, 4, -8, 8]]},
+				"stops": [[155, -3707]]},
 			{"kind": Step.REACH, "mode": Mode.ANY, "tag": "Doña Lupe",
 				"text": "Llévale el dinero a Doña Lupe sin que te fiche la policía",
-				"stops": [[1, 3, -15, 8]]}]},
+				"stops": [[25, -4002.8]]}]},
 		{"title": "Surtido de mercado", "pay": 450, "time": 170.0, "car": "van_cargo",
 			"steps": [
 			{"kind": Step.REACH, "mode": Mode.DRIVE, "tag": "Reparto", "any": true,
 				"text": "Reparte con la furgoneta en el orden que quieras y frena en cada punto",
-				"stops": [[-1, 4, -21, 0], [0, 5, -21, 0], [3, 5, -21, 0], [4, 3, -21, 0]]},
+				"stops": [[-150, -4002.8], [-150, -3702.8], [150, -3702.8], [150, -4152.8]]},
 			{"kind": Step.REACH, "mode": Mode.DRIVE, "tag": "Doña Lupe",
 				"text": "Devuélvele la furgoneta a Doña Lupe",
-				"stops": [[1, 3, -15, 8]]}]},
+				"stops": [[25, -4002.8]]}]},
 	],
 	&"muelle": [
 		{"title": "Caja a la deriva", "pay": 300, "steps": [
 			{"kind": Step.REACH, "mode": Mode.SWIM, "tag": "Caja", "crate": true, "hoist": true,
-				"text": "Nada hasta la caja que flota frente al muelle (Espacio: subir)",
-				"stops": [[8, 1, 21, -26]]},
+				"text": "Nada hasta la caja que flota en la presa El Rejón (Espacio: subir)",
+				"stops": [[-525, 4750]]},
 			{"kind": Step.REACH, "mode": Mode.ANY, "tag": "Capitán Toño",
 				"text": "Lleva la caja con el Capitán Toño",
-				"stops": [[7, 2, -15, 8]]}]},
+				"stops": [[-385, 4496]]}]},
 		{"title": "Refacciones sin factura", "pay": 400, "steps": [
 			{"kind": Step.REACH, "mode": Mode.FOOT, "tag": "Paquete", "crate": true, "heat": 2,
 				"text": "Recoge a pie el paquete de refacciones",
-				"stops": [[7, -1, -8, 8]]},
+				"stops": [[-65, 4693]]},
 			{"kind": Step.CLEAN, "text": "Te vieron: despista a la policía hasta Código 0"},
 			{"kind": Step.REACH, "mode": Mode.ANY, "tag": "Capitán Toño",
 				"text": "Entrega el paquete al Capitán Toño",
-				"stops": [[7, 2, -15, 8]]}]},
+				"stops": [[-385, 4496]]}]},
 		{"title": "Carga pesada", "pay": 450, "time": 100.0, "car": "truck", "health": 0.5,
 			"steps": [
 			{"kind": Step.REACH, "mode": Mode.DRIVE, "tag": "Bodega",
-				"text": "Lleva el camión a la bodega de Industrial y frena en el punto",
-				"stops": [[3, 6, -21, 4]]}]},
+				"text": "Lleva el camión a la bodega de la Calle Pascual Orozco y frena en el punto",
+				"stops": [[75, 4297.2]]}]},
 	],
 	&"corredor": [
 		{"title": "Vuelta de reconocimiento", "pay": 300, "time": 80.0, "steps": [
 			{"kind": Step.REACH, "mode": Mode.DRIVE, "tag": "Control",
 				"text": "Pasa en coche por los cinco controles, en orden",
-				"stops": [[1, -5, -25, 0], [1, -6, 0, -25], [3, -5, -25, 0],
-					[3, -3, -25, 0], [2, -3, 0, 25]]}]},
+				"stops": [[165, 6250], [200, 6175], [200, 6025],
+					[150, 5950], [100, 6025]]}]},
 		{"title": "La nocturna", "pay": 400, "steps": [
 			{"kind": Step.RACE, "tag": "Salida",
-				"text": "Gana la carrera callejera del Centro: solo se corre de noche",
-				"stops": [[1, 1, 25, 25]]}]},
+				"text": "Gana la carrera callejera de la Calle 4a: solo se corre de noche",
+				"stops": [[150, 5650]]}]},
 		{"title": "Carnada", "pay": 450, "steps": [
 			{"kind": Step.HEAT, "level": 2, "hold": 45.0,
 				"text": "Provoca Código 2 o más y aguántalo 45 s en total"},
 			{"kind": Step.CLEAN, "text": "Ahora despístalos hasta Código 0"},
 			{"kind": Step.REACH, "mode": Mode.ANY, "tag": "Vale",
 				"text": "Vuelve con Vale para cobrar",
-				"stops": [[1, -4, -15, 8]]}]},
+				"stops": [[65, 6247.2]]}]},
 	],
 }
 
@@ -179,16 +180,10 @@ static func sanitize(saved) -> Dictionary:
 
 ## Punto del mundo de un destino, a ras de agua, de asfalto o de acera.
 static func place(stop: Array) -> Vector3:
-	var at := CityConfig.block_center(stop[0], stop[1]) + Vector3(stop[2], 0.0, stop[3])
-	if not CityConfig.over_water(at) and not CityConfig.on_street(at, CityConfig.STREET_WIDTH * 0.5):
-		at.y = CityConfig.SIDEWALK_HEIGHT
+	var at := Vector3(stop[0], 0.0, stop[1])
+	if not CityConfig.over_water(at) and not CityConfig.on_street(at, 0.0):
+		at.y = CorridorMap.CURB
 	return at
-
-
-static func yard(id: StringName, local: Vector2) -> Vector3:
-	var block: Vector2i = CONTACTS[id]["block"]
-	return CityConfig.block_center(block.x, block.y) \
-		+ Vector3(local.x, CityConfig.SIDEWALK_HEIGHT, local.y)
 
 
 # --- Reglas ----------------------------------------------------------------

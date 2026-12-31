@@ -34,10 +34,9 @@ func _ready() -> void:
 	set_meta(&"map_color", info["color"])
 	set_meta(&"map_label", info["name"])
 	# El rig nace con la cápsula centrada en su origen: los pies van en FOOT_Y.
-	global_position = Solver.yard(id, Solver.STAND) - Vector3.UP * NpcAppearance.FOOT_Y
+	global_position = info["stand"] - Vector3.UP * NpcAppearance.FOOT_Y
 	rotation.y = PI * 0.75
 	_build_figure(int(info["seed"]))
-	_build_name(info)
 
 
 ## Mismo montaje que los figurantes de las plazas: entra un momento en el grupo
@@ -52,18 +51,6 @@ func _build_figure(seed_id: int) -> void:
 	remove_from_group(&"pedestrians")
 	NpcAppearance.apply(self)
 	Outfit.dress(visual.get_node(^"Model"), id)
-
-
-func _build_name(info: Dictionary) -> void:
-	var label := Label3D.new()
-	label.text = "%s\n%s" % [info["name"], info["job"]]
-	label.font_size = 48
-	label.pixel_size = 0.005
-	label.outline_size = 12
-	label.modulate = info["color"]
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position.y = 1.45
-	add_child(label)
 
 
 func get_prompt(player = null) -> String:

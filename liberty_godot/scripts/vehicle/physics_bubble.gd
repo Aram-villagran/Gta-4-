@@ -2,12 +2,10 @@ class_name PhysicsBubble
 extends RefCounted
 ## Burbuja de física: solo los vehículos cerca del foco (jugador o cámara)
 ## simulan como cuerpo rígido; el resto queda congelado en modo cinemático y
-## avanza analíticamente hacia su waypoint. Hook en traffic_vehicle.gd, justo
-## después de `_check_recycle()`:
-##   if PhysicsBubble.tick(self, delta): return
-## Convive con sim_director.gd: más allá de 80 m él apaga el physics_process y
-## es dueño del transform, así que el tramo cinemático real es 55–80 m y el
-## reciclado sigue en manos de traffic_vehicle/sim_director.
+## avanza analíticamente por su carril (`_aim` y `ai_target_speed`).
+## Los cortes son los de la tabla de anillos de sim_levels.gd: rígido en el
+## primero, cinemático en el segundo. Del tercero en adelante sim_director.gd
+## llama a `hold` y saca el cuerpo del servidor de física.
 ## Congelado seguro: con FREEZE_MODE_KINEMATIC y ruedas en contacto,
 ## VehicleBody3D divide por masa inversa 0 y las ruedas dan rpm NaN. Se evita
 ## anulando velocidades y poniendo collision_mask = 0 mientras dura (las
@@ -15,16 +13,13 @@ extends RefCounted
 ## empujando a otros). Verificado headless en 240 frames con 2 ciclos.
 ## Estado en metadatos ("pb_kin", "pb_wake", "pb_speed", "pb_mask").
 
-## Entrada a la burbuja a 55 m y salida a 60 m (histéresis anti-parpadeo).
-const BUBBLE_RADIUS_SQ := 3025.0
-const EXIT_RADIUS_SQ := 3600.0
+const Niveles := preload("res://scripts/world/sim_levels.gd")
 ## Cada cuántos physics frames se reevalúa la distancia de cada vehículo.
 const EVAL_INTERVAL := 4
-## Llegada al waypoint (12 m, igual que TURN_DISTANCE) y giro máximo (rad/s).
-const WAYPOINT_REACHED_SQ := 144.0
 const TURN_RATE := 1.6
 ## Aceleración con la que la velocidad cinemática converge a la objetivo.
 const KIN_ACCEL := 4.0
+const KIN_BRAKE := 8.0
 const DEFAULT_SPEED := 12.0
 
 const META_KIN := &"pb_kin"
@@ -39,7 +34,8 @@ static var force_rigid := false
 static var grid: RefCounted = null
 
 ## Contadores del physics frame en curso y del último frame completo.
-static var active_count := 0; static var frozen_count := 0
+static var active_count := 0
+static var frozen_count := 0
 static var last_active_count := 0
 static var last_frozen_count := 0
 static var _count_frame := -1
@@ -52,10 +48,7 @@ static var _threat := false
 static var _player = null
 static var _wanted: Node = null  # WantedManager, buscado solo si falta
 const CityConfig := preload("res://scripts/world/city_config.gd")
-# Barrido lejano (>80 m, coches sin script activo).
-const SWEEP_INTERVAL := 15
-static var _sweep_tree: SceneTree = null
-static var far_frozen := 0
+static var _tree: SceneTree = null
 
 
 ## Punto de entrada por tick. Devuelve true si el vehículo está en modo
@@ -96,10 +89,20 @@ static func tick(veh, delta: float) -> bool:
 static func needs_rigid(veh, focus_pos: Vector3) -> bool:
 	if _pinned(veh) or not _has_focus:
 		return true
-	var dist_sq: float = veh.global_position.distance_squared_to(focus_pos)
-	# Histéresis: el cinemático entra a 55 m, el rígido sale a 60 m.
-	var kin: bool = veh.get_meta(META_KIN, false)
-	return dist_sq <= (BUBBLE_RADIUS_SQ if kin else EXIT_RADIUS_SQ)
+	var limit: float = Niveles.RADIO[0]
+	if veh.get_meta(META_KIN, false): limit -= Niveles.HISTERESIS
+	return veh.global_position.distance_squared_to(focus_pos) <= limit * limit
+
+
+## Congela el cuerpo antes de que sim_director lo saque del servidor de física.
+static func hold(veh) -> void:
+	if not veh.get_meta(META_KIN, false):
+		_set_kinematic(veh, true)
+
+
+## Velocidad con la que sigue el avance cinemático de un coche congelado.
+static func set_speed(veh, speed: float) -> void:
+	veh.set_meta(META_SPEED, speed)
 
 
 ## ¿Lo tiene congelado la burbuja?
@@ -197,7 +200,9 @@ static func _set_kinematic(veh, on: bool) -> void:
 			veh.set_meta(META_MASK, veh.collision_mask)
 		veh.collision_mask = 0
 		veh.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		var here: Transform3D = veh.global_transform
 		veh.freeze = true
+		veh.global_transform = here  # sin esto Jolt lo devuelve a donde entró al árbol
 	else:
 		veh.freeze = false
 		if veh.has_meta(META_MASK):
@@ -207,31 +212,26 @@ static func _set_kinematic(veh, on: bool) -> void:
 		veh.angular_velocity = Vector3.ZERO
 
 
-## Avance analítico: gira con límite hacia el waypoint y avanza a la velocidad
-## objetivo manteniendo la altura. Sin raíces ni asignaciones de memoria.
+## Avance analítico: gira con límite hacia el punto de su carril y converge a la
+## velocidad objetivo manteniendo la altura.
 static func _advance(veh, delta: float) -> void:
 	var xf: Transform3D = veh.global_transform
 	var target = veh.get(&"ai_target_speed")
 	var target_speed: float = target if target is float else DEFAULT_SPEED
-	var speed := move_toward(float(veh.get_meta(META_SPEED, 0.0)), target_speed,
-		KIN_ACCEL * delta)
+	var speed: float = veh.get_meta(META_SPEED, 0.0)
+	speed = move_toward(speed, target_speed, (KIN_ACCEL if target_speed > speed else KIN_BRAKE) * delta)
 	veh.set_meta(META_SPEED, speed)
 	# Rumbo actual: -Z es el frente, así que yaw = atan2(z.x, z.z).
 	var yaw := atan2(xf.basis.z.x, xf.basis.z.z)
-	var wp = veh.get(&"_target_waypoint")
-	if wp is Vector3:
-		var dx: float = wp.x - xf.origin.x
-		var dz: float = wp.z - xf.origin.z
-		if dx * dx + dz * dz < WAYPOINT_REACHED_SQ:
-			if veh.has_method(&"_pick_random_waypoint"):
-				veh._pick_random_waypoint()
-		else:
-			var step := TURN_RATE * delta
-			yaw += clampf(wrapf(atan2(-dx, -dz) - yaw, -PI, PI), -step, step)
+	var aim = veh.get(&"_aim")
+	if aim is Vector3 and aim != Vector3.INF and speed > 0.2:
+		var step := TURN_RATE * delta
+		yaw += clampf(wrapf(atan2(xf.origin.x - aim.x, xf.origin.z - aim.z) - yaw, -PI, PI), -step, step)
 	xf.basis = Basis(Vector3.UP, yaw)
 	xf.origin += xf.basis.z * (-speed * delta)
 	veh.global_transform = xf
-	# Congelado no se mueve solo: la velocidad solo informa (atascos de sim_director).
+	# Congelado no se mueve solo: la velocidad la usan la deriva entre decisiones,
+	# las luces y el índice de carriles.
 	veh.linear_velocity = xf.basis.z * -speed
 
 
@@ -250,12 +250,11 @@ static func _pinned(veh) -> bool:
 	return _threat and (veh.is_in_group(&"police") or veh.is_in_group(&"police_vehicle"))
 
 
-## Instala (una vez por árbol) el barrido lejano y los despertares globales.
+## Instala (una vez por árbol) los despertares globales.
 static func install(tree: SceneTree) -> void:
-	if tree == null or _sweep_tree == tree:
+	if tree == null or _tree == tree:
 		return
-	_sweep_tree = tree
-	tree.physics_frame.connect(_sweep)
+	_tree = tree
 	var signals := tree.root.get_node_or_null(^"GlobalSignals")
 	if signals == null:
 		return
@@ -263,27 +262,6 @@ static func install(tree: SceneTree) -> void:
 		wake_in_radius(pos, radius * 2.0)
 		PedKinematics.wake_in_radius(pos, radius * 2.0))
 	signals.vehicle_damaged.connect(func(veh, _dmg: float) -> void: wake_vehicle(veh))
-
-
-## Más allá de 80 m sim_director apaga el script pero el cuerpo seguía en el
-## solver con sus 4 ruedas: aquí se congela. Al volver, tick() lo gestiona.
-static func _sweep() -> void:
-	if Engine.get_physics_frames() % SWEEP_INTERVAL != 0 or _sweep_tree == null:
-		return
-	var step := float(SWEEP_INTERVAL) / float(Engine.physics_ticks_per_second)
-	far_frozen = 0
-	get_focus_pos(_sweep_tree)
-	for veh in _sweep_tree.get_nodes_in_group(&"traffic"):
-		if not (veh is RigidBody3D) or veh.is_physics_processing():
-			continue
-		var wake: float = veh.get_meta(META_WAKE, 0.0)
-		if wake > 0.0:
-			veh.set_meta(META_WAKE, maxf(wake - step, 0.0))
-		if veh.get_meta(META_KIN, false):
-			far_frozen += 1
-		elif not _pinned(veh):
-			_set_kinematic(veh, true)
-			far_frozen += 1
 
 
 ## Pánico de traffic_vehicle (disparos < 40 m o take_damage) = despertar.

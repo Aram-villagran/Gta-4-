@@ -19,8 +19,8 @@ const PARAPET_Y := 91.2
 const GLASS := Color(0.34, 0.36, 0.40)
 const FRAME := Color(0.13, 0.13, 0.14)
 const BAND := Color(1.0, 0.93, 0.80)
-## Sale a 1.7 de emisión: enciende la franja sin comerse su canto con el resplandor.
-const BAND_POWER := 28
+## Apenas arriba del blanco: la franja se lee encendida y conserva su tono y su canto.
+const BAND_POWER := 11
 
 
 static func build(forge: Forge, lod: int) -> void:

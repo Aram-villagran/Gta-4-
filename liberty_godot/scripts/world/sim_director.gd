@@ -1,254 +1,218 @@
 extends Node3D
-## Director de niveles (SimLevels) sin teletransportar que replica el reciclado sin física.
-## Amortizado: el barrido de PERIODO se parte en CUBETAS pasos de SUBPERIODO:
-## la cubeta k procesa los índices k, k+CUBETAS… de la foto de grupos tomada al
-## abrir el ciclo. Cada entidad se visita una vez por ciclo y su paso es el
-## tiempo real desde su última visita (est["t"]), así que nada integra de más.
+## Reparte la reserva fija de coches y peatones entre los anillos de SimLevels.
+## Cada tick visita un tercio de la lista (20 Hz por entidad). De cerca manda el
+## script de cada uno. En el anillo visual el coche sale del servidor de física y
+## lo mueve este nodo a 5 Hz. Más lejos se recoloca cerca del jugador o duerme.
+## La reserva la entrega world_spawner.gd: aquí no se crea ni se libera nada.
+
 const Niveles := preload("res://scripts/world/sim_levels.gd")
-const CityConfig := preload("res://scripts/world/city_config.gd")
+const Respawn := preload("res://scripts/traffic/traffic_respawn.gd")
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
-const Movimiento := preload("res://scripts/world/sim_motion.gd")
-const Estado := preload("res://scripts/world/sim_vehicle_state.gd")
-const PERIODO := 0.15
-## 8 cubetas: 0.15 / 8 = 18.75 ms, ~1 cubeta por frame a 60 Hz (16.7 ms).
-const CUBETAS := 8
-const SUBPERIODO := PERIODO / CUBETAS
-const GRUPOS: Array[String] = ["pedestrians", "traffic"]
-const RECICLADO_VEHICULO := 180.0
-const RECICLADO_PEATON := 160.0
-const ALTURA_VEHICULO := 0.9
-const ESTADOS: Array[String] = ["WaitingAtTrafficLight", "ApproachingIntersection",
-	"EmergencyBraking", "FollowingVehicle",
-	"Stuck", "RecoveringRoute", "Driving"]
-var _estados := {}
-var _luces: Array[Node3D] = []
-var _listas: Array[Array] = [[], []]
-var _borrar: Array[int] = []
-var _ciudad: Node = null
-var _camara: Camera3D = null
-var _referencia := Vector3.ZERO
-var _jugador: Node = null
-var _acumulado := 0.0
-var _reloj := 0.0
-var _cubeta := 0
-var _ciclo := 0
-var _maximo_salto := 0.0
-## Una cubeta por SUBPERIODO, el resto se arrastra (acotado a un SUBPERIODO)
-## para que el ciclo dure PERIODO de media sin encadenar cubetas en un frame.
-func _process(delta: float) -> void:
-	_reloj += delta
-	_acumulado += delta
-	if _acumulado < SUBPERIODO: return
-	_acumulado = minf(_acumulado - SUBPERIODO, SUBPERIODO)
-	if _cubeta == 0: _abrir_ciclo()
-	_mirar()
-	_recorrer(_cubeta, CUBETAS, false)
-	_cubeta = (_cubeta + 1) % CUBETAS
-	if _cubeta == 0: _purgar()
+const PhysicsBubble := preload("res://scripts/vehicle/physics_bubble.gd")
 
-## Recalcula ya toda la población, sin adelantar relojes ni integrar.
-func refresh_now() -> void:
-	_acumulado = 0.0
-	_cubeta = 0
-	_abrir_ciclo()
-	_mirar()
-	_recorrer(0, 1, true)
-	_purgar()
+const SLICES := 3
+const STEP := SLICES / 60.0
+## Visitas entre decisiones del anillo visual: 20 Hz / 4 = 5 Hz.
+const VISUAL_EVERY := 4
+## Coches que se intentan mantener dentro del anillo de carril.
+const NEAR_TARGET := 24
+const SPAWN_NEAR := 110.0
+const SPAWN_FAR := 420.0
+## Tras un salto del foco se rellena también delante de la cámara.
+const JUMP := 200.0
+const FILL_TIME := 1.0
+const FILL_NEAR := 25.0
+## Un coche parado este tiempo sin que nadie lo vea se da por atascado.
+const STUCK_TIME := 40.0
+const RECYCLE_PAUSE := 0.3
+const PED_RETRY := 1.0
 
-## Fija un nivel por el mismo camino de aplicación, sin tocar global_position.
-func force_level(entity: Node, level: int) -> void:
-	if entity == null or not is_instance_valid(entity) or not (entity is Node3D): return
-	var nodo := entity as Node3D
-	var est := _estado(nodo.get_instance_id(),
-		"pedestrians" if nodo.is_in_group("pedestrians") else "traffic")
-	est["forzado"] = clampi(level, Niveles.FULL, Niveles.OUT)
-	_cambiar_nivel(nodo, est, int(est["forzado"]))
-func tracked_count() -> int:
-	var total := 0
-	for clave in _estados:
-		if is_instance_valid(instance_from_id(int(clave))): total += 1
-	return total
+var cars: Array = []
+var peds: Array = []
 
-## Nivel actual, o -1 si la entidad no se sigue (muerta o conducida).
-func level_of(entity: Node) -> int:
-	if entity == null or not is_instance_valid(entity): return -1
-	return int(_estados.get(entity.get_instance_id(), {}).get("nivel", -1))
-func levels() -> Dictionary:
-	var conteo := {Niveles.FULL: 0, Niveles.SIMPLIFIED: 0, Niveles.INTERVAL: 0, Niveles.DATA: 0, Niveles.OUT: 0}
-	for est in _estados.values():
-		var nivel := int(est.get("nivel", Niveles.DATA))
-		if conteo.has(nivel): conteo[nivel] = int(conteo[nivel]) + 1
-	return conteo
-func state_of(vehicle: Node) -> String:
-	if vehicle == null or not is_instance_valid(vehicle): return "Driving"
-	return String(_estados.get(vehicle.get_instance_id(), {}).get("state", "Driving"))
-func states_summary() -> Dictionary:
-	var resumen := {}
-	for nombre in ESTADOS: resumen[nombre] = 0
-	for est in _estados.values():
-		var clave := String(est.get("state", "Driving"))
-		if String(est.get("grupo", "")) == "traffic": resumen[clave] = int(resumen.get(clave, 0)) + 1
-	return resumen
-func max_transition_jump() -> float:
-	return _maximo_salto
-func last_transition_jump(entity: Node) -> float:
-	if entity == null or not is_instance_valid(entity): return 0.0
-	return float(_estados.get(entity.get_instance_id(), {}).get("last_jump", 0.0))
+var _car_ring := PackedInt32Array()
+var _car_still := PackedFloat32Array()
+var _ped_ring := PackedInt32Array()
+var _visits := PackedInt32Array()
+var _generation := 0
+var _tick := 0
+var _focus := Vector3.INF
+var _camera: Camera3D = null
+var _fill := FILL_TIME
+var _pause := 0.0
+var _near := 0
+## Una sola recolocación cara (coche o peatón) por tick.
+var _budget := 0
 
-## Cámara y referencia se releen en cada cubeta: un teletransporte del jugador
-## cuenta desde la cubeta siguiente, no desde el próximo ciclo.
-func _mirar() -> void:
-	_camara = get_viewport().get_camera_3d() if is_inside_tree() else null
-	if not is_instance_valid(_jugador) or not _jugador.is_inside_tree():
-		_jugador = get_tree().get_first_node_in_group("player") if is_inside_tree() else null
-	_referencia = (_jugador as Node3D).global_position if _jugador is Node3D \
-		else (_camara.global_position if _camara != null else Vector3.ZERO)
 
-## Foto del ciclo: semáforos y listas de grupo (compartidas por AiScheduler y
-## nunca mutadas: una nueva por frame, la vieja sigue intacta).
-func _abrir_ciclo() -> void:
-	_ciclo += 1
-	_luces.clear()
-	for luz in AiScheduler.nodes(&"traffic_lights"):
-		if luz is Node3D and luz.has_method("is_red_for"): _luces.append(luz as Node3D)
-	for g in GRUPOS.size(): _listas[g] = AiScheduler.nodes(GRUPOS[g])
-func _recorrer(cubeta: int, salto: int, refresco: bool) -> void:
-	for g in GRUPOS.size():
-		var lista: Array = _listas[g]
-		for i in range(cubeta, lista.size(), salto): _procesar(lista[i], GRUPOS[g], refresco)
-func _procesar(nodo: Variant, grupo: String, refresco: bool) -> void:
-	if not is_instance_valid(nodo) or not (nodo is Node3D): return
-	var entidad := nodo as Node3D
-	var id := entidad.get_instance_id()
-	# La foto de grupos dura un ciclo: quien salió del grupo (chatarra) no se toca.
-	if not entidad.is_in_group(grupo): return
-	# Ya visto este ciclo desde el otro grupo (equivale al antiguo `vistos`).
-	if _estados.has(id) and int(_estados[id]["ciclo"]) == _ciclo \
-			and String(_estados[id]["grupo"]) != grupo: return
-	if _omitir(entidad, grupo): return
-	# Fuera del mapa solo hay objetos de prueba: el director no los gestiona.
-	var pos := entidad.global_position
-	if not CityConfig.inside_map(pos): return
-	var est := _estado(id, grupo)
-	est["ciclo"] = _ciclo
-	var paso := 0.0 if refresco else _reloj - float(est["t"])
-	if not refresco: est["t"] = _reloj
-	var distancia := pos.distance_to(_referencia)
-	var visible := Niveles.is_visible(_camara, pos)
-	var nivel := Niveles.level_for(distancia, visible, _en_chunk_activo(pos))
-	if est.has("forzado"): nivel = int(est["forzado"])
-	elif nivel == Niveles.OUT and visible: nivel = Niveles.DATA
-	if nivel != int(est["nivel"]): _cambiar_nivel(entidad, est, nivel)
-	elif paso > 0.0: _mantener(entidad, est, paso, distancia, grupo)
+## Entrega de la reserva, ya dentro del árbol. Empieza dormida.
+func adopt(car_pool: Array, ped_pool: Array) -> void:
+	cars = car_pool
+	peds = ped_pool
+	_car_ring.resize(cars.size())
+	_car_still.resize(cars.size())
+	_visits.resize(cars.size())
+	_ped_ring.resize(peds.size())
+	_car_ring.fill(-1)
+	_ped_ring.fill(-1)
+	for i in cars.size():
+		_set_car_ring(i, Niveles.Anillo.DORMIDO)
+	for i in peds.size():
+		_set_ped_ring(i, Niveles.Anillo.DORMIDO)
 
-## No se tocan los peatones muertos o en el suelo, el rehén (cuelga del jugador,
-## sin física ni colisión) ni los coches que el jugador conduce o dejó aparcados.
-func _omitir(nodo: Node, grupo: String) -> bool:
-	if grupo != "pedestrians":
-		return bool(nodo.get("controlled")) or nodo.has_meta(VehicleAccess.PARKED) or nodo.has_meta(&"force_rigid")
-	if _es_rehen(nodo): return true
-	if nodo.has_method("get_state"):
-		var estado := String(nodo.call("get_state"))
-		return estado == "dead" or estado == "downed"
-	return false
-func _es_rehen(nodo: Node) -> bool:
-	var padre := nodo.get_parent()
-	return padre != null and padre.is_in_group("player")
-func _en_chunk_activo(pos: Vector3) -> bool:
-	var clave := CityConfig.chunk_at(pos)
-	if CityConfig.is_core(clave.x, clave.y): return true
-	if _ciudad == null or not is_instance_valid(_ciudad):
-		_ciudad = get_parent().get_node_or_null("CityStreaming") if get_parent() != null else null
-		if _ciudad == null and is_inside_tree(): _ciudad = get_tree().root.find_child("CityStreaming", true, false)
-	if _ciudad == null or not _ciudad.has_method("has_chunk"): return true
-	return bool(_ciudad.call("has_chunk", clave.x, clave.y))
-func _estado(id: int, grupo: String) -> Dictionary:
-	if _estados.has(id):
-		_estados[id]["grupo"] = grupo
-		return _estados[id]
-	var est := {"nivel": -1, "grupo": grupo, "fisica": false, "acc": 0.0, "dir": Vector3.ZERO,
-		"edge": {}, "altura": ALTURA_VEHICULO, "state": "Driving" if grupo == "traffic" else "",
-		"speed_guardada": -1.0, "speed_old": 0.0, "speed_prev": 0.0, "stuck": 0.0, "recover": 0.0,
-		"last_jump": 0.0, "t": _reloj, "ciclo": _ciclo}
-	_estados[id] = est
-	return est
-func _cambiar_nivel(entidad: Node3D, est: Dictionary, nivel: int) -> void:
-	var antes := entidad.global_position
-	var anterior := int(est["nivel"])
-	# Dueño único de `set_physics_process` y `visible` para tráfico y peatones:
-	# TrafficLodActuator solo contabiliza la cadencia y no compite por el nodo.
-	if anterior == Niveles.OUT and nivel != Niveles.OUT: entidad.visible = true
-	if nivel == Niveles.FULL or nivel == Niveles.SIMPLIFIED:
-		Movimiento.soltar(entidad)
-		Movimiento.reanudar(entidad, est)
-		entidad.set_physics_process(true)
-		est["fisica"] = false
-		est["edge"] = {}
-		est["dir"] = Vector3.ZERO
-		est["acc"] = 0.0
-	else:
-		if nivel != Niveles.OUT and anterior != Niveles.INTERVAL and anterior != Niveles.DATA:
-			Movimiento.capturar_rumbo(entidad, est)
-		entidad.set_physics_process(false)
-		Estado.restaurar_velocidad_ia(entidad, est)
-		Movimiento.aparcar(entidad, est)
-		est["fisica"] = true
-		est["acc"] = 0.0
-		est["recover"] = 0.0
-		est["stuck"] = 0.0
-		if nivel == Niveles.OUT:
-			entidad.visible = false
-			est["edge"] = {}
-			est["dir"] = Vector3.ZERO
-	est["nivel"] = nivel
-	est["last_jump"] = antes.distance_to(entidad.global_position)
-	_maximo_salto = maxf(_maximo_salto, float(est["last_jump"]))
 
-func _mantener(entidad: Node3D, est: Dictionary, paso: float,
-		distancia: float, grupo: String) -> void:
-	var nivel := int(est["nivel"])
-	if nivel != Niveles.FULL and nivel != Niveles.SIMPLIFIED and grupo == "traffic": est["state"] = "Driving"
-	if nivel == Niveles.OUT:
-		_revisar_reciclado(entidad, est, grupo, distancia)
+## Recuento por anillo, para el HUD de rendimiento y las pruebas.
+func ring_count(ring: int) -> int:
+	return _car_ring.count(ring)
+
+
+func car_ring(index: int) -> int:
+	return _car_ring[index]
+
+
+func _physics_process(delta: float) -> void:
+	if not AiScheduler.has_focus():
 		return
-	if nivel == Niveles.FULL or nivel == Niveles.SIMPLIFIED:
-		if grupo == "traffic":
-			Estado.actualizar(entidad, est, Estado.revisar_semaforos(entidad, est, _luces), paso)
-		return
-	if _revisar_reciclado(entidad, est, grupo, distancia): return
-	est["acc"] = float(est["acc"]) + paso
-	var intervalo := Niveles.interval_for(nivel)
-	if intervalo <= 0.0 or float(est["acc"]) < intervalo: return
-	est["acc"] = float(est["acc"]) - intervalo
-	Movimiento.avanzar(entidad, est, grupo, intervalo)
+	_tick += 1
+	_track_focus(delta)
+	_budget = 1
+	_near = _car_ring.count(Niveles.Anillo.FISICA) + _car_ring.count(Niveles.Anillo.CARRIL)
+	for i in range(_tick % SLICES, cars.size(), SLICES):
+		_visit_car(i)
+	for i in range(_tick % SLICES, peds.size(), SLICES):
+		_visit_ped(i)
+	# De los que solo son imagen, los que se ven avanzan en cada tick.
+	for i in cars.size():
+		if _car_ring[i] == Niveles.Anillo.VISUAL and _seen(cars[i]):
+			cars[i].far_glide(delta)
 
-## Sin física, el reciclado de los scripts congelados no correría nunca.
-func _revisar_reciclado(entidad: Node3D, est: Dictionary, grupo: String,
-		distancia: float) -> bool:
-	var limite := RECICLADO_PEATON if grupo == "pedestrians" else RECICLADO_VEHICULO
-	if distancia <= limite: return false
-	est["edge"] = {}
-	est["dir"] = Vector3.ZERO
-	est["acc"] = 0.0
-	if entidad.has_method("_recycle"): entidad.call("_recycle")
-	else: entidad.queue_free()
-	return true
-## Cierre de ciclo: fuera lo no visto en todo el ciclo (omitido, reciclado o
-## liberado), devolviéndole física, visibilidad y velocidad de IA. La chatarra
-## y el rehén solo recuperan la visibilidad: otro sistema les apagó la física.
-func _purgar() -> void:
-	for id in _estados:
-		if int(_estados[id]["ciclo"]) != _ciclo or not is_instance_valid(instance_from_id(int(id))):
-			_borrar.append(int(id))
-	for id in _borrar:
-		var est: Dictionary = _estados[id]
-		var nodo := instance_from_id(id) as Node3D
-		if nodo != null:
-			if bool(est["fisica"]):
-				nodo.visible = true
-				if not nodo.is_in_group("wrecks") and not _es_rehen(nodo):
-					nodo.set_physics_process(true)
-					Movimiento.soltar(nodo)
-			Estado.restaurar_velocidad_ia(nodo, est)
-		_estados.erase(id)
-	_borrar.clear()
+
+func _track_focus(delta: float) -> void:
+	var focus := AiScheduler.focus_pos()
+	if focus.distance_to(_focus) > JUMP:
+		_fill = FILL_TIME
+	_focus = focus
+	_fill = maxf(_fill - delta, 0.0)
+	_pause = maxf(_pause - delta, 0.0)
+	_camera = get_viewport().get_camera_3d()
+
+
+func _visit_car(i: int) -> void:
+	var car = cars[i]
+	if not is_instance_valid(car):
+		_car_ring[i] = -1
+		return
+	var distance := _flat_distance(car)
+	if _is_taken(car, distance):
+		if _car_ring[i] != Niveles.Anillo.FISICA:
+			_set_car_ring(i, Niveles.Anillo.FISICA)
+		return
+	var ring := Niveles.ring_for(distance, _car_ring[i])
+	if _car_ring[i] == Niveles.Anillo.DORMIDO or ring == Niveles.Anillo.DORMIDO \
+			or car.has_meta(Respawn.META_RETIRED) or _is_spare(i, ring):
+		_recycle_car(i, ring)
+		return
+	if ring != _car_ring[i]:
+		_set_car_ring(i, ring)
+	if ring == Niveles.Anillo.VISUAL:
+		_visits[i] += 1
+		if _visits[i] % VISUAL_EVERY == 0:
+			car.far_step(STEP * VISUAL_EVERY)
+			if not _seen(car):
+				car.far_glide(STEP * VISUAL_EVERY)
+
+
+## Coche del jugador, aparcado por él (mientras ande cerca) o fijado por una
+## misión o por una prueba.
+func _is_taken(car, distance: float) -> bool:
+	return car.controlled or car.has_meta(&"force_rigid") or car.is_in_group(&"wrecks") \
+		and not car.has_meta(Respawn.META_RETIRED) \
+		or (car.has_meta(VehicleAccess.PARKED) and distance < Niveles.RADIO[2])
+
+
+## Sobra donde está: lejos cuando faltan coches cerca, o atascado sin testigos.
+func _is_spare(i: int, ring: int) -> bool:
+	if ring == Niveles.Anillo.VISUAL:
+		return _near < NEAR_TARGET and _pause <= 0.0 and not _seen(cars[i])
+	_car_still[i] = _car_still[i] + STEP if cars[i].linear_velocity.length_squared() < 0.25 else 0.0
+	return _car_still[i] > STUCK_TIME and not _seen(cars[i])
+
+
+func _recycle_car(i: int, ring: int) -> void:
+	var filling := _fill > 0.0
+	if _budget <= 0 and not filling:
+		return
+	_budget -= 1
+	_generation += 1
+	# Mismo hueco, misma zona y misma vuelta dan siempre el mismo coche y carril.
+	var seed_value := hash(Vector3i(i, floori(_focus.z / Niveles.RADIO[1]), _generation))
+	if Respawn.relocate(cars[i], _focus, FILL_NEAR if filling else SPAWN_NEAR,
+			Niveles.RADIO[1] if filling else SPAWN_FAR, null if filling else _camera, cars, seed_value):
+		_pause = RECYCLE_PAUSE
+		_car_still[i] = 0.0
+		_set_car_ring(i, Niveles.ring_for(_flat_distance(cars[i]), 0))
+	elif ring == Niveles.Anillo.DORMIDO or cars[i].has_meta(Respawn.META_RETIRED):
+		_set_car_ring(i, Niveles.Anillo.DORMIDO)
+
+
+func _set_car_ring(i: int, ring: int) -> void:
+	var car = cars[i]
+	_car_ring[i] = ring
+	car.visible = ring != Niveles.Anillo.DORMIDO
+	var here: Transform3D = car.global_transform
+	if ring >= Niveles.Anillo.VISUAL:
+		var speed: float = car.linear_velocity.length()
+		PhysicsBubble.hold(car)
+		car.process_mode = Node.PROCESS_MODE_DISABLED
+		car.linear_velocity = -here.basis.z * speed
+	elif car.process_mode == Node.PROCESS_MODE_DISABLED:
+		car.process_mode = Node.PROCESS_MODE_INHERIT
+		PhysicsBubble.set_speed(car, car.linear_velocity.length())
+	car.global_transform = here
+
+
+func _visit_ped(i: int) -> void:
+	var ped = peds[i]
+	if not is_instance_valid(ped) or ped.get_parent().is_in_group(&"player"):
+		return
+	var distance := _flat_distance(ped)
+	var asleep := _ped_ring[i] == Niveles.Anillo.DORMIDO
+	if asleep or distance > Niveles.RADIO_PEATON:
+		if _fill > 0.0 or (_tick + i) % int(PED_RETRY * 60.0) < SLICES:
+			_recycle_ped(i, asleep)
+		return
+	if ped.get_state() == "dead" or ped.get_state() == "downed":
+		return
+	var limit := Niveles.RADIO[0] + (Niveles.HISTERESIS if _ped_ring[i] == Niveles.Anillo.FISICA else 0.0)
+	var ring := Niveles.Anillo.FISICA if distance < limit else Niveles.Anillo.CARRIL
+	if ring != _ped_ring[i]:
+		_set_ped_ring(i, ring)
+	if ring == Niveles.Anillo.CARRIL:
+		ped.far_step(STEP)
+
+
+func _recycle_ped(i: int, asleep: bool) -> void:
+	if _budget <= 0 and _fill <= 0.0:
+		return
+	_budget -= 1
+	if peds[i].relocate(_focus, null if _fill > 0.0 else _camera):
+		_set_ped_ring(i, Niveles.Anillo.CARRIL)
+	elif not asleep:
+		_set_ped_ring(i, Niveles.Anillo.DORMIDO)
+
+
+func _set_ped_ring(i: int, ring: int) -> void:
+	var ped = peds[i]
+	_ped_ring[i] = ring
+	ped.visible = ring != Niveles.Anillo.DORMIDO
+	ped.process_mode = Node.PROCESS_MODE_INHERIT if ped.visible else Node.PROCESS_MODE_DISABLED
+	ped.set_physics_process(ring == Niveles.Anillo.FISICA)
+
+
+func _seen(body: Node3D) -> bool:
+	return _camera != null and _camera.is_position_in_frustum(body.global_position)
+
+
+func _flat_distance(body: Node3D) -> float:
+	var offset := body.global_position - _focus
+	return Vector2(offset.x, offset.z).length()

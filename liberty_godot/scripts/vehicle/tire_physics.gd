@@ -23,6 +23,9 @@ const ABS_BRAKE := 0.85
 const ABS_HZ := 18.0
 const ABS_DUTY := 0.84
 const ABS_RELEASE := 0.25
+## Presión extra del ABS: Jolt a 60 ticks y 2 pasos frena menos por encima de 55 km/h.
+## Con 1.5 el 100-0 vuelve a la distancia de la base (33.4 m) sin tocar nada más.
+const ABS_BOOST := 1.5
 const HANDBRAKE_GRIP := 1.02
 const HANDBRAKE_TIME := 0.08
 
@@ -121,6 +124,7 @@ func brakes(kmh: float, braking: bool, force: float, abs_enabled: bool,
 		_abs_t = 0.0
 		return Vector2(force * BRAKE_FRONT_SHARE, force * (1.0 - BRAKE_FRONT_SHARE))
 	if abs_enabled and kmh > ABS_SPEED_KMH and force > 300.0 * ABS_BRAKE:
+		force *= ABS_BOOST
 		_abs_t = fmod(_abs_t + delta * ABS_HZ, 1.0)
 		if _abs_t > ABS_DUTY:
 			force *= ABS_RELEASE

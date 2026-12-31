@@ -4,6 +4,7 @@ extends RefCounted
 ## al reparar. Lo posee VehicleExtras. Las mallas se copian con el primer golpe: hasta
 ## entonces el coche sigue dibujando la malla compartida de su modelo.
 
+const RestShapes := preload("res://scripts/vehicle/rest_shapes.gd")
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
 ## Por debajo de este cambio horizontal (m/s) no hay golpe: una caída no abolla.
 const MIN_DELTA_V := 5.0
@@ -17,8 +18,6 @@ const HALF_HEIGHT := 0.72
 ## shortcut: los golpes más allá de esta distancia no abollan (sí dañan), subirlo si
 ## se añade una cámara de repetición o prismáticos.
 const DENT_VIEW_M := 60.0
-## Tramo máximo de chapa sin vértices al subdividir una caja.
-const BOX_STEP_M := 0.3
 ## Cada cuánto se revisan la suciedad y los arañazos de la pintura.
 const WEAR_STEP_S := 0.25
 const PAINTED_NODES: Array[NodePath] = [^"Chassis", ^"BezierShell", ^"BodyShell",
@@ -32,9 +31,6 @@ const DISTRICT_NAMES := {
 	DistrictEconomySolver.PUERTO: "Puerto",
 }
 const ENGINE_PROPERTIES: Array[StringName] = [&"engine_factor", &"engine_force_factor"]
-
-## Vértices en reposo de las mallas compartidas: leerlos de la GPU cuesta milisegundos.
-static var _rest_cache: Dictionary = {}
 
 var zones: PackedFloat32Array = VehicleZoneDamage.create_zone_array()
 var glass: PackedFloat32Array = VehicleGlassState.create_glass_stress()
@@ -146,7 +142,7 @@ func _apply_penalties(vehicle: Node3D) -> void:
 	_apply_engine(vehicle)
 	if penalties["radiator_leaking"]:
 		var nose := vehicle.to_global(Vector3(0.0, 0.5, -_half.z * 0.85))
-		ImpactFX.steam(vehicle.get_tree().root, nose)
+		ImpactFX.steam(vehicle, nose)
 
 
 func half_extents() -> Vector3:
@@ -177,7 +173,7 @@ func _shatter_fx(vehicle: Node3D, shattered: int, push: Vector3) -> void:
 	for pane in VehicleGlassState.PANE_COUNT:
 		if shattered & (1 << pane):
 			var at := vehicle.to_global(VehicleGlassState.pane_anchor_local(pane, _half))
-			ImpactFX.glass(vehicle.get_tree().root, at, vehicle.global_basis * -push)
+			ImpactFX.glass(at, vehicle.global_basis * -push)
 
 
 func _seen(vehicle: Node3D) -> bool:
@@ -188,7 +184,9 @@ func _seen(vehicle: Node3D) -> bool:
 
 func _dent(vehicle: Node3D, point: Vector3, push: Vector3, depth: float, radius: float) -> void:
 	if _shells.is_empty():
-		_collect(vehicle, vehicle)
+		for node in _panels(vehicle, vehicle):
+			_shells.append({"node": node, "original": node.mesh,
+				"surfaces": _own_copy(RestShapes.of(node.mesh))})
 	for shell in _shells:
 		var node: MeshInstance3D = shell["node"] if is_instance_valid(shell["node"]) else null
 		if node == null:
@@ -227,8 +225,16 @@ func _rebuild(shell: Dictionary) -> ArrayMesh:
 	return mesh
 
 
+## Guarda la forma en reposo de toda la chapa de un coche recién montado.
+func prewarm(vehicle: Node3D) -> void:
+	if vehicle.is_inside_tree():
+		for node in _panels(vehicle, vehicle):
+			RestShapes.of(node.mesh)
+
+
 ## Ruedas y ocupantes (cuerpos con su propia física) no son chapa. La cabina se protege.
-func _collect(vehicle: Node3D, parent: Node) -> void:
+func _panels(vehicle: Node3D, parent: Node) -> Array[MeshInstance3D]:
+	var found: Array[MeshInstance3D] = []
 	for child in parent.get_children():
 		if child is VehicleWheel3D or child is CollisionObject3D or child is Skeleton3D:
 			continue
@@ -236,8 +242,9 @@ func _collect(vehicle: Node3D, parent: Node) -> void:
 		if node != null and node.name in UNDENTED:
 			continue
 		if node != null and node.visible and node.mesh != null and _is_panel(vehicle, node):
-			_shells.append({"node": node, "original": node.mesh, "surfaces": _surfaces(node.mesh)})
-		_collect(vehicle, child)
+			found.append(node)
+		found.append_array(_panels(vehicle, child))
+	return found
 
 
 func _is_panel(vehicle: Node3D, node: MeshInstance3D) -> bool:
@@ -250,18 +257,6 @@ func _is_panel(vehicle: Node3D, node: MeshInstance3D) -> bool:
 
 
 ## Copia propia de cada superficie, con su forma en reposo detrás de los canales normales.
-func _surfaces(mesh: Mesh) -> Array[Array]:
-	if not _rest_cache.has(mesh):
-		var source: Mesh = _subdivided(mesh as BoxMesh) if mesh is BoxMesh else mesh
-		var read: Array[Array] = []
-		for i in source.get_surface_count():
-			read.append(source.surface_get_arrays(i))
-		if mesh is not ArrayMesh:  # las primitivas no pasan por la GPU y pueden ser de un solo coche
-			return _own_copy(read)
-		_rest_cache[mesh] = read
-	return _own_copy(_rest_cache[mesh])
-
-
 func _own_copy(read: Array[Array]) -> Array[Array]:
 	var copy: Array[Array] = []
 	for arrays in read:
@@ -273,13 +268,3 @@ func _own_copy(read: Array[Array]) -> Array[Array]:
 		own.append(rest)
 		copy.append(own)
 	return copy
-
-
-## Una caja solo tiene vértices en las esquinas: sin subdividir no puede abollarse.
-func _subdivided(box: BoxMesh) -> BoxMesh:
-	var fine := BoxMesh.new()
-	fine.size = box.size
-	fine.subdivide_width = int(box.size.x / BOX_STEP_M)
-	fine.subdivide_height = int(box.size.y / BOX_STEP_M)
-	fine.subdivide_depth = int(box.size.z / BOX_STEP_M)
-	return fine

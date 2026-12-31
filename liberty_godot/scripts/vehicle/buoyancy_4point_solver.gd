@@ -40,7 +40,7 @@ static func accumulate_4point_forces(
 	half_extents: Vector3,
 	displaced_volume_m3: float,
 	time_s: float,
-	shore_x: float
+	volume: int
 ) -> void:
 	if out_buf.size() < BUFFER_SIZE:
 		return
@@ -50,19 +50,19 @@ static func accumulate_4point_forces(
 	var hz := maxf(0.15, HarborWaveSolver.sanitize_float(half_extents.z, 2.25))
 	var vol := maxf(0.05, HarborWaveSolver.sanitize_float(displaced_volume_m3, 1.1))
 	for i in range(4):
-		_accumulate_corner(out_buf, i, xform, Vector3(hx, hy, hz), vol, time_s, shore_x)
+		_accumulate_corner(out_buf, i, xform, Vector3(hx, hy, hz), vol, time_s, volume)
 	if out_buf[OutIdx.SUBMERGED_RATIO] <= 0.0001:
 		out_buf.fill(0.0)
 		return
 	_apply_drag(out_buf, xform.basis, lin_vel, ang_vel, vol)
 
 static func _accumulate_corner(out_buf: PackedFloat32Array, i: int, xform: Transform3D,
-		half: Vector3, vol: float, time_s: float, shore_x: float) -> void:
+		half: Vector3, vol: float, time_s: float, volume: int) -> void:
 	var world_pt := xform * Vector3(
 		_corner_sign_x(i) * half.x * 0.85, -half.y * 0.75, _corner_sign_z(i) * half.z * 0.85)
-	if not HarborWaveSolver.is_in_water_zone(world_pt, shore_x):
+	if not HarborWaveSolver.is_in_water_zone(world_pt, volume):
 		return
-	var surf_y := HarborWaveSolver.sample_water_height(world_pt.x, world_pt.z, time_s, shore_x)
+	var surf_y := HarborWaveSolver.sample_water_height(world_pt.x, world_pt.z, time_s, volume)
 	var depth := surf_y - world_pt.y
 	if depth <= 0.0:
 		return
@@ -101,11 +101,11 @@ static func evaluate_body_buoyancy(
 	half_extents: Vector3,
 	displaced_volume_m3: float,
 	time_s: float,
-	shore_x: float
+	volume: int
 ) -> Dictionary:
 	var buf := create_force_buffer()
 	accumulate_4point_forces(
-		buf, xform, lin_vel, ang_vel, half_extents, displaced_volume_m3, time_s, shore_x
+		buf, xform, lin_vel, ang_vel, half_extents, displaced_volume_m3, time_s, volume
 	)
 	return {
 		"force": Vector3(buf[OutIdx.FX], buf[OutIdx.FY], buf[OutIdx.FZ]),

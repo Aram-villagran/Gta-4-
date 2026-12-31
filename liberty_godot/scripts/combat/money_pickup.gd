@@ -5,7 +5,6 @@ const PICKUP_RADIUS := 2.0
 const LIFETIME := 30.0
 
 var amount := 10
-var _lifetime := LIFETIME
 
 
 func initialize(value: int) -> void:
@@ -14,6 +13,7 @@ func initialize(value: int) -> void:
 
 func _ready() -> void:
 	add_to_group("money_pickups")
+	get_tree().create_timer(LIFETIME, false).timeout.connect(queue_free)
 	collision_layer = 8
 	collision_mask = 1
 	monitoring = true
@@ -42,9 +42,6 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_lifetime -= delta
-	if _lifetime <= 0.0:
-		queue_free()
 	# Rotar el mesh hijo
 	if get_child_count() > 0:
 		var mesh_child = get_child(0)

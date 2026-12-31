@@ -8,6 +8,8 @@ const Layout := preload("res://scripts/corridor/ground/road_layout.gd")
 const Shape := preload("res://scripts/corridor/ground/terrain_shape.gd")
 
 const PASO := 12.5
+## Deja 4 m entre ejes vecinos: dos plantas nunca se enciman.
+const SACUDE := 0.68
 const TOPE := 260
 ## Distancia mínima al eje de la carretera, contada desde el acotamiento de 12.5 m.
 const LIBRE := 4.5
@@ -29,8 +31,8 @@ static func siembra(out: Dictionary[StringName, PackedFloat32Array], area: Rect2
 		var k := (i * 7) % (lado * lado)
 		var x := area.position.x + (k % lado + 0.5) * PASO
 		var z := area.position.y + (floorf(float(k) / lado) + 0.5) * PASO
-		x += (Layout.chance(x, z) - 0.5) * PASO * 0.95
-		z += (Layout.chance(z, x) - 0.5) * PASO * 0.95
+		x += (Layout.chance(x, z) - 0.5) * PASO * SACUDE
+		z += (Layout.chance(z, x) - 0.5) * PASO * SACUDE
 		var densidad := 0.42 + _manchas.get_noise_2d(x, z) * 0.75
 		if puestas < TOPE and Layout.chance(x + 7.0, z) < densidad and not _vedado(vedas, x, z):
 			_planta(out, x, z)

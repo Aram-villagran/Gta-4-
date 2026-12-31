@@ -55,6 +55,8 @@ func _ready() -> void:
 	_collect_wheels()
 	body.configure(vehicle, _chassis_size())
 	_build_parts()
+	# Diferido: quien monta el coche aún puede añadirle o fundirle piezas en este cuadro.
+	body.prewarm.call_deferred(vehicle)
 
 func _collect_wheels() -> void:
 	for wheel_name in ["WheelFrontLeft", "WheelFrontRight",
@@ -178,11 +180,9 @@ func _update_air_control(delta: float) -> void:
 	vehicle.apply_torque_impulse(torque * vehicle.mass * 0.06)
 
 func _on_crash(loss: float) -> void:
-	var tree := get_tree()
-	if tree != null:
-		var point: Vector3 = vehicle.global_position \
-			+ vehicle.global_transform.basis * Vector3(0.0, 0.3, -1.6)
-		ImpactFX.sparks(tree.root, point, Vector3.UP)
+	var point: Vector3 = vehicle.global_position \
+		+ vehicle.global_transform.basis * Vector3(0.0, 0.3, -1.6)
+	ImpactFX.sparks(point, Vector3.UP)
 	if loss > PART_LOSS and _part_cooldown <= 0.0:
 		_detach_part()
 	# Impacto frontal: la velocidad iba mayoritariamente hacia el morro (−Z).
@@ -204,10 +204,7 @@ func _detach_part() -> void:
 		_detached += 1
 		var world: Transform3D = vehicle.global_transform * node.transform
 		node.visible = false
-		var tree := get_tree()
-		if tree != null:
-			ImpactFX.debris(tree.root, "Debris" + node.name, world,
-				part["size"], part["material"], vehicle.linear_velocity)
+		ImpactFX.debris(world, part["size"], part["material"], vehicle.linear_velocity)
 		return
 
 func set_driver(driver) -> void:
@@ -253,10 +250,8 @@ func blow_tire(index: int) -> void:
 	var tire := _tires[index]
 	if tire != null:
 		tire.scale = Vector3(1.08, 0.62, 1.08)
-	var tree := get_tree()
-	if tree != null:
-		ImpactFX.sparks(tree.root, wheel.global_position, Vector3.UP)
-		ImpactFX.steam(tree.root, wheel.global_position)
+	ImpactFX.sparks(wheel.global_position, Vector3.UP)
+	ImpactFX.steam(self, wheel.global_position)
 
 func blow_random_tire() -> int:
 	var intact: Array[int] = []

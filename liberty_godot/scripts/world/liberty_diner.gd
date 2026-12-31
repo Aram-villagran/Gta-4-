@@ -109,7 +109,6 @@ func _build_interior() -> void:
 		_decor(_interior, _cyl(0.85, 0.1, _wood), spot + Vector3(0.0, 0.8, 0.0))
 		_decor(_interior, _cyl(0.09, 0.8, _metal), spot + Vector3(0.0, 0.4, 0.0))
 	_decor(_interior, _box(Vector3(0.55, 1.45, 0.4), _wood), Vector3(-3.6, 0.73, -3.1))
-	_label(_interior, "Camarera", Vector3(-3.6, 1.75, -3.1), SIGN_COLOR, 40)
 	_label(_interior, "SALIDA", Vector3(0.0, 2.7, 5.7), Color(0.4, 1.0, 0.5), 48)
 	_build_light(_interior, Vector3(-2.0, 3.4, -2.6), LAMP_COLOR, 2.6, 12.0)
 	_build_light(_interior, Vector3(4.0, 3.4, 1.8), LAMP_COLOR, 2.2, 12.0)
@@ -267,7 +266,7 @@ func _label(parent: Node3D, text: String, at: Vector3, color: Color,
 	label.modulate = color
 	label.outline_size = 8
 	label.outline_modulate = Color(0.05, 0.03, 0.04, 1.0)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.rotation.y = PI if text == "SALIDA" else 0.0
 	label.position = at
 	parent.add_child(label)
 	return label

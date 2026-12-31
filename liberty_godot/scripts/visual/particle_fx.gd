@@ -4,6 +4,7 @@ extends RefCounted
 ## quad suave orientado a cámara que respeta el color del `color_ramp`.
 
 static var _soft_texture: GradientTexture2D = null
+static var _shared_material: StandardMaterial3D = null
 
 
 ## Asigna al emisor un quad del tamaño pedido (metros).
@@ -12,6 +13,16 @@ static func apply(particles: GPUParticles3D, size: float = 0.12) -> void:
 	quad.size = Vector2(size, size)
 	quad.material = _material()
 	particles.draw_pass_1 = quad
+
+
+## Rampa de color a lo largo de la vida de la partícula.
+static func ramp(offsets: Array, colors: Array) -> GradientTexture1D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array(offsets)
+	gradient.colors = PackedColorArray(colors)
+	var texture := GradientTexture1D.new()
+	texture.gradient = gradient
+	return texture
 
 
 ## Humo de cofre progresivo: con `severity` 0 son unos hilos de vapor claro y con
@@ -29,7 +40,10 @@ static func thicken_smoke(smoke: GPUParticles3D, severity: float) -> void:
 
 
 static func _material() -> StandardMaterial3D:
+	if _shared_material != null:
+		return _shared_material
 	var material := StandardMaterial3D.new()
+	_shared_material = material
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.vertex_color_use_as_albedo = true

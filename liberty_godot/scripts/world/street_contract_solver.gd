@@ -1,11 +1,13 @@
 class_name StreetContractSolver
 extends RefCounted
 ## Contratos callejeros: clase, paradas, tiempo par y pago. Cálculo puro y
-## determinista por (barrio, origen, semilla). La rejilla, los barrios, el agua y
-## el núcleo son los de city_config.gd. Se consulta al ofrecer o cobrar un
-## contrato, nunca por frame.
+## determinista por (sector, origen, semilla). Las paradas salen de las manzanas
+## reales de city_blocks.gd. Se consulta al ofrecer o cobrar un contrato, nunca
+## por frame.
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
+const CityBlocks := preload("res://scripts/corridor/city_blocks.gd")
 
 enum ContractKind {
 	TIMED_COURIER = 0,
@@ -15,22 +17,24 @@ enum ContractKind {
 	STREET_SPRINT = 4  # solo lo lanza el encuentro del reto de sprint
 }
 
-## Patio noreste de la manzana (x 3..18, z -18..1), en coordenadas locales: acera
-## abierta a la calle que no pisa ningún solar de BuildingVarietySolver, mueble
-## de block_furniture.gd ni local de slice7_bootstrap.gd.
-const YARD := Vector3(15.0, CityConfig.SIDEWALK_HEIGHT, -7.0)
-## Manzanas con punto de contratos: una por barrio, en el orden de NEIGHBORHOODS.
-const BOARD_BLOCKS: Array[Vector2i] = [
-	Vector2i(1, 1), Vector2i(-5, 1), Vector2i(1, 7), Vector2i(7, 4)]
-## Las ocho manzanas vecinas en sentido horario: una patrulla las recorre en orden.
-const RING: Array[Vector2i] = [
-	Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1),
-	Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
-const MID_COL := (CityConfig.COLS_MIN + CityConfig.COLS_MAX) / 2
-const MID_ROW := (CityConfig.ROWS_MIN + CityConfig.ROWS_MAX) / 2
-const MIN_BLOCK_SPAN := 6
+## Parada de una manzana: banqueta sur, junto a la esquina, donde prop_layout.gd no
+## pone muebles. Medida desde la esquina del lote.
+const SPOT_INSET := 4.0
+const SPOT_OUT := 1.6
+## La carretera no tiene manzanas: una parada cada tanto en el llano, pasada la cuneta.
+const ROADSIDE_X := 24.0
+const ROADSIDE_STEP := 250
+## Zonas con obra propia junto a la carretera: parador y caseta.
+const ROADSIDE_BUSY: Array[Vector2] = [Vector2(470.0, 740.0), Vector2(1900.0, 2100.0)]
+## Un punto de contratos por sector: la parada más cercana a cada uno de estos sitios.
+const BOARD_NEAR: Array[Vector3] = [
+	Vector3(180.0, 0.0, 5490.0), Vector3(24.0, 0.0, 750.0),
+	Vector3(80.0, 0.0, -4010.0), Vector3(80.0, 0.0, -5160.0)]
 const PATROL_STOPS := 3
-const PATROL_REACH := 2
+## Distancias mínima y máxima (m) a las paradas de cada clase.
+const PATROL_RANGE := Vector2(120.0, 700.0)
+const DELIVERY_RANGE := Vector2(500.0, 2500.0)
+const SPRINT_RANGE := Vector2(60.0, 400.0)
 
 const AVG_CITY_SPEED_MPS := 13.5
 const BASE_TIME_SLACK_S := 18.0
@@ -50,35 +54,73 @@ static func _sanitize_float(value: float, fallback: float) -> float:
 	return value
 
 
-## Manzana en tierra firme, fuera del núcleo (sus patios los ocupan los locales)
-## y sin punto de contratos.
-static func is_open_block(block: Vector2i) -> bool:
-	return CityConfig.in_bounds(block.x, block.y) \
-		and not CityConfig.is_core(block.x, block.y) \
-		and not CityConfig.is_harbor(block.x, block.y) and not block in BOARD_BLOCKS
+static var _spots: Array[Vector3] = []
+static var _boards: Array[Vector3] = []
 
 
-## Punto de acera de la manzana donde van destinos, quioscos y encuentros.
-static func yard_point(block: Vector2i) -> Vector3:
-	return CityConfig.block_center(block.x, block.y) + YARD
+## Paradas libres de todo el corredor. Se calculan una vez y son de solo lectura.
+static func spots() -> Array[Vector3]:
+	if _spots.is_empty():
+		for block: Dictionary in CityBlocks.all():
+			if block["sides"] & CityBlocks.S and not block["reserved"]:
+				var corner: Vector2 = (block["lot"] as Rect2).end
+				_spots.append(Vector3(
+					corner.x - SPOT_INSET, CorridorMap.CURB, corner.y + SPOT_OUT))
+		for z in range(int(CorridorMap.Z_JUAREZ) + ROADSIDE_STEP,
+				int(CorridorMap.Z_CHIHUAHUA), ROADSIDE_STEP):
+			if not ROADSIDE_BUSY.any(func(zone: Vector2) -> bool: return z > zone.x and z < zone.y):
+				_spots.append(Vector3(ROADSIDE_X, 0.0, z))
+		for place: Vector3 in BOARD_NEAR:
+			var best := _spots[0]
+			for spot: Vector3 in _spots:
+				if spot.distance_squared_to(place) < best.distance_squared_to(place):
+					best = spot
+			_boards.append(best)
+			_spots.erase(best)
+	return _spots
+
+
+## Puntos de contratos, en el orden de CityConfig.NEIGHBORHOODS.
+static func board_spots() -> Array[Vector3]:
+	spots()
+	return _boards
+
+
+## Hasta `count` paradas entre `reach.x` y `reach.y` metros, en orden de vuelta
+## desde la que marque la semilla. `same_sector` no sale del sector.
+static func ring_stops(origin: Vector3, seed_roll: int, count: int, reach: Vector2,
+		same_sector: bool) -> Array[Vector3]:
+	var near: Array[Vector3] = []
+	var sector := CorridorMap.sector_at(origin.z)
+	for spot: Vector3 in spots():
+		var gap := spot.distance_to(origin)
+		if gap >= reach.x and gap <= reach.y \
+				and (not same_sector or CorridorMap.sector_at(spot.z) == sector):
+			near.append(spot)
+	near.sort_custom(func(a: Vector3, b: Vector3) -> bool:
+		return atan2(a.z - origin.z, a.x - origin.x) < atan2(b.z - origin.z, b.x - origin.x))
+	var out: Array[Vector3] = []
+	for i in mini(count, near.size()):
+		out.append(near[posmod(seed_roll + i, near.size())])
+	return out
 
 
 static func _pick_kind_for_district(district: StringName, roll: int) -> int:
 	var r := posmod(roll, 100)
 	match district:
-		&"industrial":
+		&"carretera":
 			if r < 45:
 				return ContractKind.CLEAN_VEHICLE_DELIVERY
 			if r < 80:
 				return ContractKind.STREET_RECOVERY
 			return ContractKind.TIMED_COURIER
-		&"puerto":
+		&"juarez":
 			if r < 50:
 				return ContractKind.TIMED_COURIER
 			if r < 85:
 				return ContractKind.STREET_RECOVERY
 			return ContractKind.DISTRICT_PATROL_ESCORT
-		&"centro":
+		&"chihuahua":
 			if r < 45:
 				return ContractKind.DISTRICT_PATROL_ESCORT
 			if r < 80:
@@ -92,41 +134,14 @@ static func _pick_kind_for_district(district: StringName, roll: int) -> int:
 			return ContractKind.DISTRICT_PATROL_ESCORT
 
 
-## Destino lejano, hacia el lado opuesto de la ciudad. Si cae en el núcleo, la
-## bahía o un quiosco sigue alejándose por filas, que siempre salen a tierra.
-static func _pick_destination_block(origin: Vector2i, seed_roll: int) -> Vector2i:
-	var h := absi((origin.x * 73856093) ^ (origin.y * 19349663) ^ (seed_roll * 83492791))
-	var side := Vector2i(1 if origin.x <= MID_COL else -1, 1 if origin.y <= MID_ROW else -1)
-	var target := Vector2i(
-		clampi(origin.x + side.x * (MIN_BLOCK_SPAN + h % 6), CityConfig.COLS_MIN, CityConfig.COLS_MAX),
-		clampi(origin.y + side.y * (2 + (h / 7) % 6), CityConfig.ROWS_MIN, CityConfig.ROWS_MAX))
-	while not is_open_block(target):
-		target.y += side.y
-	return target
-
-
-## Hasta `count` paradas en las manzanas libres a `reach` pasos, en orden de
-## vuelta desde la que marque la semilla. `same_district` no sale del barrio.
-static func ring_stops(origin: Vector2i, seed_roll: int, count: int, reach: int,
-		same_district: bool) -> Array[Vector3]:
-	var out: Array[Vector3] = []
-	var zone := CityConfig.neighborhood(origin.x, origin.y)
-	for i in RING.size():
-		var block: Vector2i = origin + RING[posmod(seed_roll + i, RING.size())] * reach
-		if out.size() < count and is_open_block(block) \
-				and (not same_district or CityConfig.neighborhood(block.x, block.y) == zone):
-			out.append(yard_point(block))
-	return out
-
-
-## Patrulla: tres controles del barrio. Recuperación: ida a por la caja y vuelta
+## Patrulla: tres controles del sector. Recuperación: ida a por la caja y vuelta
 ## al origen. Las demás clases van directas a un destino.
-static func _stops_for(kind: int, origin: Vector2i, seed_roll: int) -> Array[Vector3]:
+static func _stops_for(kind: int, origin: Vector3, seed_roll: int) -> Array[Vector3]:
 	if kind == ContractKind.DISTRICT_PATROL_ESCORT:
-		return ring_stops(origin, seed_roll, PATROL_STOPS, PATROL_REACH, true)
-	var stops: Array[Vector3] = [yard_point(_pick_destination_block(origin, seed_roll))]
+		return ring_stops(origin, seed_roll, PATROL_STOPS, PATROL_RANGE, true)
+	var stops := ring_stops(origin, seed_roll, 1, DELIVERY_RANGE, false)
 	if kind == ContractKind.STREET_RECOVERY:
-		stops.append(yard_point(origin))
+		stops.append(origin)
 	return stops
 
 
@@ -148,16 +163,15 @@ static func compute_par_time_s(kind: int, from: Vector3, stops: Array[Vector3]) 
 
 static func generate_contract(district: StringName, origin_pos: Vector3,
 		seed_roll: int) -> Dictionary:
-	var origin := CityConfig.chunk_at(origin_pos)
 	var kind := _pick_kind_for_district(district, seed_roll)
-	return _contract(kind, district, yard_point(origin), _stops_for(kind, origin, seed_roll),
+	return _contract(kind, district, origin_pos, _stops_for(kind, origin_pos, seed_roll),
 		180 + kind * 60)
 
 
-## Reto de sprint del encuentro: a pie hasta el patio de una manzana vecina.
+## Reto de sprint del encuentro: a pie hasta una parada cercana.
 static func sprint_contract(anchor: Vector3, reward: int, seed_roll: int) -> Dictionary:
 	return _contract(ContractKind.STREET_SPRINT, CityConfig.neighborhood_at(anchor), anchor,
-		ring_stops(CityConfig.chunk_at(anchor), seed_roll, 1, 1, false), reward)
+		ring_stops(anchor, seed_roll, 1, SPRINT_RANGE, false), reward)
 
 
 static func _contract(kind: int, district: StringName, from: Vector3,
@@ -173,13 +187,13 @@ static func _contract(kind: int, district: StringName, from: Vector3,
 
 static func _district_bonus(district: StringName) -> float:
 	match district:
-		&"centro":
+		&"el_paso":
 			return 1.25
-		&"residencial":
+		&"chihuahua":
 			return 1.10
-		&"puerto":
+		&"juarez":
 			return 1.05
-		&"industrial":
+		&"carretera":
 			return 0.95
 	return 1.0
 

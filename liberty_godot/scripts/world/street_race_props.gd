@@ -6,11 +6,14 @@ const BezierCarBody := preload("res://scripts/vehicles/visual/bezier_car_body.gd
 
 ## Esquinas de acera: el poste queda fuera de ambas calzadas.
 const CORNERS: Array[Vector3] = [
-	Vector3(55.0, 0.0, 29.0),
-	Vector3(55.0, 0.0, -29.0),
-	Vector3(-55.0, 0.0, -29.0),
-	Vector3(-55.0, 0.0, 29.0),
+	Vector3(206.4, 0.0, 5656.4),
+	Vector3(206.4, 0.0, 5343.6),
+	Vector3(93.6, 0.0, 5343.6),
+	Vector3(93.6, 0.0, 5656.4),
 ]
+## Línea de salida, a media cuadra. HALF_ROAD es el medio ancho de esa calle.
+const START := Vector3(150.0, 0.0, 5650.0)
+const HALF_ROAD := 5.5
 const NEON_PINK := Color(1.0, 0.16, 0.62)
 const NEON_BLUE := Color(0.16, 0.52, 1.0)
 
@@ -31,22 +34,28 @@ static func build_circuit(parent: Node3D) -> void:
 static func build_finish_line(parent: Node3D) -> void:
 	var gate := Node3D.new()
 	gate.name = "FinishLine"
+	gate.position = START
 	parent.add_child(gate)
-	var wave: int = DayNight.wave_at(Vector3(0.0, 0.0, 25.0))
+	var wave: int = DayNight.wave_at(START)
 	var pink: StandardMaterial3D = neon_material(NEON_PINK, 3.2, wave)
 	var blue: StandardMaterial3D = neon_material(NEON_BLUE, 3.2, wave)
-	add_box(gate, "LinePink", Vector3(1.6, 0.04, 3.9),
-		Vector3(0.0, 0.04, 23.05), pink)
-	add_box(gate, "LineBlue", Vector3(1.6, 0.04, 3.9),
-		Vector3(0.0, 0.04, 26.95), blue)
+	var lane := Vector3(1.6, 0.04, HALF_ROAD)
+	add_box(gate, "LinePink", lane, Vector3(0.0, 0.04, -HALF_ROAD * 0.5), pink)
+	add_box(gate, "LineBlue", lane, Vector3(0.0, 0.04, HALF_ROAD * 0.5), blue)
 	for side: float in [-1.0, 1.0]:
 		add_box(gate, "GatePost%d" % int(side), Vector3(0.3, 6.0, 0.3),
-			Vector3(0.0, 3.0, 25.0 + side * 4.4), blue)
-	add_box(gate, "GateBeam", Vector3(0.35, 0.35, 9.1),
-		Vector3(0.0, 6.0, 25.0), pink)
-	add_neon_light(gate, Vector3(0.0, 5.4, 25.0), NEON_PINK, 3.5, 22.0, wave)
-	add_label(parent, "META", Vector3(0.0, 7.5, 25.0), 96, NEON_PINK)
-	add_label(parent, "2 VUELTAS", Vector3(0.0, 6.45, 25.0), 64, NEON_BLUE)
+			Vector3(0.0, 3.0, side * (HALF_ROAD + 0.5)), blue)
+	add_box(gate, "GateBeam", Vector3(0.35, 0.9, HALF_ROAD * 2.0 + 1.3),
+		Vector3(0.0, 6.0, 0.0), blue)
+	add_neon_light(gate, Vector3(0.0, 5.4, 0.0), NEON_PINK, 3.5, 22.0, wave)
+	# El rótulo va clavado a la viga, de cara a quien llega a la meta.
+	var sign_text := Label3D.new()
+	sign_text.text = "META - 2 VUELTAS"
+	sign_text.font_size = 64
+	sign_text.pixel_size = 0.01
+	sign_text.position = Vector3(-0.19, 6.0, 0.0)
+	sign_text.rotation.y = -PI * 0.5
+	gate.add_child(sign_text)
 
 
 static func paint_racer(racer: VehicleBody3D, color: Color) -> void:
@@ -96,17 +105,3 @@ static func add_neon_light(parent: Node3D, position3: Vector3, color: Color,
 	light.omni_range = light_range
 	parent.add_child(light)
 	DayNight.register_light(light, energy, wave)
-
-
-static func add_label(parent: Node3D, text: String, position3: Vector3,
-		size: int, color: Color) -> void:
-	var label := Label3D.new()
-	label.text = text
-	label.font_size = size
-	label.pixel_size = 0.018
-	label.modulate = color
-	label.outline_size = 14
-	label.outline_modulate = Color(0.02, 0.01, 0.05)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position = position3
-	parent.add_child(label)

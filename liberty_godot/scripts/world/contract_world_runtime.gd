@@ -48,11 +48,11 @@ func _ready() -> void:
 	add_child(director)
 	_build_beacon()
 	_build_label()
-	for block in Solver.BOARD_BLOCKS:
+	for spot in Solver.board_spots():
 		var board := Board.new()
 		board.name = "ContractBoard%d" % (boards.size() + 1)
 		board.runtime = self
-		board.position = Solver.yard_point(block)
+		board.position = spot
 		add_child(board)
 		boards.append(board)
 	_refresh_offers()

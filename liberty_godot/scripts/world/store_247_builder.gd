@@ -139,7 +139,8 @@ static func _add_label(parent: Node3D, text: String, pos: Vector3, color: Color,
 	label.modulate = color
 	label.outline_size = 10
 	label.outline_modulate = Color(0.02, 0.03, 0.02)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	# Fijo a su pared: el de la fachada mira a la calle (-Z) y el de salida, al cuarto.
+	label.rotation.y = PI if text in ["24/7", "SALIDA"] else 0.0
 	label.position = pos
 	parent.add_child(label)
 

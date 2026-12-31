@@ -21,6 +21,8 @@ const PLATE := Color(0.88, 0.88, 0.84, 0.9)
 ## Esquinas de una caja en orden de signo, para biselarla.
 const AXES: Array[Vector3] = [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
 
+## Arreglos de la última malla entregada, aún en la CPU: quien abolla los guarda.
+var committed: Array = []
 var _verts := PackedVector3Array()
 var _norms := PackedVector3Array()
 var _colors := PackedColorArray()
@@ -185,12 +187,14 @@ func commit(material: Material = null, lods := true) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.create_from_arrays(arrays)
 	tool.index()
+	committed = tool.commit_to_arrays()
 	if not lods:
-		var plain := tool.commit()
+		var plain := ArrayMesh.new()
+		plain.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, committed)
 		plain.surface_set_material(0, material)
 		return plain
 	var importer := ImporterMesh.new()
-	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, tool.commit_to_arrays(), [], {}, material)
+	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, committed, [], {}, material)
 	importer.generate_lods(60.0, 25.0, [])
 	return importer.get_mesh()
 

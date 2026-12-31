@@ -4,7 +4,17 @@ extends Node
 ## Autoload: Project Settings → Autoload → SfxManager
 
 const Synth := preload("res://scripts/audio/sfx_synth.gd")
-const POOL_SIZE := 10
+const POOL_SIZE := 24
+const GUNSHOTS: Array[String] = ["pistol", "rifle", "rocket"]
+## Reservas fijas de efectos. Se cargan aquí y no con preload: algunas usan autoloads
+## que todavía no existen cuando se compila este guion.
+const EFFECT_POOLS: Array[String] = [
+	"res://scripts/visual/fx_pool.gd",
+	"res://scripts/visual/impact_fx.gd",
+	"res://scripts/combat/weapon_effects.gd",
+	"res://scripts/combat/ground_fire.gd",
+	"res://scripts/combat/rocket_projectile.gd",
+]
 
 var _streams: Dictionary = {}
 var _pool: Array[AudioStreamPlayer3D] = []
@@ -17,6 +27,7 @@ var _patrol: Node3D = null  # patrulla que arrastra la sirena; caché del grupo
 
 
 func _ready() -> void:
+	_warm_up_effects.call_deferred()
 	_streams = {
 		"pistol": Synth.gunshot("pistol"),
 		"rifle": Synth.gunshot("rifle"),
@@ -48,6 +59,12 @@ func _ready() -> void:
 	_ui = AudioStreamPlayer.new()
 	_ui.volume_db = -4.0
 	add_child(_ui)
+
+
+## Crea todos los efectos antes de la partida: en juego solo se reutilizan.
+func _warm_up_effects() -> void:
+	for path in EFFECT_POOLS:
+		load(path).warm_up()
 
 
 func _process(_delta: float) -> void:
@@ -112,9 +129,8 @@ func _play(stream_name: String, position3: Vector3, volume_db: float = 0.0,
 
 
 func play_gunshot(weapon_type: int, position3: Vector3) -> void:
-	var names: Array[String] = ["pistol", "rifle", "rocket"]
-	var name: String = names[clampi(weapon_type, 0, 2)]
-	_play(name, position3, -4.0 if name != "rocket" else 0.0)
+	var gun := GUNSHOTS[clampi(weapon_type, 0, 2)]
+	_play(gun, position3, -4.0 if gun != "rocket" else 0.0)
 
 
 func play_explosion(position3: Vector3) -> void:

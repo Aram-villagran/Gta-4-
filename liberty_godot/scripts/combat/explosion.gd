@@ -3,7 +3,7 @@ extends RefCounted
 ## caída, impulso físico, señal global, sonido y efecto visual de fuego.
 
 const DamageUtil := preload("res://scripts/combat/damage_util.gd")
-const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
+const FxPool := preload("res://scripts/visual/fx_pool.gd")
 const GroundFire := preload("res://scripts/combat/ground_fire.gd")
 
 ## Impulso de los cuerpos sueltos: 900 N·s en los ligeros y 1400 N·s a
@@ -15,8 +15,6 @@ const VEHICLE_LIFT := 0.35
 ## Punto de aplicación del empuje a vehículos: en un sedán queda ligeramente
 ## por encima del centro de masa, así que además de subirlo lo puede volcar.
 const VEHICLE_TIP_OFFSET := 0.4
-
-static var headless_test_mode: bool = false
 
 
 ## Detona en `center` con el efecto completo. `source` queda inmune.
@@ -116,71 +114,7 @@ static func _push_body(body: RigidBody3D, direction: Vector3, falloff: float,
 	body.apply_central_impulse(push * force * falloff)
 
 
-## Bola de fuego, flash de luz y humo; se limpia solo.
+## Bola de fuego con destello, sacada de la reserva.
 static func spawn_effect(host: Node3D, center: Vector3, radius: float) -> void:
-	if host == null or not host.is_inside_tree():
-		return
-	# En headless no se crean partículas, luces, temporizadores ni tweens,
-	# salvo en modo de prueba para validar la lógica y limpieza de nodos.
-	if DisplayServer.get_name() == "headless" and not headless_test_mode:
-		return
-	var tree := host.get_tree()
-	var particles := GPUParticles3D.new()
-	particles.name = "Explosion"
-	particles.one_shot = true
-	particles.lifetime = 1.2
-	particles.explosiveness = 1.0
-	particles.amount = 80
-	particles.process_material = _fire_material()
-	ParticleFX.apply(particles, 1.6)
-	tree.root.add_child(particles)
-	particles.global_position = center
-	_spawn_flash(tree, center, radius)
-
-	var timer := Timer.new()
-	timer.wait_time = 2.0
-	timer.one_shot = true
-	timer.timeout.connect(particles.queue_free)
-	particles.add_child(timer)
-	timer.start()
-
-
-## Material de la bola de fuego: chispas radiales que pasan de amarillo a humo.
-static func _fire_material() -> ParticleProcessMaterial:
-	var mat := ParticleProcessMaterial.new()
-	mat.direction = Vector3.UP
-	mat.spread = 180.0
-	mat.initial_velocity_min = 15.0
-	mat.initial_velocity_max = 25.0
-	mat.gravity = Vector3(0, -5, 0)
-	mat.scale_min = 1.0
-	mat.scale_max = 2.0
-	mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	mat.emission_sphere_radius = 1.0
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.9, 0.3, 1.0))
-	ramp.set_color(1, Color(0.1, 0.1, 0.1, 0.0))
-	ramp.add_point(0.3, Color(1.0, 0.5, 0.1, 1.0))
-	ramp.add_point(0.7, Color(0.5, 0.2, 0.1, 0.8))
-	mat.color_ramp = _ramp_texture(ramp)
-	return mat
-
-
-## Destello de luz que se apaga en 0,4 s y se libera solo.
-static func _spawn_flash(tree: SceneTree, center: Vector3, radius: float) -> void:
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.6, 0.2)
-	light.light_energy = 8.0
-	light.omni_range = radius * 1.5
-	light.shadow_enabled = false
-	tree.root.add_child(light)
-	light.global_position = center
-	var tween := light.create_tween()
-	tween.tween_property(light, "light_energy", 0.0, 0.4)
-	tween.tween_callback(light.queue_free)
-
-
-static func _ramp_texture(gradient: Gradient) -> GradientTexture1D:
-	var tex := GradientTexture1D.new()
-	tex.gradient = gradient
-	return tex
+	if host != null and host.is_inside_tree():
+		FxPool.blast(center, 8.0, radius * 1.5)

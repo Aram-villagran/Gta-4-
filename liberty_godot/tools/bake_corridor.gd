@@ -6,6 +6,8 @@ extends SceneTree
 const Forge := preload("res://scripts/corridor/mesh_forge.gd")
 const Map := preload("res://scripts/corridor/corridor_map.gd")
 const Cells := preload("res://tools/bake_corridor_cells.gd")
+const Split := preload("res://tools/bake_corridor_split.gd")
+const NearData := preload("res://scripts/corridor/stream/near_data.gd")
 const Layout := preload("res://scripts/corridor/ground/road_layout.gd")
 const Terrain := preload("res://scripts/corridor/ground/terrain_forge.gd")
 const Catalog := preload("res://scripts/corridor/props/catalogo.gd")
@@ -62,7 +64,9 @@ func _bake_cell(cell: Vector2i) -> void:
 	Cells.build(mid, cell, 1)
 	_note(cell, 0, near.vertex_count(), NEAR_LIMIT)
 	_note(cell, 1, mid.vertex_count(), MID_LIMIT)
-	_save(near.commit(), "cells/n_%d_%d.res" % [cell.x, cell.y])
+	var pack := NearData.new()
+	pack.parts = Split.quarters(near, Map.cell_rect(cell).get_center())
+	_save(pack, "cells/n_%d_%d.res" % [cell.x, cell.y])
 	_save(Cells.data(cell, mid.commit()), "cells/c_%d_%d.res" % [cell.x, cell.y])
 
 
@@ -94,7 +98,10 @@ func _bake_world() -> void:
 		for lod in 2:
 			var forge := Forge.new()
 			Catalog.build(forge, prop, lod)
-			(out.prop_near if lod == 0 else out.prop_mid)[prop] = forge.commit()
+			if lod == 0:
+				out.prop_near[prop] = Split.with_shadow(forge.commit())
+			else:
+				out.prop_mid[prop] = forge.commit()
 	print("MUNDO: lejano %d vértices, piso %d cajas" % [far.vertex_count(), out.floor_boxes.size() / 7])
 	_save(out, "world.res")
 

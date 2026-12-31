@@ -20,7 +20,7 @@ const MIN_VEHICLE_HP_RATIO := 0.05
 
 var state: int = SessionState.IDLE
 var active_kind: int = 0
-var active_district: StringName = &"centro"
+var active_district: StringName = &"chihuahua"
 var stops: Array[Vector3] = []
 var stop_index: int = 0
 var par_time_s: float = 0.0

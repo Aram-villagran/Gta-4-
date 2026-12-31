@@ -7,6 +7,7 @@ extends Node3D
 const Map := preload("res://scripts/corridor/corridor_map.gd")
 const WorldMaterial := preload("res://scripts/corridor/corridor_material.gd")
 const CellData := preload("res://scripts/corridor/stream/cell_data.gd")
+const NearData := preload("res://scripts/corridor/stream/near_data.gd")
 const WorldData := preload("res://scripts/corridor/stream/world_data.gd")
 const CollisionRing := preload("res://scripts/corridor/stream/collision_ring.gd")
 const PropField := preload("res://scripts/corridor/stream/prop_field.gd")
@@ -24,10 +25,13 @@ const SOLID_RELEASE := 200.0
 const LOOKAHEAD := 2.5
 ## Cada cuadro revisa una parte de la rejilla: la vuelta completa toma 9 cuadros.
 const VISITS := COLS * ROWS / 9
+## Instancias por celda: la malla cercana viene en cuartos.
+const PARTS := 4
 ## Un salto así en un cuadro es un traslado, no movimiento.
 const TELEPORT := 60.0
 
 enum Near { NONE, LOADING, READY }
+enum Shown { NOTHING, FAR, CLOSE }
 
 ## Dueño de las mallas de props y del horizonte: el RenderingServer solo guarda sus RID.
 var _world: WorldData = null
@@ -36,9 +40,10 @@ var _mid: Array[RID] = []
 var _near: Array[RID] = []
 var _occluders: Array[RID] = []
 var _props: Array[PropField] = []
-var _near_mesh: Array[ArrayMesh] = []
+var _near_data: Array[NearData] = []
 var _paths := PackedStringArray()
 var _state := PackedByteArray()
+var _shown := PackedByteArray()
 var _loading := PackedInt32Array()
 var _solid: CollisionRing = null
 var _backdrop: Backdrop = null
@@ -54,7 +59,8 @@ func _ready() -> void:
 	_world = load(DIR + "world.res")
 	_backdrop = Backdrop.new(self, _world)
 	_state.resize(COLS * ROWS)
-	_near_mesh.resize(COLS * ROWS)
+	_shown.resize(COLS * ROWS)
+	_near_data.resize(COLS * ROWS)
 	for i in COLS * ROWS:
 		_add_cell(i)
 	_solid = CollisionRing.new(self, _cells, _world.floor_boxes)
@@ -69,7 +75,8 @@ func _add_cell(i: int) -> void:
 	_cells.append(cell)
 	_paths.append(DIR + "cells/n_" + name_part)
 	_mid.append(_instance(cell.mid.get_rid(), false))
-	_near.append(_instance(RID(), true))
+	for k in PARTS:
+		_near.append(_instance(RID(), true))
 	_props.append(PropField.new(cell, _world, scenario))
 	if cell.occluder_verts.is_empty():
 		return
@@ -119,7 +126,7 @@ func _visit(i: int) -> void:
 	var now := _distance(i, _focus)
 	var soon := minf(now, _distance(i, _ahead))
 	if soon < NEAR and _state[i] == Near.NONE:
-		if ResourceLoader.load_threaded_request(_paths[i], "ArrayMesh") == OK:
+		if ResourceLoader.load_threaded_request(_paths[i], "Resource") == OK:
 			_state[i] = Near.LOADING
 			_loading.append(i)
 	elif soon > NEAR_RELEASE and _state[i] == Near.READY:
@@ -133,9 +140,14 @@ func _visit(i: int) -> void:
 
 func _show(i: int, now: float) -> void:
 	var near := now < NEAR and _state[i] == Near.READY
-	RenderingServer.instance_set_visible(_near[i], near)
-	RenderingServer.instance_set_visible(_mid[i], not near and now < MID)
+	var shown := Shown.CLOSE if near else (Shown.FAR if now < MID else Shown.NOTHING)
 	_props[i].update(now)
+	if shown == _shown[i]:
+		return
+	_shown[i] = shown
+	RenderingServer.instance_set_visible(_mid[i], shown == Shown.FAR)
+	for k in PARTS:
+		RenderingServer.instance_set_visible(_near[i * PARTS + k], near)
 
 
 ## Recoge a lo mucho una malla por cuadro: la subida a la GPU ya la hizo el hilo de carga.
@@ -146,24 +158,26 @@ func _poll() -> void:
 		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			continue
 		_loading.remove_at(k)
-		_accept(i, ResourceLoader.load_threaded_get(_paths[i]) as ArrayMesh)
+		_accept(i, ResourceLoader.load_threaded_get(_paths[i]) as NearData)
 		return
 
 
-func _accept(i: int, mesh: ArrayMesh) -> void:
-	if mesh == null:
+func _accept(i: int, data: NearData) -> void:
+	if data == null:
 		push_error("Celda sin malla cercana: " + _paths[i])
 		return
-	_near_mesh[i] = mesh
-	RenderingServer.instance_set_base(_near[i], mesh.get_rid())
+	_near_data[i] = data
+	for k in data.parts.size():
+		RenderingServer.instance_set_base(_near[i * PARTS + k], data.parts[k].get_rid())
 	_state[i] = Near.READY
 	_ready_count += 1
 	_show(i, _distance(i, _focus))
 
 
 func _release(i: int) -> void:
-	RenderingServer.instance_set_base(_near[i], RID())
-	_near_mesh[i] = null
+	for k in PARTS:
+		RenderingServer.instance_set_base(_near[i * PARTS + k], RID())
+	_near_data[i] = null
 	_state[i] = Near.NONE
 	_ready_count -= 1
 
@@ -179,7 +193,7 @@ func settle_at(point: Vector3) -> void:
 	while not _loading.is_empty():
 		var i := _loading[_loading.size() - 1]
 		_loading.remove_at(_loading.size() - 1)
-		_accept(i, ResourceLoader.load_threaded_get(_paths[i]) as ArrayMesh)
+		_accept(i, ResourceLoader.load_threaded_get(_paths[i]) as NearData)
 	_busy = false
 
 
@@ -234,4 +248,4 @@ func _exit_tree() -> void:
 		field.free_all()
 	_solid.free_all()
 	_backdrop.free_all()
-	_near_mesh.clear()
+	_near_data.clear()

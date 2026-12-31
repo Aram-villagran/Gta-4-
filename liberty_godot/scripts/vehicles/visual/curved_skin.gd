@@ -9,6 +9,7 @@ extends RefCounted
 const BodySink := preload("res://scripts/vehicles/visual/body_sink.gd")
 const BodyDetails := preload("res://scripts/vehicles/visual/body_details.gd")
 const WheelMesh := preload("res://scripts/vehicles/visual/wheel_mesh.gd")
+const RestShapes := preload("res://scripts/vehicle/rest_shapes.gd")
 const DETAILS := "BezierShell"
 const FAR := "FarBody"
 const SHADOW := "ShadowBody"
@@ -90,7 +91,10 @@ static func _build(spec: Dictionary) -> Array:
 			WheelMesh.append_far(whole,
 				Vector3(float(spec["track"]) * side, float(spec["ground"]) + radius, z), radius)
 	# Las piezas finas (costillas, manijas) se rompen al simplificar: van sin LOD.
-	return [shell.commit(), details.commit(null, false), whole.commit()]
+	var parts := [shell.commit(), details.commit(null, false), whole.commit()]
+	RestShapes.remember(parts[0], [shell.committed])
+	RestShapes.remember(parts[1], [details.committed])
+	return parts
 
 
 static func _near(node: MeshInstance3D, paint: Material) -> void:

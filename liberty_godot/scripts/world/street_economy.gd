@@ -3,7 +3,7 @@ extends Node3D
 ## automáticos destructibles. Geometría local, sin temporizadores.
 const MoneyPickupScene := preload("res://scenes/combat/money_pickup.tscn")
 const MxDistrictEconomy := preload("res://scripts/world/mx_district_economy.gd")
-const SIDEWALK_Y := 0.18
+const CURB := preload("res://scripts/corridor/corridor_map.gd").CURB
 const SHOT_RANGE := 6.0
 const SHOT_DAMAGE := 25.0
 const BLAST_RANGE := 8.0
@@ -16,7 +16,6 @@ var _anchor := Vector3.ZERO
 var _built := false
 var _carts: Array = []
 var _atms: Array = []
-var _effects: Array = []
 var _spawned_bills := 0
 var _rng := RandomNumberGenerator.new()
 class HotDogCart extends StaticBody3D:
@@ -176,40 +175,23 @@ func _build() -> void:
 	_built = true
 	_rng.seed = 20261206
 	var cart_spots: Array[Vector3] = [
-		Vector3(25.0, SIDEWALK_Y, 21.0), Vector3(-75.0, SIDEWALK_Y, 21.0)]
+		Vector3(75.0, CURB, 5507.4), Vector3(-85.0, CURB, 5507.4)]
 	for i in cart_spots.size():
 		var cart := HotDogCart.new()
 		cart.name = "HotDogCart%d" % (i + 1)
 		cart.position = cart_spots[i]
 		add_child(cart)
 		_carts.append(cart)
-	# Pantallas hacia -X y +X, mirando a la calle.
-	var atm_spots := [
-		[Vector3(44.0, SIDEWALK_Y, 8.0), -PI * 0.5],
-		[Vector3(-44.0, SIDEWALK_Y, -8.0), PI * 0.5]]
+	# Contra la línea de predio del lado norte de la calle, con la pantalla hacia ella.
+	var atm_spots: Array[Vector3] = [
+		Vector3(25.0, CURB, 5508.1), Vector3(-45.0, CURB, 5508.1)]
 	for i in atm_spots.size():
 		var atm := CashMachine.new()
 		atm.name = "ATM%d" % (i + 1)
-		atm.position = atm_spots[i][0]
-		atm.rotation = Vector3(0.0, atm_spots[i][1], 0.0)
+		atm.position = atm_spots[i]
+		atm.rotation = Vector3(0.0, PI, 0.0)
 		add_child(atm)
 		_atms.append(atm)
-func _process(delta: float) -> void:
-	for entry in _effects.duplicate():
-		var node = entry["node"]
-		if not is_instance_valid(node):
-			_effects.erase(entry)
-			continue
-		entry["life"] -= delta
-		if entry["life"] <= 0.0:
-			node.queue_free()
-			_effects.erase(entry)
-			continue
-		var t := clampf(1.0 - float(entry["life"]) / EFFECT_TIME, 0.0, 1.0)
-		node.scale = Vector3.ONE * (1.0 + t * 3.0)
-		var light = entry["light"]
-		if is_instance_valid(light):
-			light.light_energy = 6.0 * (1.0 - t)
 func _on_shots_fired(pos: Vector3, _weapon_type: int) -> void:
 	for atm in _live_atms():
 		if atm.global_position.distance_to(pos) <= SHOT_RANGE:
@@ -261,7 +243,10 @@ func _spawn_boom(center: Vector3) -> void:
 	light.light_energy = 6.0
 	light.omni_range = 10.0
 	effect.add_child(light)
-	_effects.append({"node": effect, "life": EFFECT_TIME, "light": light})
+	var fade := effect.create_tween().set_parallel()
+	fade.tween_property(effect, ^"scale", Vector3.ONE * 4.0, EFFECT_TIME)
+	fade.tween_property(light, ^"light_energy", 0.0, EFFECT_TIME)
+	fade.chain().tween_callback(effect.queue_free)
 func carts() -> Array: return _carts.filter(func(cart): return is_instance_valid(cart))
 func prices() -> Dictionary: return {"hotdog": _carts[0].price()}
 ## Carrito más cercano a `pos` a 2.5 m o menos, por nombre.

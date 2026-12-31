@@ -5,11 +5,12 @@ extends RefCounted
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
 
-const FACTOR := {
-	&"centro": 1.25, &"residencial": 1.10, &"industrial": 0.85, &"puerto": 0.95}
-## Rebaja extra por giro: talleres y comida son más baratos donde se trabaja.
-const WORKSHOP := {&"industrial": 0.85}
-const FOOD := {&"industrial": 0.90, &"puerto": 0.90}
+const FACTOR: Dictionary[StringName, float] = {
+	&"chihuahua": 1.0, &"carretera": 0.90, &"juarez": 0.95, &"el_paso": 1.30}
+## Rebaja extra por giro: el taller es más barato donde se arma y se desarma, y la comida
+## donde paran los traileros.
+const WORKSHOP: Dictionary[StringName, float] = {&"juarez": 0.85, &"carretera": 0.90}
+const FOOD: Dictionary[StringName, float] = {&"carretera": 0.90, &"juarez": 0.90}
 
 ## Lo que paga el deshuesadero por un coche entero y limpio, en el orden de
 ## MxFleetIdentity.Archetype. En la escala de los demás golpes: el 24/7 da 250-450.
@@ -21,7 +22,7 @@ const WORN_FLOOR := 0.25
 
 static func price_at(base: int, shop: Vector3, discount: Dictionary = {}) -> int:
 	var hood := CityConfig.neighborhood_at(shop)
-	return roundi(base * float(FACTOR[hood]) * float(discount.get(hood, 1.0)))
+	return roundi(base * FACTOR[hood] * float(discount.get(hood, 1.0)))
 
 
 static func chop_payout(archetype: int, health_ratio: float, hot_plate: bool) -> int:

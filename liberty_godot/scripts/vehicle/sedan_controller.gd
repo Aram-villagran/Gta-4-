@@ -247,7 +247,7 @@ func _update_effects(forward_speed: float, delta: float) -> void:
 		_skid_timer -= delta
 		if _skid_timer <= 0.0 and not _tire_physics.abs_releasing():
 			_skid_timer = 0.05
-			ImpactFX.skid_mark(get_tree(), global_position, global_rotation.y)
+			ImpactFX.skid_mark(get_world_3d(), global_position, global_rotation.y)
 
 
 func _build_nitro_effect() -> void:

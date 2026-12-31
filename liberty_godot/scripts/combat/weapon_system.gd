@@ -8,6 +8,7 @@ const DamageUtil := preload("res://scripts/combat/damage_util.gd")
 const ImpactFX := preload("res://scripts/visual/impact_fx.gd")
 const MuzzleFlash := preload("res://scripts/combat/muzzle_flash.gd")
 const TracerFX := preload("res://scripts/visual/tracer_fx.gd")
+const RocketProjectile := preload("res://scripts/combat/rocket_projectile.gd")
 const WeaponProp := preload("res://scripts/combat/weapon_prop.gd")
 const ThreatRules := preload("res://scripts/police/threat_rules.gd")
 const WeaponSlots := preload("res://scripts/combat/weapon_slots.gd")
@@ -31,6 +32,7 @@ func _ready() -> void:
 	_weapons = WeaponDefs.build()
 	if _player_ref != null and _player_ref.is_in_group("player"):
 		add_child(WeaponProp.new())
+	_muzzle_flash = MuzzleFlash.update(null, self)  # listo antes del primer tiro
 	_emit_weapon.call_deferred()  # el HUD arranca mostrando las manos libres
 
 func _get_camera():
@@ -200,13 +202,13 @@ func _fire_bullet(data: Dictionary) -> void:
 		query.exclude = _ray_exclude()
 		var result = space_state.intersect_ray(query)
 		var impact: Vector3 = result.position if result else from + shot * float(data["range"])
-		TracerFX.spawn(get_tree(), from + shot * 0.6, impact)
+		TracerFX.spawn(from + shot * 0.6, impact)
 		if result:
 			_hit_target(result.collider, result.position, result.normal, shot, data)
 
 func _hit_target(collider, hit_pos: Vector3, normal: Vector3,
 		direction: Vector3, data: Dictionary) -> void:
-	ImpactFX.bullet_impact(get_tree().root, hit_pos, normal)
+	ImpactFX.bullet_impact(hit_pos, normal)
 	var damage: float = data["damage"]
 	var head_target: bool = collider.is_in_group("pedestrians") \
 		or collider.is_in_group("npc_figurants") or collider.is_in_group("police_officers")
@@ -232,17 +234,10 @@ func _hit_tire(collider, hit_pos: Vector3) -> void:
 func _fire_rocket(data: Dictionary) -> void:
 	var camera = _get_camera()
 	if not camera: return
-	var rocket_scene := preload("res://scenes/combat/rocket_projectile.tscn")
-	var rocket := rocket_scene.instantiate()
-	get_tree().root.add_child(rocket)
 	var ray := _center_ray(camera)
 	var direction: Vector3 = ray["direction"]
-	rocket.global_position = ray["origin"] + direction * 1.5
-	if absf(direction.dot(Vector3.UP)) < 0.99:
-		rocket.look_at(rocket.global_position + direction, Vector3.UP)
-	else:
-		rocket.global_rotation = camera.global_rotation
-	rocket.initialize(data["damage"], data["explosion_radius"], data["muzzle_velocity"], _player_ref)
+	RocketProjectile.fire(ray["origin"] + direction * 1.5, direction, data["muzzle_velocity"],
+		data["damage"], data["explosion_radius"], _player_ref)
 
 func _throw_projectile(data: Dictionary) -> void:
 	var camera = _get_camera()

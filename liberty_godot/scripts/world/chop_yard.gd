@@ -30,7 +30,6 @@ func _ready() -> void:
 		Props.add_box(self, "GatePost%d" % int(side), Vector3(0.25, 4.4, 0.25),
 			Vector3(-6.5, 2.2, side * 3.4), neon)
 	Props.add_box(self, "GateBeam", Vector3(0.25, 0.25, 7.05), Vector3(-6.5, 4.4, 0.0), neon)
-	Props.add_label(self, "DESHUESADERO", Vector3(-6.5, 5.3, 0.0), 72, AMBER)
 	Props.add_neon_light(self, Vector3(-2.0, 4.0, 0.0), AMBER, 3.0, 14.0)
 
 

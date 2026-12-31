@@ -4,10 +4,18 @@ extends RefCounted
 ## Clasifica cada entidad por distancia al jugador, visibilidad en la cámara y
 ## pertenencia a un chunk activo del streaming. No toca nodos ni escena: es la
 ## tabla de decisión que consume sim_director.gd y que las pruebas consultan.
-##
-## Los cortes encajan con el reciclado de los scripts congelados: los peatones
-## se reciclan a 160 m (nunca llegan a DATA) y los vehículos a 180 m, de modo
-## que DATA cubre justo la franja 160-180 m antes de desaparecer.
+## Manda la tabla de anillos: todo lo que depende de la distancia (burbuja de
+## física, director, flota y reciclado) lee de aquí sus cortes.
+
+enum Anillo {FISICA, CARRIL, VISUAL, DORMIDO}
+## Radio exterior de cada anillo (m) y cada cuántos ticks de 60 Hz decide:
+## física Jolt a 60 Hz, cinemático por carril a 20 Hz y solo posición a 5 Hz.
+const RADIO: Array[float] = [60.0, 250.0, 750.0]
+const TICKS: Array[int] = [1, 3, 12]
+## Al acercarse, cada anillo se gana este tanto antes de su corte.
+const HISTERESIS := 5.0
+## Un peatón deja de distinguirse mucho antes que un coche.
+const RADIO_PEATON := 160.0
 
 ## Niveles, de más a menos fidelidad.
 const FULL := 0
@@ -16,10 +24,18 @@ const INTERVAL := 2
 const DATA := 3
 const OUT := 4
 
-## Cortes de distancia en metros.
+## Cortes de detalle de las figuras (articulación y animación), en metros.
 const RANGO_COMPLETO := 40.0
 const RANGO_SIMPLIFICADO := 80.0
 const RANGO_INTERVALO := 160.0
+
+
+## Anillo de simulación a esa distancia viniendo del anillo `previo`.
+static func ring_for(distance: float, previo: int) -> int:
+	for anillo in RADIO.size():
+		if distance <= RADIO[anillo] - (HISTERESIS if previo > anillo else 0.0):
+			return anillo
+	return Anillo.DORMIDO
 
 
 ## Nivel que corresponde a una entidad.

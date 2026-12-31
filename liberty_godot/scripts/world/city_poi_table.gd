@@ -1,25 +1,28 @@
 class_name CityPoiTable
 extends RefCounted
-## Locales de fuera del núcleo: qué hay en cada manzana y dónde se apoya. El barrio
-## de cada uno es el de CityConfig.neighborhood(). Los nombres de los tipos son los
-## de los módulos de slice7_bootstrap.gd.
+## Locales repartidos por los cuatro sectores, en coordenadas de mundo. Los nombres de los
+## tipos son los de los módulos de slice7_bootstrap.gd.
 
-const Solver := preload("res://scripts/world/facade_anchor_solver.gd")
+const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
 const Bootstrap := preload("res://scripts/world/slice7_bootstrap.gd")
 
-## [tipo, columna, fila], uno por manzana. El 24/7 va en la cara norte: su manzana
-## no puede tener portal ni un solar 0 tan hondo que saque la losa a la calzada. El
-## taller de pintura y el piso franco piden el patio sin bancos ni hidrante al sur.
+## [tipo, x, z]. Los de fachada se apoyan en la línea de predio, de cara a la banqueta: el
+## 24/7 en el lado norte de su manzana y el resto en el sur. PayNSpray y Safehouse van al
+## fondo de un estacionamiento, y en la carretera, sobre el llano junto al parador. Las
+## equis evitan los postes y árboles de prop_layout.gd.
 const SITES := [
-	# Residencial oeste y norte
-	["Store247", -5, 1], ["PayNSpray", -5, -3], ["Safehouse", -8, -4],
-	["ATM", -5, 2], ["HotDogCart", -6, -1],
-	["Store247", 0, -6], ["ModGarage", -1, -7], ["ATM", 2, -5], ["HotDogCart", 1, -6],
-	# Industrial
-	["ModGarage", 2, 7], ["PayNSpray", -2, 8], ["PawnShop", 4, 7],
-	["ATM", 1, 6], ["HotDogCart", 3, 8],
-	# Puerto, al oeste de la bahía
-	["Store247", 7, 3], ["Safehouse", 7, -2], ["ATM", 7, 1], ["HotDogCart", 7, 0],
+	# Chihuahua
+	["ATM", -35.0, 5491.9], ["HotDogCart", -75.0, 5492.6], ["Store247", 255.0, 5208.2],
+	["PayNSpray", 155.3, 5471.5], ["PawnShop", 45.0, 5641.8], ["ATM", 265.0, 5341.9],
+	# Carretera 45
+	["PayNSpray", 40.0, 760.0], ["ATM", 24.0, 705.0], ["HotDogCart", 24.0, 712.0],
+	# Juárez
+	["ModGarage", 45.0, -4308.2], ["PayNSpray", 55.0, -4028.5], ["Store247", 45.0, -3991.8],
+	["Safehouse", -127.2, -4482.5], ["ATM", 65.0, -4158.1], ["HotDogCart", -55.0, -4157.4],
+	# El Paso
+	["Store247", 45.0, -5291.8], ["PawnShop", 145.0, -5308.2], ["PayNSpray", 152.0, -5478.5],
+	["Safehouse", 251.0, -5178.5], ["ATM", 65.0, -5158.1], ["HotDogCart", -65.0, -5157.4],
+	["ModGarage", 145.0, -5158.2],
 ]
 
 ## Color del punto en el minimapa. Los tipos del núcleo conservan el suyo.
@@ -33,38 +36,13 @@ const COLORS := {
 	"HotDogCart": Color(1.0, 0.55, 0.1),
 }
 
-## El 24/7 y el taller miran a la calle: media fachada de contacto y su umbral.
-const STREET_FIT := Vector2(Bootstrap.HALF_FACADE, Bootstrap.THRESHOLD_REACH)
-## Medio fondo de la base del cajero y radio de la sombrilla del carrito.
-const ATM_FIT := Vector2(0.375, 0.375)
-const CART_FIT := Vector2(1.1, 1.1)
-## Mismo sitio dentro de la manzana que sus gemelos del núcleo.
-const SPRAY_YARD := Vector2(-7.0, 10.0)
-const SAFEHOUSE_YARD := Vector2(-9.0, 11.5)
-
 
 static func entries() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for site: Array in SITES:
-		var block := Vector2i(site[1], site[2])
-		out.append({"kind": site[0], "block": block, "position": spot(site[0], block),
-			"node": null, "saved": {}})
+		var at := Vector3(site[1], 0.0, site[2])
+		# En la carretera no hay banqueta: el local se apoya en el llano.
+		if CorridorMap.sector_at(at.z) != CorridorMap.Sector.CARRETERA:
+			at.y = CorridorMap.CURB
+		out.append({"kind": site[0], "position": at, "node": null, "saved": {}})
 	return out
-
-
-## Ancla del local. Ningún tipo necesita girar: la cara elegida es la de su frente.
-static func spot(kind: String, block: Vector2i) -> Vector3:
-	match kind:
-		"Store247":
-			return Solver.at_face(block, Solver.NORTH, STREET_FIT)
-		"ModGarage":
-			return Solver.at_face(block, Solver.SOUTH, STREET_FIT)
-		"PawnShop":
-			return Solver.at_face(block, Solver.SOUTH, Bootstrap.FACADE_FIT["PawnShop"])
-		"ATM":
-			return Solver.at_face(block, Solver.SOUTH, ATM_FIT)
-		"HotDogCart":
-			return Solver.at_face(block, Solver.SOUTH, CART_FIT)
-		"PayNSpray":
-			return Solver.in_yard(block, SPRAY_YARD)
-	return Solver.in_yard(block, SAFEHOUSE_YARD)

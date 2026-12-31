@@ -216,7 +216,6 @@ func _build_facade() -> void:
 	_mesh_box(self, "Window", Vector3(1.6, 1.1, 0.06), Vector3(-1.5, 2.0, 0.34), _metal)
 	_mesh_box(self, "Bar", Vector3(1.7, 0.06, 0.06), Vector3(-1.5, 2.0, 0.4), _metal)
 	_mesh_box(self, "SignBoard", Vector3(4.3, 0.85, 0.1), Vector3(0.0, 3.35, 0.36), _metal)
-	_add_label(self, "EMPEÑOS\nCOMPRA · VENTA", Vector3(0.0, 3.35, 0.46), 64)
 	_add_light(self, Vector3(0.0, 3.2, 1.1), Color(1.0, 0.66, 0.25), 3.2, 8.0)
 	ThresholdSlab.build(self, Vector3(0.9, -0.17, 1.4), Vector3(4.0, 0.3, 2.8))
 func _build_interior() -> void:
@@ -280,7 +279,8 @@ func _add_label(parent: Node3D, text: String, position3: Vector3, font_size: int
 	label.modulate = Color(0.65, 1.0, 0.7) if green else Color(1.0, 0.8, 0.4)
 	label.outline_size = 9
 	label.position = position3
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	# Fijo a su pared, de cara al cuarto: la salida al frente y la chatarra a un lado.
+	label.rotation.y = PI if text == "SALIDA" else -PI * 0.5 if position3.z > 0.0 else 0.0
 	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(label)
 func _add_light(parent: Node3D, position3: Vector3, color: Color, energy: float,

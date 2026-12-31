@@ -8,6 +8,7 @@ const Road := preload("res://scripts/corridor/ground/road_forge.gd")
 const Terrain := preload("res://scripts/corridor/ground/terrain_forge.gd")
 const Water := preload("res://scripts/corridor/ground/water_forge.gd")
 const Lots := preload("res://scripts/corridor/lots/lot_forge.gd")
+const Open := preload("res://scripts/corridor/ground/explanadas.gd")
 const Signs := preload("res://scripts/corridor/pieces/senales.gd")
 const Props := preload("res://scripts/corridor/props/prop_layout.gd")
 const Armas := preload("res://scripts/corridor/pieces/plaza_armas.gd")
@@ -34,7 +35,7 @@ const BOX_FACES: Array[int] = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5
 
 
 static func build(forge: Forge, cell: Vector2i, lod: int) -> void:
-	for source: GDScript in [Road, Terrain, Water, Lots, Signs]:
+	for source: GDScript in [Road, Terrain, Water, Open, Lots, Signs]:
 		forge.xf = Transform3D.IDENTITY
 		source.call(&"build_cell", forge, cell, lod)
 	for site: StringName in sites_in(cell):
@@ -62,7 +63,7 @@ static func data(cell: Vector2i, mid: ArrayMesh) -> CellData:
 	var out := CellData.new()
 	out.mid = mid
 	var lots := Lots.boxes_cell(cell)
-	for source: GDScript in [Road, Terrain, Water, Signs]:
+	for source: GDScript in [Road, Terrain, Water, Open, Signs]:
 		out.boxes.append_array(source.call(&"boxes_cell", cell))
 	out.boxes.append_array(lots)
 	for site: StringName in sites_in(cell):

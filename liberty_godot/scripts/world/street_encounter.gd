@@ -18,7 +18,7 @@ const LEAVE_M := 180.0
 ## Los interiores están enterrados a -200 m: por debajo de esto no hay calle.
 const UNDERGROUND_Y := -50.0
 ## Hueco que necesita el decorado más grande y capa de los vehículos.
-const CLEARANCE := Vector3(3.0, 2.0, 4.4)
+const CLEARANCE := Vector3(4.4, 2.0, 3.0)
 const VEHICLE_LAYER := 2
 const MAP_COLOR := Color(1.0, 1.0, 0.2)
 const PROMPTS := {

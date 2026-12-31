@@ -8,15 +8,9 @@ const Kind := preload("res://scripts/world/dynamic_encounter_solver.gd").Encount
 const Props := preload("res://scripts/world/street_race_props.gd")
 
 const ORANGE := Color(1.0, 0.45, 0.08)
-const TITLES := {
-	Kind.BROKEN_DOWN_MOTORIST: "AVERÍA",
-	Kind.STREET_FOOD_RUSH: "PUESTO DE COMIDA",
-	Kind.IMPROVISED_SPRINT_CHALLENGE: "RETO DE SPRINT",
-	Kind.LOST_CARGO_CRATE: "CAJA PERDIDA",
-}
 ## Volumen sólido de cada decorado, centrado en el nodo.
 const SOLID := {
-	Kind.BROKEN_DOWN_MOTORIST: Vector3(1.8, 1.4, 4.0),
+	Kind.BROKEN_DOWN_MOTORIST: Vector3(4.0, 1.4, 1.8),
 	Kind.STREET_FOOD_RUSH: Vector3(2.4, 1.1, 1.0),
 	Kind.IMPROVISED_SPRINT_CHALLENGE: Vector3(0.6, 1.8, 0.6),
 	Kind.LOST_CARGO_CRATE: Vector3(1.0, 1.0, 1.0),
@@ -31,6 +25,8 @@ static func build(kind: int, parent: Node3D) -> Node3D:
 	parent.add_child(root)
 	match kind:
 		Kind.BROKEN_DOWN_MOTORIST:
+			# A lo largo de la banqueta.
+			root.rotation.y = PI * 0.5
 			_broken_car(root)
 		Kind.STREET_FOOD_RUSH:
 			_food_stall(root)
@@ -43,7 +39,6 @@ static func build(kind: int, parent: Node3D) -> Node3D:
 			Props.add_box(root, "Crate", SOLID[kind], Vector3(0.0, 0.5, 0.0), PbrMaterials.wood())
 			Props.add_box(root, "Strap", Vector3(1.04, 0.12, 1.04), Vector3(0.0, 0.5, 0.0),
 				Props.neon_material(ORANGE, 1.6))
-	Props.add_label(root, TITLES[kind], Vector3(0.0, 3.0, 0.0), 40, ORANGE)
 	return root
 
 

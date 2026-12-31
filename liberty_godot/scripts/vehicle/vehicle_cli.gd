@@ -84,12 +84,14 @@ func spawn_model_near_player(model_id: String) -> Node:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:
 		vehicle.global_position = Vector3(0.0, START_HEIGHT, 0.0)
+		vehicle.reset_physics_interpolation()
 		return vehicle
 	var yaw := player.global_rotation.y
 	var offset := Basis(Vector3.UP, yaw) * Vector3(SPAWN_RIGHT, 0.0, -SPAWN_AHEAD)
 	var pos := player.global_position + offset
 	pos.y = maxf(pos.y, START_HEIGHT)
 	vehicle.global_transform = Transform3D(Basis(Vector3.UP, yaw), pos)
+	vehicle.reset_physics_interpolation()
 	return vehicle
 
 
@@ -155,6 +157,7 @@ func _replace_at(anchor: Node3D, model_id: String) -> Node:
 	var pos := xform.origin
 	pos.y = maxf(pos.y, START_HEIGHT)
 	vehicle.global_transform = Transform3D(xform.basis, pos)
+	vehicle.reset_physics_interpolation()
 	return vehicle
 
 

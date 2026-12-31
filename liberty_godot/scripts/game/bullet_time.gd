@@ -18,6 +18,7 @@ var charge := 1.0
 var _death_slowmo := false
 var _environment: Environment = null
 var _saved_saturation := 1.0
+var _saved_enabled := false
 
 
 func _ready() -> void:
@@ -93,19 +94,25 @@ func _process(delta: float) -> void:
 		charge = minf(charge + RECHARGE_PER_SECOND * real_delta, 1.0)
 
 
+## El entorno es de DayNight: solo se toca el ajuste de color, se toma el entorno
+## vigente en cada activación y al salir se le devuelve tal como estaba.
 func _apply_filter(on: bool) -> void:
-	if _environment == null:
-		var world_env := get_tree().root.find_child("WorldEnvironment", true, false) as WorldEnvironment
-		if world_env != null and world_env.environment != null:
-			_environment = world_env.environment
+	if on:
+		var world_env := get_tree().get_first_node_in_group(&"world_environment") as WorldEnvironment
+		_environment = null if world_env == null else world_env.environment
+		if _environment != null:
+			_saved_enabled = _environment.adjustment_enabled
 			_saved_saturation = _environment.adjustment_saturation
-	if _environment == null:
-		return
-	_environment.adjustment_enabled = true
-	_environment.adjustment_saturation = SATURATION if on else _saved_saturation
+			_environment.adjustment_enabled = true
+			_environment.adjustment_saturation = SATURATION
+	elif _environment != null:
+		_environment.adjustment_enabled = _saved_enabled
+		_environment.adjustment_saturation = _saved_saturation
+		_environment = null
 
 
 func _exit_tree() -> void:
 	_death_slowmo = false
 	active = false
+	_apply_filter(false)
 	Engine.time_scale = 1.0

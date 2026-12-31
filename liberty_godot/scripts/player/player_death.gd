@@ -4,6 +4,12 @@ extends RefCounted
 
 const RagdollSpawner := preload("res://scripts/pedestrian/ragdoll_spawner.gd")
 const StreetClothes := preload("res://scripts/pedestrian/npc_street_clothes.gd")
+const GroundGate := preload("res://scripts/world/ground_gate.gd")
+const Map := preload("res://scripts/corridor/corridor_map.gd")
+
+## Banqueta donde se reaparece en cada sector, en el orden de CorridorMap.Sector.
+const CLINICS: Array[Vector3] = [Map.SPAWN, Vector3(24.0, 0.3, 720.0),
+	Vector3(75.0, 0.3, -4157.4), Vector3(75.0, 0.3, -5157.4)]
 
 
 static func die(player: CharacterBody3D, impulse: Vector3 = Vector3.ZERO) -> void:
@@ -57,7 +63,7 @@ static func clear_ragdoll(player: CharacterBody3D) -> void:
 	player._ragdoll = null
 
 
-## Reaparición en el hospital: 100 % de salud en el punto seguro de banqueta.
+## Reaparición en la clínica de la ciudad donde cayó: 100 % de salud, en la banqueta.
 static func respawn(player: CharacterBody3D) -> void:
 	if not player.is_inside_tree():
 		return
@@ -70,7 +76,10 @@ static func respawn(player: CharacterBody3D) -> void:
 		bullet.reset_on_respawn()
 	else:
 		Engine.time_scale = 1.0
-	player.global_position = player._spawn_position
+	var at := CLINICS[Map.sector_at(player.global_position.z)]
+	GroundGate.settle(player.get_tree(), at)
+	player.global_position = at
+	player.reset_physics_interpolation()
 	player.velocity = Vector3.ZERO
 	player.visible = true
 	player.set_collision_enabled(true)

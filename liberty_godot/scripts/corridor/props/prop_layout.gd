@@ -5,6 +5,7 @@ extends RefCounted
 const Map := preload("res://scripts/corridor/corridor_map.gd")
 const Blocks := preload("res://scripts/corridor/city_blocks.gd")
 const Layout := preload("res://scripts/corridor/ground/road_layout.gd")
+const Open := preload("res://scripts/corridor/ground/explanadas.gd")
 const Desierto := preload("res://scripts/corridor/props/prop_desierto.gd")
 
 ## El asfalto pinta un charco de luz cada 40 m, centrado en 20 + 40k de la coordenada
@@ -40,6 +41,7 @@ static func placements(cell: Vector2i) -> Dictionary[StringName, PackedFloat32Ar
 				if int(block["sides"]) & (1 << lado):
 					_banqueta(out, area, block, lado)
 	_plazas(out, area)
+	_jardineras(out, area)
 	Desierto.siembra(out, area)
 	return out
 
@@ -184,6 +186,17 @@ static func _alto(out: Dictionary[StringName, PackedFloat32Array], area: Rect2, 
 	var s := tramo.y + 1.5 if lado == 0 or lado == 3 else tramo.x - 1.5
 	var nombre := &"senal_stop" if block["sector"] == Map.Sector.EL_PASO else &"senal_alto"
 	pon(out, area, nombre, _en(curb, lado, s, 0.75), GIROS[lado])
+
+
+## Un árbol o un farol por jardinera de los predios abiertos.
+static func _jardineras(out: Dictionary[StringName, PackedFloat32Array], area: Rect2) -> void:
+	for bed: Rect2 in Open.beds(area):
+		var c := bed.get_center()
+		var azar := Layout.chance(c.x, c.y)
+		var especie := &"farol_colonial" if azar < 0.3 else &"encino_urbano"
+		if Open.LOT_X.has_point(c) and azar > 0.65:
+			especie = &"palma"
+		pon(out, area, especie, Vector3(c.x, Map.CURB + Open.BED_TALL, c.y), azar * TAU, 1.0 if azar < 0.3 else lerpf(0.75, 1.0, azar))
 
 
 static func _plazas(out: Dictionary[StringName, PackedFloat32Array], area: Rect2) -> void:

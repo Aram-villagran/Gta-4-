@@ -20,6 +20,7 @@ const MIN_DISTANCE_M := 180.0
 const MAX_ALLOWED_DISPATCH_CODE := 1
 ## Más cerca que esto, el encuentro aparecería delante del jugador.
 const MIN_SPAWN_M := 30.0
+const MAX_SPAWN_M := 150.0
 
 
 static func _sanitize_non_neg(value: float, fallback: float) -> float:
@@ -42,19 +43,19 @@ static func can_trigger_encounter(elapsed_since_last_s: float, dist_from_last_m:
 static func pick_encounter_kind(district: StringName, roll: int) -> int:
 	var r := posmod(roll, 100)
 	match district:
-		&"industrial":
+		&"carretera":
 			if r < 50:
 				return EncounterKind.LOST_CARGO_CRATE
 			if r < 85:
 				return EncounterKind.BROKEN_DOWN_MOTORIST
 			return EncounterKind.IMPROVISED_SPRINT_CHALLENGE
-		&"puerto":
+		&"juarez":
 			if r < 45:
 				return EncounterKind.LOST_CARGO_CRATE
 			if r < 80:
 				return EncounterKind.STREET_FOOD_RUSH
 			return EncounterKind.BROKEN_DOWN_MOTORIST
-		&"centro":
+		&"chihuahua":
 			if r < 45:
 				return EncounterKind.IMPROVISED_SPRINT_CHALLENGE
 			if r < 85:
@@ -68,17 +69,13 @@ static func pick_encounter_kind(district: StringName, roll: int) -> int:
 			return EncounterKind.IMPROVISED_SPRINT_CHALLENGE
 
 
-## Patio de la primera manzana libre alrededor del jugador, o Vector3.INF. En el
-## centro del núcleo no hay vecinas libres: entonces busca a dos manzanas.
+## Primera parada de banqueta libre alrededor del jugador, o Vector3.INF.
 static func compute_encounter_anchor(player_pos: Vector3, roll: int) -> Vector3:
 	if not CityConfig.inside_map(player_pos):
 		return Vector3.INF
-	var block := CityConfig.chunk_at(player_pos)
-	for reach in range(1, 3):
-		for stop in Contracts.ring_stops(block, roll, Contracts.RING.size(), reach, false):
-			if stop.distance_to(player_pos) >= MIN_SPAWN_M:
-				return stop
-	return Vector3.INF
+	var found := Contracts.ring_stops(player_pos, roll, 1,
+		Vector2(MIN_SPAWN_M, MAX_SPAWN_M), false)
+	return Vector3.INF if found.is_empty() else found[0]
 
 
 static func evaluate_encounter(district: StringName, player_pos: Vector3,

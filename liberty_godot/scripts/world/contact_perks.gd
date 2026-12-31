@@ -116,7 +116,7 @@ func _sell(player) -> String:
 
 
 func _lend_truck() -> String:
-	var bay := Solver.yard(&"muelle", Solver.BAY)
+	var bay: Vector3 = Solver.CONTACTS[&"muelle"]["bay"]
 	if not _pool.is_clear(bay):
 		return "Capitán Toño: despeja la salida y te saco el camión"
 	_pool.lend(&"trabajo", TRUCK, bay)

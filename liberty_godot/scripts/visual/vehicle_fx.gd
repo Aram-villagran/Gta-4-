@@ -62,8 +62,4 @@ static func _on_body_entered(other: Node, vehicle: RigidBody3D) -> void:
 		return
 	if vehicle.linear_velocity.length() < 4.0:
 		return
-	var tree := vehicle.get_tree()
-	if tree == null:
-		return
-	var point: Vector3 = vehicle.global_position + Vector3.UP * 0.45
-	ImpactFX.sparks(tree.root, point, Vector3.UP)
+	ImpactFX.sparks(vehicle.global_position + Vector3.UP * 0.45, Vector3.UP)

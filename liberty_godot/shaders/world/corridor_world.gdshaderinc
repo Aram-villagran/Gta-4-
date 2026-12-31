@@ -4,7 +4,7 @@
 // UV en metros, CUSTOM0 * 255 = (capa, modo, parámetro A, parámetro B).
 
 uniform sampler2DArray albedo_rough : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2DArray normal_ao : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray normal_ao : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform float night : hint_range(0.0, 1.0) = 0.0;
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 uniform float dust : hint_range(0.0, 1.0) = 0.35;
@@ -21,6 +21,9 @@ const int TERRAIN = 8;
 // Repeticiones por metro de cada capa (mismo orden que bake_world_textures.gd).
 const float TILING[15] = float[](
 	0.25, 0.42, 0.33, 0.3, 0.3, 0.09, 0.45, 0.4, 0.6, 0.55, 0.55, 0.8, 0.7, 0.045, 0.4);
+// Promedio lineal del verde de cada capa: ahorra leer el último mip en cada píxel.
+const float MEAN[15] = float[](
+	0.106, 0.177, 0.093, 0.159, 0.114, 0.1435, 0.286, 0.364, 0.046, 0.205, 0.229, 0.448, 0.085, 0.091, 0.261);
 const vec3 SAND_DUST = vec3(0.50, 0.38, 0.26);
 const vec3 LAMP_WARM = vec3(1.0, 0.72, 0.42);
 const vec3 LAMP_COOL = vec3(0.86, 0.93, 1.0);
@@ -81,6 +84,14 @@ vec4 road_marks(vec2 uv, int lanes, int kind, float worn) {
 	return vec4(mix(vec3(0.72, 0.71, 0.67), vec3(0.80, 0.52, 0.09), yellow), max(white, yellow) * keep);
 }
 
+// 1 donde hay alumbrado público. En la carretera solo la caseta y el parador.
+float street_lit(vec3 p, out float open) {
+	open = step(-2190.0, p.z) * step(p.z, 3190.0);
+	float booth = 1.0 - smoothstep(45.0, 95.0, abs(p.z - 2000.0));
+	float rest = 1.0 - smoothstep(75.0, 130.0, distance(p.xz, vec2(70.0, 600.0)));
+	return mix(1.0, max(booth, rest), open);
+}
+
 void fragment() {
 	int layer = v_kind.x;
 	int mode = v_kind.y;
@@ -110,7 +121,7 @@ void fragment() {
 		vec2 uv = UV * TILING[layer];
 		vec4 base = texture(albedo_rough, vec3(uv, float(layer)));
 		vec3 packed = texture(normal_ao, vec3(uv, float(layer))).rgb;
-		float macro = texture(albedo_rough, vec3(uv * 0.09 + 0.37, float(layer))).g;
+		float macro = textureLod(albedo_rough, vec3(uv * 0.09 + 0.37, float(layer)), 4.0).g;
 		vec3 color = base.rgb * tint;
 		float rough = base.a;
 		if (mode == TERRAIN) {
@@ -118,8 +129,7 @@ void fragment() {
 			vec3 rock = texture(albedo_rough, vec3(v_world.xz * 0.02 + v_world.y * 0.013, 13.0)).rgb;
 			color = mix(color, rock * tint, b / 255.0);
 		}
-		float mean = max(textureLod(albedo_rough, vec3(uv, float(layer)), 9.0).g, 0.02);
-		color *= mix(1.0, clamp(macro / mean, 0.6, 1.5), 0.45);
+		color *= mix(1.0, clamp(macro / MEAN[layer], 0.6, 1.5), 0.45);
 		if (mode == ROAD) {
 			vec4 mark = road_marks(UV, int(a), int(b), base.g * 3.0 + macro * 2.0);
 			// Rodadas pulidas y más oscuras donde pasan las llantas.
@@ -129,15 +139,19 @@ void fragment() {
 			// Charcos de luz de las luminarias, una cada 40 m a cada lado. Tenues y anchos
 			// para empatar con el asfalto liso de los cruceros, que solo lleva el promedio.
 			vec2 pool = vec2(abs(UV.x) - 6.0, mod(UV.y, 40.0) - 20.0);
-			light = LAMP_WARM * color * night * 0.38 * exp(-dot(pool, pool) / 110.0);
+			float open;
+			float lit = street_lit(v_world, open);
+			light = LAMP_WARM * color * night * lit * mix(0.38 * exp(-dot(pool, pool) / 110.0), 0.15, open);
 		} else if (mode == 0 && layer == 0) {
 			// Cruceros y explanadas: el promedio de los charcos, para que la calle no se corte.
 			float flat_up = step(0.9, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
-			light = LAMP_WARM * color * night * 0.2 * flat_up;
+			float open;
+			light = LAMP_WARM * color * night * 0.15 * flat_up * street_lit(v_world, open);
 		} else if (mode == PAINT) {
 			color = mix(color, tint * (0.7 + 0.6 * base.g), 0.85);
 			rough = 0.55;
-			light = LAMP_WARM * color * night * 0.2 * float(layer == 0);
+			float open;
+			light = LAMP_WARM * color * night * 0.15 * float(layer == 0) * street_lit(v_world, open);
 		} else if (mode == METAL) {
 			color = mix(color, tint, 0.8);
 			METALLIC = a / 255.0;
@@ -146,13 +160,18 @@ void fragment() {
 			// Fachada lejana: vanos analíticos cada `a` decímetros por piso de 3.4 m.
 			vec2 cell = vec2(UV.x / (a * 0.1), -UV.y / 3.4);
 			vec2 f = fract(cell);
-			float open = step(0.24, f.x) * step(f.x, 0.76) * step(0.24, f.y) * step(f.y, 0.80);
+			// De lejos los vanos se funden con su promedio: menores que un píxel centellean.
+			vec2 px = clamp(fwidth(cell), 0.001, 1.0);
+			vec2 hole = smoothstep(vec2(0.24) - px * 0.5, vec2(0.24) + px * 0.5, f)
+				* (1.0 - smoothstep(vec2(0.76, 0.80) - px * 0.5, vec2(0.76, 0.80) + px * 0.5, f));
+			float blur = smoothstep(0.25, 0.7, max(px.x, px.y));
+			float open = mix(hole.x * hole.y, 0.29, blur);
 			// Azoteas y losas comparten el modo, pero solo los muros llevan vanos.
 			open *= step(abs((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y), 0.5);
 			float id = hash21(floor(cell) + 3.0);
 			color = mix(color, vec3(0.03, 0.045, 0.06), open);
 			rough = mix(rough, 0.12, open);
-			light = mix(LAMP_WARM, LAMP_COOL, step(0.7, id)) * open * step(id, b / 255.0) * night * 0.8;
+			light = mix(LAMP_WARM, LAMP_COOL, step(0.7, id)) * open * mix(step(id, b / 255.0), b / 255.0, blur) * night * 0.8;
 		}
 		// Polvo del desierto en lo que mira al cielo y zócalos.
 		float up = clamp((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, 0.0, 1.0);

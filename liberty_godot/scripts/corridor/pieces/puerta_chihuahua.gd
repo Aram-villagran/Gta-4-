@@ -7,7 +7,7 @@ const Forge := preload("res://scripts/corridor/mesh_forge.gd")
 const Base := preload("res://scripts/corridor/pieces/puerta_base.gd")
 
 const STEEL := Color(0.82, 0.19, 0.08)
-const SEAM := Color(0.44, 0.10, 0.045)
+const SEAM := Color(0.56, 0.13, 0.055)
 const TOP := 42.0
 const STEPS := 12
 ## Pie y cabeza del brazo derecho en planta. El izquierdo es el mismo girado media vuelta.
@@ -90,8 +90,8 @@ static func _flank(forge: Forge, from: float, to: float, seams: bool) -> void:
 		if seams:
 			forge.paint(Forge.Layer.SMOOTH, SEAM, Forge.Mode.PAINT)
 			var off := (p - a).cross(b - a).normalized() * 0.02 * side
-			_strip(forge, b + off, q + off, (b - a).normalized() * 0.03, side)
-			_strip(forge, a.lerp(p, 0.5) + off, b.lerp(q, 0.5) + off, (a - p).normalized() * 0.03, side)
+			_strip(forge, b + off, q + off, (b - a).normalized() * 0.06, side)
+			_strip(forge, a.lerp(p, 0.5) + off, b.lerp(q, 0.5) + off, (a - p).normalized() * 0.06, side)
 
 
 static func _strip(forge: Forge, from: Vector3, to: Vector3, half: Vector3, side: float) -> void:
@@ -122,7 +122,7 @@ static func _arch(forge: Forge, lod: int) -> void:
 ## Faceta del arco partida en placas, con la costura en la arista común de cada par.
 static func _plates(forge: Forge, face: Array[Vector3], count: int, tone: float) -> void:
 	var out := (face[1] - face[0]).cross(face[3] - face[0]).normalized() * 0.03
-	var along := (face[1] - face[0]).normalized() * 0.03
+	var along := (face[1] - face[0]).normalized() * 0.06
 	for k in count:
 		var a := face[0].lerp(face[1], float(k) / count)
 		var b := face[0].lerp(face[1], float(k + 1) / count)

@@ -1,16 +1,16 @@
 extends Node3D
-## Carrera callejera nocturna: 2 vueltas por las calles x = ±50 y z = ±25,
-## con salida en (0, 0, 25) mirando a +X. Tres deportivos rivales esperan en
+## Carrera callejera nocturna en Chihuahua: 2 vueltas por las calles x = 100 y 200,
+## z = 5350 y 5650, con salida a media cuadra mirando a +X. Van sin camellón. Tres deportivos rivales esperan en
 ## parrilla y avanzan por transform (freeze = true), nunca por física, para no
 ## desintegrarse en headless. Grupos "street_race" e "interactables".
 const VehicleAccess := preload("res://scripts/vehicle/vehicle_access.gd")
 const TrafficFactory := preload("res://scripts/vehicle/traffic_factory.gd")
 const RaceProps := preload("res://scripts/world/street_race_props.gd")
 
-const START := Vector3(0.0, 0.0, 25.0)
+const START := RaceProps.START
 const TRACK: Array[Vector3] = [
-	Vector3(0.0, 0.0, 25.0), Vector3(50.0, 0.0, 25.0), Vector3(50.0, 0.0, -25.0),
-	Vector3(-50.0, 0.0, -25.0), Vector3(-50.0, 0.0, 25.0),
+	START, Vector3(200.0, 0.0, 5650.0), Vector3(200.0, 0.0, 5350.0),
+	Vector3(100.0, 0.0, 5350.0), Vector3(100.0, 0.0, 5650.0),
 ]
 const LAPS_TO_WIN := 2
 const RIVAL_SPEED := 18.0

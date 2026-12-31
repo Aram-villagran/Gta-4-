@@ -1,203 +1,128 @@
 extends Node3D
-## Puerto del borde este: muelle de madera, agua sin colisión y hundimiento
-## de vehículos con una fase de flotación. Todo es procedural, sin assets.
-## Grupo: "harbor_water". Se instancia con new(), setup(ancla) y add_child().
+## Agua de El Rejón y del Río Bravo: vehículos que flotan, se inundan y se hunden, y el
+## jugador que nada. La lámina y el fondo los dibuja el corredor (water_forge.gd).
+## Grupo: "harbor_water". Se instancia con new() y add_child().
 
-## Ancla canónica: el borde este del asfalto del distrito (x = 300).
-const CANONICAL_ANCHOR := Vector3(300.0, 0.0, 0.0)
-## Muelle: de x = 296 a x = 330 y de z = -40 a z = 40, con la cubierta en y = 0.4.
-const DOCK_WEST := -4.0
-const DOCK_EAST := 30.0
-const DOCK_HALF_Z := 40.0
-const DOCK_DECK_Y := 0.4
-const PLANK_COUNT := 39
-## Agua: cubre x = 330 a 470 y z = -110 a 110, con la lámina en y = 0.05.
-const WATER_MIN_X := 30.0
-const WATER_MAX_X := 170.0
-const WATER_HALF_Z := 110.0
-const WATER_Y := 0.05
-const WATER_DEPTH := 20.0
-## Escalera del extremo sur y punto de salida a tierra firme.
-const STAIRS_POSITION := Vector3(13.0, -0.6, -40.6)
-const EXIT_POSITION := Vector3(-6.0, 1.0, -38.0)
-const RETURN_RADIUS := 2.5
-## Vehículos: como máximo se vigilan 30; flotan 4 s y se hunden otros 10 s.
-const MAX_VEHICLES := 30
-const ENTRY_Y := 1.0
+const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
+const GroundGate := preload("res://scripts/world/ground_gate.gd")
+const VehicleWater := preload("res://scripts/world/harbor_vehicle_water.gd")
+
+## Plazas para vehículos en el agua, creadas al montar para no asignar en partida.
+const MAX_VEHICLES := 12
+## La entrada se busca cada pocos cuadros: a 60 Hz son 15 revisiones por segundo.
+const SCAN_STRIDE := 4
+## El coche entra cuando su origen baja hasta esta altura sobre el nivel.
+const ENTRY_ABOVE := 0.3
 const FLOAT_DURATION := 4.0
 const SINK_LIFETIME := 10.0
 const SINK_SPEED := -2.5
-const VehicleWater := preload("res://scripts/world/harbor_vehicle_water.gd")
-const WaveSurface := preload("res://scripts/world/harbor_wave_surface.gd")
+## Orilla seca por volumen: la línea en planta donde se deja a quien sale del agua.
+const DAM_SHORE_X := -478.0
+const RIVER_SOUTH_Z := -4688.0
+const RIVER_NORTH_Z := -4832.0
 
-var _anchor := CANONICAL_ANCHOR
-## id de instancia -> { "t": segundos desde que tocó el agua, "sunk": s desde
-## que empezó a hundirse (-1 mientras flota), "water": su VehicleWater }.
-var _vehicles: Dictionary = {}
+var _slots: Array[VehicleWater] = []
 var _player: Node3D = null
-var _wood: StandardMaterial3D = null
-var _surface: WaveSurface = null
-## Reloj de las olas, el mismo para la física y para el sombreador.
+## Reloj de las olas.
 var _time := 0.0
+var _tick := 0
 
-## Guarda el ancla del puerto. El origen se interpreta como el ancla canónica
-## para que las pruebas puedan crear el puerto sin cargar la escena completa.
-func setup(anchor: Vector3) -> void:
-	_anchor = anchor if anchor != Vector3.ZERO else CANONICAL_ANCHOR
 
 func _ready() -> void:
-	add_to_group("harbor_water")
-	position = _anchor
-	_wood = PbrMaterials.wood()
-	_build_dock()
-	_build_ladder()
-	_build_water()
+	add_to_group(&"harbor_water")
+	for i in MAX_VEHICLES:
+		var slot := VehicleWater.new()
+		slot.foam = VehicleWater.build_foam()
+		add_child(slot.foam)
+		_slots.append(slot)
+
 
 func _physics_process(delta: float) -> void:
 	_time += delta
-	_surface.advance(_time)
-	_update_vehicles(delta)
+	_tick += 1
+	if _tick % SCAN_STRIDE == 0:
+		_scan_entries()
+	for slot in _slots:
+		if slot.busy:
+			_advance(slot, delta)
 	_update_player()
 
-## Sin timers por vehículo: la entrada del Dictionary cuenta el tiempo.
+
 func _exit_tree() -> void:
-	_vehicles.clear()
+	for slot in _slots:
+		slot.clear()
 	_player = null
 
-func _build_dock() -> void:
-	var dock := Node3D.new()
-	dock.name = "Dock"
-	add_child(dock)
-	var mid_x := (DOCK_WEST + DOCK_EAST) * 0.5
-	var length := DOCK_EAST - DOCK_WEST
-	var step := (DOCK_HALF_Z * 2.0 - 2.0) / float(PLANK_COUNT - 1)
-	for i in PLANK_COUNT:
-		var z := -DOCK_HALF_Z + 1.0 + float(i) * step
-		_add_box(dock, "Plank", Vector3(length, 0.12, 2.0),
-			Vector3(mid_x, DOCK_DECK_Y - 0.06, z), _wood)
-	_add_deck_collision(dock)
-	_build_posts(dock)
-	_build_railing(dock, mid_x)
 
-## Cubierta sólida: el jugador y los vehículos pueden circular sobre el muelle.
-func _add_deck_collision(dock: Node3D) -> void:
-	var body := StaticBody3D.new()
-	body.name = "DockCollision"
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(DOCK_EAST - DOCK_WEST, 0.4, DOCK_HALF_Z * 2.0)
-	var collision := CollisionShape3D.new()
-	collision.shape = shape
-	body.add_child(collision)
-	body.position = Vector3((DOCK_WEST + DOCK_EAST) * 0.5, DOCK_DECK_Y - 0.2, 0.0)
-	dock.add_child(body)
-
-func _build_posts(dock: Node3D) -> void:
-	for i in 7:
-		var z := -36.0 + float(i) * 12.0
-		for x in [DOCK_WEST + 0.4, DOCK_EAST - 0.4]:
-			_add_box(dock, "Post", Vector3(0.36, 3.2, 0.36),
-				Vector3(x, DOCK_DECK_Y - 1.4, z), _wood)
-
-func _build_railing(dock: Node3D, mid_x: float) -> void:
-	var rail_x := DOCK_EAST - 0.35
-	var rail_y := DOCK_DECK_Y + 1.1
-	for i in 10:
-		var z := -38.0 + float(i) * (76.0 / 9.0)
-		_add_box(dock, "RailPost", Vector3(0.12, 1.1, 0.12),
-			Vector3(rail_x, DOCK_DECK_Y + 0.55, z), _wood)
-	for i in 5:
-		var x := DOCK_WEST + 1.5 + float(i) * 7.75
-		_add_box(dock, "RailPost", Vector3(0.12, 1.1, 0.12),
-			Vector3(x, DOCK_DECK_Y + 0.55, DOCK_HALF_Z - 0.35), _wood)
-	_add_box(dock, "RailTop", Vector3(0.14, 0.1, DOCK_HALF_Z * 2.0 - 0.4),
-		Vector3(rail_x, rail_y, 0.0), _wood)
-	_add_box(dock, "RailEnd", Vector3(DOCK_EAST - DOCK_WEST - 0.4, 0.1, 0.14),
-		Vector3(mid_x, rail_y, DOCK_HALF_Z - 0.35), _wood)
-
-func _build_ladder() -> void:
-	var ladder := Node3D.new()
-	ladder.name = "Ladder"
-	add_child(ladder)
-	var x := (DOCK_WEST + DOCK_EAST) * 0.5
-	for side in [-0.55, 0.55]:
-		_add_box(ladder, "LadderRail", Vector3(0.09, 2.2, 0.09),
-			Vector3(x + side, -0.65, STAIRS_POSITION.z), _wood)
-	for i in 7:
-		var y := 0.15 - float(i) * 0.3
-		_add_box(ladder, "LadderRung", Vector3(1.2, 0.07, 0.22),
-			Vector3(x, y, STAIRS_POSITION.z), _wood)
-
-func _build_water() -> void:
-	_surface = WaveSurface.new()
-	_surface.name = "WaterSurface"
-	_surface.setup(Vector2(WATER_MAX_X - WATER_MIN_X, WATER_HALF_Z * 2.0), _shore_x())
-	_surface.position = Vector3((WATER_MIN_X + WATER_MAX_X) * 0.5, WATER_Y, 0.0)
-	add_child(_surface)
-
-func _shore_x() -> float:
-	return _anchor.x + WATER_MIN_X
-
-func _add_box(parent: Node3D, node_name: String, size: Vector3,
-		position3: Vector3, material: Material) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	var instance := MeshInstance3D.new()
-	instance.name = node_name
-	instance.mesh = mesh
-	instance.position = position3
-	parent.add_child(instance)
-
-func _update_vehicles(delta: float) -> void:
-	var vehicles := AiScheduler.nodes(&"vehicles")
-	for vehicle in vehicles:
+func _scan_entries() -> void:
+	for vehicle in AiScheduler.nodes(&"vehicles"):
 		if not is_instance_valid(vehicle) or not (vehicle is RigidBody3D):
 			continue
-		var id: int = vehicle.get_instance_id()
-		if _vehicles.size() < MAX_VEHICLES and not _vehicles.has(id) \
-				and _enters_water(vehicle):
-			_vehicles[id] = {"t": 0.0, "sunk": -1.0,
-				"water": VehicleWater.new(vehicle, _shore_x())}
-		if _vehicles.has(id):
-			_advance_vehicle(vehicle, id, delta)
-	_clean_entries()
+		var volume := _entry_volume(vehicle.global_position)
+		if volume < 0 or _slot_of(vehicle) != null:
+			continue
+		var free := _free_slot()
+		if free == null:
+			return
+		free.enter(vehicle, volume)
 
-func _enters_water(vehicle: RigidBody3D) -> bool:
-	return _inside_xz(vehicle.global_position) \
-		and vehicle.global_position.y < ENTRY_Y
 
-func _advance_vehicle(vehicle: RigidBody3D, id: int, delta: float) -> void:
-	var entry: Dictionary = _vehicles[id]
-	entry["t"] = float(entry["t"]) + delta
-	var water: VehicleWater = entry.get("water")
-	var sunk := float(entry["sunk"])
-	if sunk >= 0.0:
-		entry["sunk"] = sunk + delta
-		if float(entry["sunk"]) >= SINK_LIFETIME:
-			_vehicles.erase(id)
-			# Si seguía conducido, lo expulsa (ruta "vehículo destruido": visible,
-			# activo, con colisión) antes de borrarlo; si no, queda encerrado en un
-			# nodo libre (softlock, WORLD-4).
-			if vehicle.is_in_group(&"player_vehicle"):
-				GlobalSignals.emit_vehicle_sunk(vehicle)
-			vehicle.queue_free()
-		elif water != null:
-			water.sink_step(vehicle, delta, _time)
-		return
-	if _back_on_land(vehicle.global_position):
-		_vehicles.erase(id)
-		if water != null:
-			water.release(vehicle)
-		return
-	if float(entry["t"]) >= FLOAT_DURATION:
-		entry["sunk"] = 0.0
-		_sink(vehicle)
-		return
-	if water != null:
-		water.float_step(vehicle, delta, _time, float(entry["t"]) / FLOAT_DURATION)
+## Volumen en el que acaba de meterse un punto, o -1. Las cubiertas de los puentes quedan
+## muy por encima del nivel, así que la altura basta para excluirlas.
+func _entry_volume(at: Vector3) -> int:
+	var volume := CorridorMap.water_at(at.x, at.z)
+	return volume if at.y < HarborWaveSolver.rest_level(volume) + ENTRY_ABOVE else -1
 
-func _back_on_land(at: Vector3) -> bool:
-	return at.y > DOCK_DECK_Y and not _inside_xz(at)
+
+func _slot_of(vehicle: Object) -> VehicleWater:
+	for slot in _slots:
+		if slot.busy and slot.vehicle == vehicle:
+			return slot
+	return null
+
+
+func _free_slot() -> VehicleWater:
+	for slot in _slots:
+		if not slot.busy:
+			return slot
+	return null
+
+
+func _advance(slot: VehicleWater, delta: float) -> void:
+	if not is_instance_valid(slot.vehicle):
+		slot.clear()
+		return
+	if slot.sunk >= 0.0:
+		_keep_sinking(slot, delta)
+		return
+	var at := slot.vehicle.global_position
+	if CorridorMap.water_at(at.x, at.z) != slot.volume:
+		slot.release()
+		return
+	slot.time += delta
+	# Con las ruedas en el fondo está vadeando: ni pierde el tiempo de flote ni se hunde.
+	if not slot.is_wading():
+		slot.afloat += delta
+	if slot.afloat >= FLOAT_DURATION:
+		slot.sunk = 0.0
+		_sink(slot.vehicle)
+		return
+	slot.float_step(delta, _time, slot.afloat / FLOAT_DURATION)
+
+
+func _keep_sinking(slot: VehicleWater, delta: float) -> void:
+	slot.sunk += delta
+	if slot.sunk < SINK_LIFETIME:
+		slot.sink_step(delta, _time)
+		return
+	var vehicle := slot.vehicle
+	slot.clear()
+	# Si seguía conducido hay que expulsar al jugador antes de borrarlo: si no, queda
+	# encerrado en un nodo libre.
+	if vehicle.is_in_group(&"player_vehicle"):
+		GlobalSignals.emit_vehicle_sunk(vehicle)
+	vehicle.queue_free.call_deferred()
+
 
 ## Hundimiento: sin colisión, con gravedad y velocidad descendente.
 func _sink(vehicle: RigidBody3D) -> void:
@@ -210,90 +135,79 @@ func _sink(vehicle: RigidBody3D) -> void:
 	vehicle.linear_velocity = Vector3(0.0, SINK_SPEED, 0.0)
 	vehicle.angular_velocity = Vector3.ZERO
 
-func _clean_entries() -> void:
-	for id in _vehicles.keys():
-		if not is_instance_valid(instance_from_id(id)):
-			_vehicles.erase(id)
 
 func _update_player() -> void:
 	var player := _find_player()
 	if player == null:
 		return
-	if is_in_water(player) and not GlobalSignals.is_player_dead:
-		_set_swimming(player, true)
-		if player.global_position.distance_to(stairs_position()) < RETURN_RADIUS:
-			return_to_dock(player)
-	elif _is_swimming(player):
-		_set_swimming(player, false)
+	_set_swimming(player, is_in_water(player) and not GlobalSignals.is_player_dead)
+
 
 func _find_player() -> Node3D:
-	if _player == null or not is_instance_valid(_player):
-		_player = get_tree().get_first_node_in_group("player") as Node3D
+	if not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group(&"player") as Node3D
 	return _player
 
+
 func _is_swimming(player: Node) -> bool:
-	return player.has_method("is_swimming") and bool(player.call("is_swimming"))
+	return player.has_method(&"is_swimming") and bool(player.call(&"is_swimming"))
+
 
 func _set_swimming(player: Node, value: bool) -> void:
-	if player.has_method("is_swimming") and _is_swimming(player) != value:
-		player.set("swimming", value)
+	if player.has_method(&"is_swimming") and _is_swimming(player) != value:
+		player.set(&"swimming", value)
 
-func _inside_xz(position3: Vector3) -> bool:
-	var local := position3 - _anchor
-	return local.x >= WATER_MIN_X and local.x <= WATER_MAX_X \
-		and local.z >= -WATER_HALF_Z and local.z <= WATER_HALF_Z
 
-func is_in_water(node) -> bool:
-	if node == null or not (node is Node3D) or not is_instance_valid(node):
+func is_in_water(node: Node3D) -> bool:
+	if not is_instance_valid(node):
 		return false
-	var position3: Vector3 = node.global_position
-	return _inside_xz(position3) and position3.y <= HarborWaveSolver.sample_water_height(
-		position3.x, position3.z, _time, _shore_x())
+	var at := node.global_position
+	var volume := CorridorMap.water_at(at.x, at.z)
+	return volume >= 0 and at.y <= HarborWaveSolver.sample_water_height(at.x, at.z, _time, volume)
 
-func floating_time(node) -> float:
-	if node == null or not (node is Node3D) or not is_instance_valid(node):
-		return -1.0
-	var entry = _vehicles.get(node.get_instance_id())
-	if entry != null:
-		return float(entry["t"])
-	return 0.0 if is_in_water(node) else -1.0
 
-func is_sunk(vehicle) -> bool:
-	if vehicle == null or not (vehicle is Node3D) or not is_instance_valid(vehicle):
-		return false
-	var entry = _vehicles.get(vehicle.get_instance_id())
-	return entry != null and float(entry["sunk"]) >= 0.0
+## Segundos desde que el vehículo tocó el agua, o -1 si está en seco.
+func floating_time(vehicle: Node3D) -> float:
+	var slot := _slot_of(vehicle)
+	return slot.time if slot != null else -1.0
+
+
+func is_sunk(vehicle: Node3D) -> bool:
+	var slot := _slot_of(vehicle)
+	return slot != null and slot.sunk >= 0.0
+
 
 func sunk_count() -> int:
 	var total := 0
-	for id in _vehicles:
-		var entry: Dictionary = _vehicles[id]
-		if float(entry["sunk"]) >= 0.0 and is_instance_valid(instance_from_id(id)):
+	for slot in _slots:
+		if slot.busy and slot.sunk >= 0.0 and is_instance_valid(slot.vehicle):
 			total += 1
 	return total
+
 
 func is_player_swimming() -> bool:
 	var player := _find_player()
 	return player != null and _is_swimming(player)
 
-## Saca al jugador del agua y lo deja en tierra firme, junto al muelle.
-func return_to_dock(player) -> bool:
-	if player == null or not (player is Node3D) or not is_instance_valid(player):
+
+## Punto seco más cercano a quien está en el agua de un volumen.
+static func shore_of(at: Vector3, volume: int) -> Vector3:
+	var rect: Rect2 = CorridorMap.WATER_RECT[volume]
+	if volume == CorridorMap.EL_REJON:
+		return Vector3(DAM_SHORE_X, 1.0, clampf(at.z, rect.position.y + 60.0, rect.end.y - 30.0))
+	var south := at.z > rect.get_center().y
+	return Vector3(at.x, 1.0, RIVER_SOUTH_Z if south else RIVER_NORTH_Z)
+
+
+## Saca al jugador del agua y lo deja en la orilla más cercana.
+func return_to_shore(player: Node3D) -> bool:
+	if not is_instance_valid(player):
 		return false
-	player.global_position = swim_exit_position()
+	var volume := CorridorMap.water_at(player.global_position.x, player.global_position.z)
+	if volume < 0:
+		return false
+	var shore := shore_of(player.global_position, volume)
+	GroundGate.solid(get_tree(), shore)
+	player.global_position = shore
 	_set_swimming(player, false)
 	return true
-
-func water_surface_y() -> float:
-	return _anchor.y + WATER_Y
-
-func stairs_position() -> Vector3:
-	return _anchor + STAIRS_POSITION
-
-func swim_exit_position() -> Vector3:
-	return _anchor + EXIT_POSITION
-
-func water_bounds() -> AABB:
-	var size := Vector3(WATER_MAX_X - WATER_MIN_X, WATER_DEPTH, WATER_HALF_Z * 2.0)
-	var corner := _anchor + Vector3(WATER_MIN_X, WATER_Y - WATER_DEPTH, -WATER_HALF_Z)
-	return AABB(corner, size)
