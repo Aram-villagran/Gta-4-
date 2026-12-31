@@ -9,6 +9,8 @@
 [ext_resource type="Script" path="res://scripts/ui/graphics_menu.gd" id="13_gfx"]
 [ext_resource type="Script" path="res://scripts/corridor/stream/corridor_streamer.gd" id="14_stream"]
 [ext_resource type="Script" path="res://scripts/world/sim_director.gd" id="15_sim"]
+[ext_resource type="Script" path="res://scripts/world/world_spawner.gd" id="16_spawner"]
+[ext_resource type="Script" path="res://scripts/police/police_spawner.gd" id="17_police"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_corridor"]
 sky_top_color = Color(0.22, 0.48, 0.88, 1)
@@ -122,3 +124,9 @@ script = ExtResource("14_stream")
 
 [node name="SimDirector" type="Node3D" parent="."]
 script = ExtResource("15_sim")
+
+[node name="WorldSpawner" type="Node3D" parent="."]
+script = ExtResource("16_spawner")
+
+[node name="PoliceSpawner" type="Node3D" parent="."]
+script = ExtResource("17_police")

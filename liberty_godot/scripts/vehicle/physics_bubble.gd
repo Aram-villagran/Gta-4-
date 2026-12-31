@@ -1,7 +1,7 @@
 class_name PhysicsBubble
 extends RefCounted
 ## Burbuja de física: solo los vehículos cerca del foco (jugador o cámara)
-## simulan como cuerpo rígido; el resto queda congelado en modo cinemático y
+## simulan como cuerpo rígido, el resto queda congelado en modo cinemático y
 ## avanza analíticamente por su carril (`_aim` y `ai_target_speed`).
 ## Los cortes son los de la tabla de anillos de sim_levels.gd: rígido en el
 ## primero, cinemático en el segundo. Del tercero en adelante sim_director.gd
@@ -9,7 +9,7 @@ extends RefCounted
 ## Congelado seguro: con FREEZE_MODE_KINEMATIC y ruedas en contacto,
 ## VehicleBody3D divide por masa inversa 0 y las ruedas dan rpm NaN. Se evita
 ## anulando velocidades y poniendo collision_mask = 0 mientras dura (las
-## ruedas no encuentran suelo; el cuerpo sigue en su capa, visible a rayos y
+## ruedas no encuentran suelo, el cuerpo sigue en su capa, visible a rayos y
 ## empujando a otros). Verificado headless en 240 frames con 2 ciclos.
 ## Estado en metadatos ("pb_kin", "pb_wake", "pb_speed", "pb_mask").
 
@@ -69,7 +69,7 @@ static func tick(veh, delta: float) -> bool:
 		veh.set_meta(META_WAKE, maxf(wake - delta, 0.0))
 	# Sin meta (primer tick) el cuerpo es rígido: el valor por defecto basta.
 	var kin: bool = veh.get_meta(META_KIN, false)
-	# Evaluación repartida entre frames por instance_id; inmediata si despierta.
+	# Evaluación repartida entre frames por instance_id, inmediata si despierta.
 	if wake > 0.0 or _panicking(veh) \
 			or (frame + (veh.get_instance_id() & 0xFFFF)) % EVAL_INTERVAL == 0:
 		var rigid := needs_rigid(veh, get_focus_pos(veh.get_tree()))
@@ -105,6 +105,14 @@ static func set_speed(veh, speed: float) -> void:
 	veh.set_meta(META_SPEED, speed)
 
 
+## Avance real. Congelado, `linear_velocity` no sirve: el motor la recalcula con
+## cada salto de posición, y una reubicación parecería ir a cientos de m/s.
+static func speed_of(veh) -> float:
+	if is_body_frozen(veh):
+		return veh.get_meta(META_SPEED, 0.0)
+	return veh.linear_velocity.dot(-veh.global_transform.basis.z)
+
+
 ## ¿Lo tiene congelado la burbuja?
 static func is_body_frozen(veh) -> bool:
 	return is_instance_valid(veh) and veh is RigidBody3D \
@@ -131,7 +139,7 @@ static func wake_vehicle(veh, duration: float = 3.0) -> void:
 
 
 ## Despierta los vehículos a menos de `radius` de `origin` (disparos,
-## explosiones, impactos). Usa `grid` si está asignada; si no, el grupo
+## explosiones, impactos). Usa `grid` si está asignada, si no, el grupo
 ## "vehicles". Devuelve cuántos despertó.
 static func wake_in_radius(origin: Vector3, radius: float,
 		duration: float = 3.0) -> int:
@@ -240,7 +248,7 @@ static func _pinned(veh) -> bool:
 	if force_rigid or veh.get_meta(META_FORCE, false):
 		return true
 	if _flag(veh, &"controlled") or _flag(veh, &"_override") \
-			or veh.is_in_group(&"player_vehicle"):
+			or veh.is_in_group(&"player_vehicle") or veh.is_in_group(&"wrecks"):
 		return true
 	if float(veh.get_meta(META_WAKE, 0.0)) > 0.0 or _panicking(veh):
 		return true

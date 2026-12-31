@@ -3,6 +3,9 @@ extends RefCounted
 ## Elige objetivos del bot y los traduce a intenciones de control (sin tocar Input).
 
 const CityConfig := preload("res://scripts/world/city_config.gd")
+const Map := preload("res://scripts/corridor/corridor_map.gd")
+const RoadGraph := preload("res://scripts/world/road_graph.gd")
+const MIN_TARGET_M := 50.0
 enum Goal {
 	EXPLORE_DISTRICT = 0,
 	DRIVE_ROUTE = 1,
@@ -108,20 +111,16 @@ func _pick_target(district: int, from: Vector3) -> Vector3:
 			continue
 		var center := CityConfig.block_center(col, row)
 		var dist := Vector2(center.x - from.x, center.z - from.z).length()
-		if dist < best_dist and dist > CityConfig.PITCH:
+		if dist < best_dist and dist > MIN_TARGET_M:
 			best_dist = dist
 			best = center
 	return snap_to_crossing(best)
 
 
-## Igual que CityConfig.nearest_crossing, pero sin recorrer todos los cruces.
+## Cruce más cercano de la red vial, a la altura de quien pregunta.
 static func snap_to_crossing(pos: Vector3) -> Vector3:
-	var col := clampi(roundi((pos.x - CityConfig.STREET_X0) / CityConfig.PITCH),
-		CityConfig.COLS_MIN, CityConfig.COLS_MAX + 1)
-	var row := clampi(roundi((pos.z - CityConfig.STREET_Z0) / CityConfig.PITCH),
-		CityConfig.ROWS_MIN, CityConfig.ROWS_MAX + 1)
-	return Vector3(CityConfig.STREET_X0 + col * CityConfig.PITCH, pos.y,
-		CityConfig.STREET_Z0 + row * CityConfig.PITCH)
+	var cross := RoadGraph.nearest_crossing(pos)
+	return Vector3(cross.x, pos.y, cross.z)
 
 
 func select_next_goal(current_pos: Vector3) -> void:
@@ -133,9 +132,9 @@ func select_next_goal(current_pos: Vector3) -> void:
 	_save_pending = current_goal == Goal.PERSISTENCE_ROUNDTRIP
 	var district := _district_turn % CityConfig.NEIGHBORHOODS.size()
 	if current_goal == Goal.HARBOR_WATER_TEST:
-		district = CityConfig.PUERTO
-		target_world = Vector3(CityConfig.HARBOR_WATER_X + 20.0, 0.0,
-			rng.randf_range(-0.5, 0.5) * CityConfig.HARBOR_HALF_Z)
+		district = Map.Sector.JUAREZ
+		var river := Map.WATER_RECT[1].get_center()
+		target_world = Vector3(rng.randf_range(-100.0, 100.0), 0.0, river.y)
 	else:
 		target_world = _pick_target(district, current_pos)
 		_goals_in_district += 1

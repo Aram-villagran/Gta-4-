@@ -199,13 +199,17 @@ func feed(a_fwd: float, a_lat: float, a_up: float, speed: float, dt: float,
 	s = spring_step(_heave, _heave_v, ht, TAU * float(p["heave_hz"]), float(p["heave_zeta"]), dt)
 	_heave = s.x
 	_heave_v = s.y
-	# Vibración del firme: dos senos en función de la distancia recorrida.
-	_distance = fmod(_distance + speed * dt, 10000.0)
-	var amp := float(p["bump"]) * clampf(speed / 14.0, 0.0, 1.0)
-	var arg := _distance * float(p["bump_freq"]) * TAU + _phase
-	_bump = amp * (sin(arg) + 0.45 * sin(arg * 2.31 + 1.7))
+	_feed_bump(speed, dt)
 	if not (is_finite(_pitch) and is_finite(_roll) and is_finite(_heave) and is_finite(_bump)):
 		reset()
+
+
+## Vibración del firme: dos senos en función de la distancia recorrida.
+func _feed_bump(speed: float, dt: float) -> void:
+	_distance = fmod(_distance + speed * dt, 10000.0)
+	var amp := float(_params["bump"]) * clampf(speed / 14.0, 0.0, 1.0)
+	var arg := _distance * float(_params["bump_freq"]) * TAU + _phase
+	_bump = amp * (sin(arg) + 0.45 * sin(arg * 2.31 + 1.7))
 
 
 ## Vuelve a la pose base sin inercia.

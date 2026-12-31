@@ -16,10 +16,14 @@ const ACCELERATION := 8.0
 const JUMP_VELOCITY := 4.5
 const GRAVITY := 9.8
 ## IA
-const SIDEWALK_HEIGHT := 0.18
-const WANDER_RADIUS := 12.0
 const FLEE_DURATION := 6.0
-const RECYCLE_DISTANCE := 160.0
+## Del suelo al centro del cuerpo.
+const FOOT_TO_CENTER := 0.92
+## A menos de esto nadie aparece, ni siquiera fuera de la vista.
+const APPEAR_NEAR := 20.0
+## Sin llegar en este tiempo hay algo en medio: cambia de destino.
+const WALK_LIMIT := 30.0
+const WALK_PACE := 0.92
 const HEALTH := 25.0
 const MONEY_DROP_MIN := 5
 const MONEY_DROP_MAX := 40
@@ -27,7 +31,8 @@ const MONEY_DROP_MAX := 40
 var _state := "walk"  # walk, flee, downed, dead
 var _state_timer := 0.0
 var _target_pos: Vector3 = Vector3.ZERO
-var _wander_center: Vector3 = Vector3.ZERO
+## Muerto y con su ragdoll ya retirado: puede volver a la reserva.
+var _buried := false
 var _health := HEALTH
 var _player_ref = null
 var _active := true
@@ -46,7 +51,6 @@ func _ready() -> void:
 	NpcAppearance.apply(self)  # altura, complexión y colores por semilla
 	PedestrianAnim.attach(_animation_player)
 	PedAnimator.attach(self)  # dueño del rumbo, zancada, respiración y mirada
-	_pick_wander_center()
 	_pick_new_target()
 	_animation_player.play("walk")
 
@@ -61,11 +65,9 @@ func _physics_process(delta: float) -> void:
 		_player_ref = get_tree().get_first_node_in_group("player")
 
 	if _state == "dead" or _state == "downed":
-		_check_recycle()
 		return
 
 	_state_timer += delta
-	_check_recycle()
 	var alerta: bool = _state != "walk" or _health < HEALTH or not AiScheduler.has_focus()
 	if AiScheduler.should_tick_far(get_instance_id(), global_position.distance_squared_to(AiScheduler.focus_pos()), alerta):
 		_check_nearby_threats()
@@ -88,44 +90,70 @@ func _check_vehicle_impact() -> void:
 		knock_down(VehicleImpact.launch(car, self), car.is_in_group("player_vehicle"))
 
 
-func _check_recycle() -> void:
-	if _player_ref == null: return
-	if global_position.distance_to(_player_ref.global_position) > RECYCLE_DISTANCE:
-		_recycle()
-
-
-func _recycle() -> void:
-	if _state == "dead":
-		queue_free()
-		return
-	if not is_instance_valid(_player_ref):  # SimDirector recicla sin física previa
-		_player_ref = get_tree().get_first_node_in_group("player")
-	if _player_ref == null: return
-	# Aparecer fuera de alcance volvería a reciclar en el tick siguiente, sin fin.
-	var center := PedestrianNav.pick_center_near(_player_ref.global_position,
-		RECYCLE_DISTANCE - PedestrianNav.SPAWN_RADIUS)
-	if center == Vector3.INF:
-		return
-	_wander_center = center
-	_pick_new_target()
-	global_position = _find_spawn_on_sidewalk()
+## Lo devuelve a la calle en una banqueta del anillo de peatones, sano y andando.
+## false si no hay sitio o si su cuerpo sigue tendido.
+func relocate(focus: Vector3, camera: Camera3D) -> bool:
+	if _state == "dead" and not _buried:
+		return false
+	var spot := PedestrianNav.spot_near(focus, APPEAR_NEAR, SimLevels.RADIO_PEATON - 10.0, camera)
+	if spot == Vector3.INF:
+		return false
+	global_position = spot + Vector3.UP * FOOT_TO_CENTER
+	reset_physics_interpolation()
 	NpcAppearance.refresh_district(self)
+	_restore()
+	_pick_new_target()
+	# Sin este primer paso aparecería con los brazos en cruz.
+	_advance_rig(WALK_PACE, randf())
+	return true
+
+
+func _restore() -> void:
 	velocity = Vector3.ZERO
 	_state = "walk"
 	_state_timer = 0.0
 	_health = HEALTH
 	_active = true
-	if _mesh_instance != null:
-		_mesh_instance.rotation.x = 0.0
+	_buried = false
+	for mark: StringName in [&"melee_t", &"talk_t", &"player_hit"]:
+		remove_meta(mark)
+	_mesh_instance.rotation.x = 0.0
 	_enable_character_mode()
 
 
-func _find_spawn_on_sidewalk() -> Vector3:
-	return PedestrianNav.spawn_on_sidewalk(_wander_center, get_world_3d())
+## Lo llama pedestrian_death.gd al retirar el ragdoll.
+func bury() -> void:
+	_buried = true
 
 
-func _pick_wander_center() -> void: _wander_center = PedestrianNav.pick_wander_center()
-func _pick_new_target() -> void: _target_pos = PedestrianNav.pick_target(_wander_center)
+func is_buried() -> bool:
+	return _buried
+
+
+## Paso lejano que mueve sim_director.gd: camina por la banqueta sin física.
+func far_step(delta: float, seen: bool) -> void:
+	_state_timer += delta
+	_update_movement(delta)
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	global_position += flat * delta
+	if flat.length_squared() > 0.04:
+		rotation.y = lerp_angle(rotation.y, atan2(-flat.x, -flat.z), 0.3)
+	_mesh_instance.set_locomotion(flat.length(), true)
+	if seen:
+		_advance_rig(flat.length(), delta)
+
+
+## A esta distancia rig_lod.gd ya no anima: el paso avanza aquí, al ritmo del anillo.
+func _advance_rig(speed: float, delta: float) -> void:
+	var tree := _mesh_instance.get(&"_tree") as AnimationTree
+	if tree != null:
+		tree.set(&"parameters/blend_position", clampf(speed / WALK_PACE - 1.0, -1.0, 0.0))
+		tree.advance(delta)
+
+
+func _pick_new_target() -> void:
+	_target_pos = PedestrianNav.pick_target(global_position, velocity)
+	_state_timer = 0.0
 
 
 func _check_nearby_threats() -> void:
@@ -158,13 +186,11 @@ func _start_flee() -> void:
 	if _player_ref:
 		var away: Vector3 = (global_position - _player_ref.global_position).normalized()
 		_target_pos = global_position + away * randf_range(25.0, 40.0)
-		_target_pos.y = SIDEWALK_HEIGHT + 0.5
 
 
 func _update_movement(delta: float) -> void:
 	if _state == "flee" and _state_timer > FLEE_DURATION:
 		_state = "walk"
-		_state_timer = 0.0
 		_pick_new_target()
 		_animation_player.play("walk")
 
@@ -173,7 +199,7 @@ func _update_movement(delta: float) -> void:
 	to_target.y = 0.0
 	var dist: float = to_target.length()
 
-	if dist < 1.5:
+	if dist < 1.5 or (_state == "walk" and _state_timer > WALK_LIMIT):
 		_pick_new_target()
 		return
 

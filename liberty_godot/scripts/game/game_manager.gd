@@ -1,13 +1,11 @@
 extends Node3D
 ## Raíz del distrito jugable. Alterna el control entre el peatón y cualquier
-## vehículo cercano del grupo "vehicles", gestiona la entrada/salida del club
-## nocturno y mantiene cámara, HUD y cursor sincronizados.
+## vehículo cercano del grupo "vehicles", gestiona la entrada y salida de The
+## Triangle (la puerta de servicio llama a _enter_club) y mantiene cámara, HUD y cursor sincronizados.
 
 const ENTER_RANGE := 4.5
-const CLUB_RANGE := 3.5
 const PROMPT_ENTER := "E — Subir al vehículo"
 const PROMPT_EXIT := "E — Bajar del vehículo"
-const PROMPT_CLUB := "E — Entrar al Club The Triangle"
 const PROMPT_EJECT := "¡Sin cinturón! Has salido eyectado por el parabrisas"
 const PROMPT_INTERVAL := 0.1
 
@@ -19,12 +17,10 @@ const MxFleetIdentity := preload("res://scripts/vehicle/mx_fleet_identity.gd")
 @onready var player = $Player
 @onready var camera_rig = $CameraRig
 @onready var hud = $HUD
-@onready var club_entrance: Node3D = $ClubEntrance
 @onready var pay_n_spray: Node3D = get_node_or_null("PayNSpray")
 
 var _vehicle = null
 var _near = null
-var _near_club := false
 var _in_club := false
 var _club: Node3D = null
 var _club_scene: PackedScene = null
@@ -63,6 +59,10 @@ func _physics_process(delta: float) -> void:
 	if GlobalSignals.is_player_dead:
 		_prompt_accum = PROMPT_INTERVAL
 		hud.set_prompt("")
+		# Quien cae dentro reaparece en la clínica: el club se apaga sin devolverlo a la puerta.
+		if _in_club:
+			_in_club = false
+			ClubTransition.close(_club)
 		return
 	if _in_club:
 		return
@@ -73,10 +73,8 @@ func _physics_process(delta: float) -> void:
 	if _vehicle != null:
 		hud.set_prompt(_notice if _notice_timer > 0.0 else (_garage_text if _garage_text != "" else (_hub_text if _hub_text != "" else (PROMPT_EXIT if _exit_prompt.step(delta, ExitPrompt.kmh_of(_vehicle)) else ""))))
 		_near = null
-		_near_club = false
 		return
 	if _near != null: hud.set_prompt(PROMPT_ENTER)
-	elif _near_club: hud.set_prompt(PROMPT_CLUB)
 	elif _garage_text != "": hud.set_prompt(_garage_text)
 	elif _hub_text != "": hud.set_prompt(_hub_text)
 	else: hud.set_prompt("")
@@ -87,7 +85,6 @@ func _refresh_near() -> void:
 	_hub_text = _interact_prompt()
 	if _vehicle == null:
 		_near = _nearest_vehicle()
-		_near_club = _is_near_club()
 
 ## Texto del comercio o punto de interés más cercano (Rebanada 7).
 func _interact_prompt() -> String:
@@ -157,8 +154,6 @@ func _toggle_action() -> void:
 			_exit_vehicle()
 	elif VehicleAccess.can_board(_near):
 		_enter_vehicle(_near)
-	elif _near_club:
-		_enter_club()
 	elif _interact_prompt() != "":
 		_interact()
 
@@ -179,10 +174,6 @@ func _nearest_vehicle():
 			best_distance = distance
 			best = node
 	return best
-
-func _is_near_club() -> bool:
-	if club_entrance == null: return false
-	return player.global_position.distance_to(club_entrance.global_position) < CLUB_RANGE
 
 func _enter_vehicle(vehicle) -> void:
 	if player.is_dead() or not VehicleAccess.can_board(vehicle):

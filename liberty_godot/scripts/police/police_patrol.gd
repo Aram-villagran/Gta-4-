@@ -4,6 +4,7 @@ extends VehicleBody3D
 const VehicleMotion := preload("res://scripts/vehicle/vehicle_motion.gd")
 const VehicleFX := preload("res://scripts/visual/vehicle_fx.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
+const RoadGraphIndex := preload("res://scripts/world/road_graph_index.gd")
 const CityConfig := preload("res://scripts/world/city_config.gd")
 const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
 const PatrolDriver := preload("res://scripts/police/patrol_driver.gd")
@@ -46,6 +47,7 @@ const PATROL_REFRESH := 6.0
 const CROSS_REACHED := 12.0
 const PATROL_PLAYER_CLEARANCE := 40.0
 const PATROL_NEAR_OTHER := 40.0
+const PATROL_REACH := 250.0
 
 var _steer := 0.0
 var _steer_input := 0.0
@@ -206,9 +208,7 @@ func _update_patrol(delta: float) -> void:
 func _pick_crossing() -> Vector3:
 	var best := RoadGraph.nearest_crossing(global_position)
 	var best_score := -INF
-	for cross in RoadGraph.crossings():
-		if CityConfig.over_water(cross, 2.0):
-			continue
+	for cross in RoadGraphIndex.ring_crossings(RoadGraph.graph(), global_position, 0.0, PATROL_REACH):
 		var score := global_position.distance_to(cross)
 		if cross.distance_to(WantedManager.search_center()) < PATROL_PLAYER_CLEARANCE:
 			score -= 120.0
@@ -222,27 +222,29 @@ func _pick_crossing() -> Vector3:
 	return best
 
 
-## Punto seco: el muelle (x=300) o la calle que bordea la bahía (z=±125).
+## Punto seco: si cae al agua, el cruce más cercano.
 func _dry_point(point: Vector3) -> Vector3:
-	if not CityConfig.over_water(point, 2.0): return point
-	var dock := Vector3(300.0, CityConfig.ROAD_Y, point.z)
-	var rim := Vector3(point.x, CityConfig.ROAD_Y, 125.0 if point.z >= 0.0 else -125.0)
-	return dock if dock.distance_to(point) < rim.distance_to(point) else rim
+	return RoadGraph.nearest_crossing(point) if CityConfig.over_water(point, 2.0) else point
+
+
+## Sale de la reserva como recién llegada (police_spawner.gd).
+func start_shift() -> void:
+	_override = false
+	_officers_deployed = 0
+	_player_ref = null
+	_has_los = false
+	_lost_timer = 0.0
 
 
 ## 3 s con gas puesto y sin avanzar disparan una reversa corta con contravolante.
 func _update_stuck(delta: float, forward_speed: float) -> void:
 	if _reverse_timer > 0.0:
 		_reverse_timer -= delta
-		if _reverse_timer <= 0.0:
-			_stuck_timer = 0.0
+		if _reverse_timer <= 0.0: _stuck_timer = 0.0
 		return
-	if _throttle <= 0.05 or forward_speed > STUCK_SPEED:
-		_stuck_timer = 0.0
-		return
-	_stuck_timer += delta
-	if _stuck_timer < STUCK_TIME:
-		return
+	var moving := _throttle <= 0.05 or forward_speed > STUCK_SPEED
+	_stuck_timer = 0.0 if moving else _stuck_timer + delta
+	if _stuck_timer < STUCK_TIME: return
 	_stuck_timer = 0.0
 	_reverse_timer = REVERSE_TIME
 	_reverse_steer = -signf(_steer_input) if absf(_steer_input) > 0.15 else 1.0
@@ -258,7 +260,6 @@ func _deploy_officers() -> void:
 func _drive(forward_speed: float, delta: float) -> void:
 	engine_force = 0.0
 	var brake_force := 0.0
-
 	if _braking and forward_speed > 0.6:
 		brake_force = MAX_BRAKE_FORCE
 	elif _braking and forward_speed > -REVERSE_SPEED_LIMIT:
@@ -267,8 +268,7 @@ func _drive(forward_speed: float, delta: float) -> void:
 		brake_force = PARK_BRAKE
 	elif _throttle > 0.0:
 		# Jolt empuja +Z con fuerza positiva, se niega para avanzar hacia -Z.
-		engine_force = -clampf(MAX_ENGINE_FORCE * ENGINE_FORCE_FACTOR * _throttle,
-			0.0, MAX_ENGINE_FORCE)
+		engine_force = -MAX_ENGINE_FORCE * ENGINE_FORCE_FACTOR * _throttle
 	elif absf(forward_speed) < 1.0 or (_override and not controlled):
 		brake_force = PARK_BRAKE
 

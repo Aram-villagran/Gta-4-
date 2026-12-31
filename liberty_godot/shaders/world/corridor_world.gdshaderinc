@@ -26,6 +26,9 @@ const float MEAN[15] = float[](
 	0.106, 0.177, 0.093, 0.159, 0.114, 0.1435, 0.286, 0.364, 0.046, 0.205, 0.229, 0.448, 0.085, 0.091, 0.261);
 const vec3 SAND_DUST = vec3(0.50, 0.38, 0.26);
 const vec3 LAMP_WARM = vec3(1.0, 0.72, 0.42);
+// Centro del charco de una luminaria y promedio de la calle: ganan a la luna sin quemar.
+const float LAMP_POOL = 1.1;
+const float LAMP_MEAN = 0.35;
 const vec3 LAMP_COOL = vec3(0.86, 0.93, 1.0);
 
 varying flat ivec4 v_kind;
@@ -120,7 +123,12 @@ void fragment() {
 	} else {
 		vec2 uv = UV * TILING[layer];
 		vec4 base = texture(albedo_rough, vec3(uv, float(layer)));
-		vec3 packed = texture(normal_ao, vec3(uv, float(layer))).rgb;
+		// A más de 50 m el relieve ya es menor que un píxel: se ahorra la lectura.
+		vec3 packed = vec3(0.5, 0.5, 0.9);
+		float close = 1.0 - smoothstep(35.0, 50.0, -VERTEX.z);
+		if (close > 0.0) {
+			packed = mix(packed, texture(normal_ao, vec3(uv, float(layer))).rgb, close);
+		}
 		float macro = textureLod(albedo_rough, vec3(uv * 0.09 + 0.37, float(layer)), 4.0).g;
 		vec3 color = base.rgb * tint;
 		float rough = base.a;
@@ -136,22 +144,22 @@ void fragment() {
 			float track = abs(abs(mod(UV.x + 1.75, 3.5) - 1.75) - 0.85);
 			color *= mix(0.80, 1.0, smoothstep(0.0, 0.45, track));
 			color = mix(color, mark.rgb * (0.75 + 0.25 * base.g), mark.a * 0.9);
-			// Charcos de luz de las luminarias, una cada 40 m a cada lado. Tenues y anchos
+			// Charcos de luz de las luminarias, una cada 40 m a cada lado. Anchos
 			// para empatar con el asfalto liso de los cruceros, que solo lleva el promedio.
 			vec2 pool = vec2(abs(UV.x) - 6.0, mod(UV.y, 40.0) - 20.0);
 			float open;
 			float lit = street_lit(v_world, open);
-			light = LAMP_WARM * color * night * lit * mix(0.38 * exp(-dot(pool, pool) / 110.0), 0.15, open);
+			light = LAMP_WARM * color * night * lit * mix(LAMP_POOL * exp(-dot(pool, pool) / 80.0), LAMP_MEAN, open);
 		} else if (mode == 0 && layer == 0) {
 			// Cruceros y explanadas: el promedio de los charcos, para que la calle no se corte.
 			float flat_up = step(0.9, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
 			float open;
-			light = LAMP_WARM * color * night * 0.15 * flat_up * street_lit(v_world, open);
+			light = LAMP_WARM * color * night * LAMP_MEAN * flat_up * street_lit(v_world, open);
 		} else if (mode == PAINT) {
 			color = mix(color, tint * (0.7 + 0.6 * base.g), 0.85);
 			rough = 0.55;
 			float open;
-			light = LAMP_WARM * color * night * 0.15 * float(layer == 0) * street_lit(v_world, open);
+			light = LAMP_WARM * color * night * LAMP_MEAN * float(layer == 0) * street_lit(v_world, open);
 		} else if (mode == METAL) {
 			color = mix(color, tint, 0.8);
 			METALLIC = a / 255.0;

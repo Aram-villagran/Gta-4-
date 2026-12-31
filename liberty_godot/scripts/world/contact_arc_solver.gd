@@ -23,7 +23,7 @@ const MAX_RISE := 6.0
 ## Con el vehículo prestado hay que frenar en el punto, no solo pasar.
 const STOP_KMH := 15.0
 
-## `stand`, banqueta donde espera; `bay`, carril de su calle donde sale el prestado.
+## `stand`, banqueta donde espera, `bay`, carril de su calle donde sale el prestado.
 const CONTACTS := {
 	&"mecanico": {"name": "Nacho Bujías", "job": "Mecánico",
 		"stand": Vector3(165.0, CorridorMap.CURB, 5642.1), "bay": Vector3(155.0, 0.0, 5647.2),
@@ -39,10 +39,10 @@ const CONTACTS := {
 		"seed": 9025, "color": Color(1.0, 0.3, 0.65)},
 }
 
-## Destinos como [x, z] de mundo. `time` en segundos; `car`,
-## vehículo prestado; `wants`, clase que hay que traer; `health`, integridad
-## mínima; `clean`, sin búsqueda en ningún momento. En un paso: `any`, paradas en
-## cualquier orden; `heat`, Código que deja al cumplirlo; `hoist`, saca del agua.
+## Destinos como [x, z] de mundo. `time` en segundos, `car`,
+## vehículo prestado, `wants`, clase que hay que traer, `health`, integridad
+## mínima, `clean`, sin búsqueda en ningún momento. En un paso: `any`, paradas en
+## cualquier orden, `heat`, Código que deja al cumplirlo, `hoist`, saca del agua.
 const MISSIONS := {
 	&"mecanico": [
 		{"title": "El encargo ejecutivo", "pay": 250, "wants": "ls400", "steps": [
@@ -125,7 +125,7 @@ const MISSIONS := {
 }
 
 
-## Lo que el director sabe del jugador en cada lectura; se reutiliza siempre.
+## Lo que el director sabe del jugador en cada lectura, se reutiliza siempre.
 class Sense:
 	var position := Vector3.ZERO
 	var on_foot := false
@@ -218,7 +218,7 @@ static func _travels(mission: Dictionary, mode: int, sense: Sense) -> bool:
 	return sense.on_foot or sense.driving
 
 
-## Segundos acumulados de un paso de aguante. La velocidad debe ser seguida; el
+## Segundos acumulados de un paso de aguante. La velocidad debe ser seguida, el
 ## Código suma aunque baje un momento.
 static func hold(step: Dictionary, sense: Sense, seconds: float, delta: float) -> float:
 	match int(step["kind"]):

@@ -13,6 +13,7 @@ const Blocks := preload("res://scripts/corridor/city_blocks.gd")
 
 var _failures := 0
 var _frame := 0
+var _live: Node = null
 
 
 func _initialize() -> void:
@@ -27,7 +28,10 @@ func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame == 1:
 		_race(load("res://scripts/world/street_race.gd").TRACK)
-	if _frame == 3:
+		_live = load("res://tools/corridor_world_live.gd").new()
+		_live.check = _check
+		root.add_child(_live)
+	if _live.done:
 		print("RESULTADO: %d fallos" % _failures)
 		quit(mini(_failures, 1))
 	return false

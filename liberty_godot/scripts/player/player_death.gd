@@ -8,8 +8,8 @@ const GroundGate := preload("res://scripts/world/ground_gate.gd")
 const Map := preload("res://scripts/corridor/corridor_map.gd")
 
 ## Banqueta donde se reaparece en cada sector, en el orden de CorridorMap.Sector.
-const CLINICS: Array[Vector3] = [Map.SPAWN, Vector3(24.0, 0.3, 720.0),
-	Vector3(75.0, 0.3, -4157.4), Vector3(75.0, 0.3, -5157.4)]
+const CLINICS: Array[Vector3] = [Map.SPAWN + Vector3(0.0, 0.8, 0.0), Vector3(24.0, 0.95, 720.0),
+	Vector3(75.0, 1.1, -4157.4), Vector3(75.0, 1.1, -5157.4)]
 
 
 static func die(player: CharacterBody3D, impulse: Vector3 = Vector3.ZERO) -> void:

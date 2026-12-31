@@ -3,6 +3,7 @@ extends RefCounted
 ## sombra: solo posiciones, con los vértices repetidos soldados.
 
 const Forge := preload("res://scripts/corridor/mesh_forge.gd")
+const Map := preload("res://scripts/corridor/corridor_map.gd")
 
 
 static func quarters(forge: Forge, center: Vector2) -> Array[ArrayMesh]:
@@ -22,12 +23,18 @@ static func with_shadow(mesh: ArrayMesh) -> ArrayMesh:
 	var seen: Dictionary[Vector3, int] = {}
 	var welded := PackedVector3Array()
 	var indices := PackedInt32Array()
-	for index: int in arrays[Mesh.ARRAY_INDEX]:
-		var p := verts[index]
-		if not seen.has(p):
-			seen[p] = welded.size()
-			welded.append(p)
-		indices.append(seen[p])
+	var source: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for k in range(0, source.size(), 3):
+		if not _casts(verts[source[k]], verts[source[k + 1]], verts[source[k + 2]]):
+			continue
+		for index in source.slice(k, k + 3):
+			var p := verts[index]
+			if not seen.has(p):
+				seen[p] = welded.size()
+				welded.append(p)
+			indices.append(seen[p])
+	if indices.is_empty():
+		return mesh
 	var slim := []
 	slim.resize(Mesh.ARRAY_MAX)
 	slim[Mesh.ARRAY_VERTEX] = welded
@@ -35,6 +42,14 @@ static func with_shadow(mesh: ArrayMesh) -> ArrayMesh:
 	mesh.shadow_mesh = ArrayMesh.new()
 	mesh.shadow_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, slim)
 	return mesh
+
+
+## El piso a ras no le da sombra a nada, salvo en la orilla del canal hundido.
+static func _casts(a: Vector3, b: Vector3, c: Vector3) -> bool:
+	var normal := (b - a).cross(c - a)
+	if maxf(a.y, maxf(b.y, c.y)) > 0.3 or absf(normal.y) < normal.length() * 0.99:
+		return true
+	return a.z > Map.CHANNEL.position.y - 40.0 and a.z < Map.CHANNEL.end.y + 40.0
 
 
 ## Índices de cada cuarto según el centro del triángulo: ninguno se corta ni se repite.

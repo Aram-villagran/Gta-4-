@@ -19,7 +19,7 @@ const TARGET_HEIGHT := 1.8
 const HALF_HEIGHT := TARGET_HEIGHT * 0.5
 ## [hueso, hijo que marca su extremo, articulación, masa, radio de cápsula]
 ## Amortiguación de un solo uso para el próximo ragdoll (muertes a puñetazos):
-## quien la fija la devuelve a 0 tras el golpe; _launch también la consume.
+## quien la fija la devuelve a 0 tras el golpe, _launch también la consume.
 static var damp_next := 0.0
 
 const BONES := [
@@ -75,7 +75,7 @@ static func spawn(parent: Node, transform3d: Transform3D, material: Material,
 	return ragdoll
 
 
-## Por defecto imita al cuerpo original (hash de la posición); 0/1 lo fijan.
+## Por defecto imita al cuerpo original (hash de la posición), 0/1 lo fijan.
 static func _load_model(origin: Vector3, female: int) -> Node3D:
 	var es_mujer := posmod(str(origin.round()).hash(), 100) < 40 if female < 0 else female > 0
 	var path := FEMALE_MODEL if es_mujer else MALE_MODEL
@@ -100,7 +100,7 @@ static func _fit_model(model: Node3D, height := 1.0) -> void:
 		found = true
 	if not found:
 		return
-	# Escala uniforme (física estable): la altura del NPC; los pies, en la base.
+	# Escala uniforme (física estable): la altura del NPC, los pies, en la base.
 	var factor := TARGET_HEIGHT / maxf(box.size.y, 0.01) * clampf(height, 0.9, 1.1)
 	model.scale = Vector3.ONE * factor
 	model.position.y = -box.position.y * factor - HALF_HEIGHT
@@ -184,19 +184,12 @@ static func _make_bone(skeleton: Skeleton3D, spec: Array, build := 1.0) -> Physi
 	if start.distance_to(end) < 0.02:
 		end = start + Vector3(0.0, 0.2, 0.0)
 	var length := maxf(start.distance_to(end), 0.08)
-	# Complexión: torso y brazos más gruesos y pesados; las piernas no engordan
+	# Complexión: torso y brazos más gruesos y pesados, las piernas no engordan
 	# para no hundir los tobillos en el suelo al nacer el cuerpo.
 	var girth := 1.0 if String(spec[0]).begins_with("thigh") or String(spec[0]).begins_with("calf") else clampf(build, 0.85, 1.15)
 	var radius: float = spec[4] * girth
 	# Eje Y de la cápsula alineado con la dirección del hueso en su espacio.
 	var direction := (rest.basis.inverse() * (end - start)).normalized()
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = radius
-	capsule.height = maxf(length + radius * 2.0, radius * 2.0 + 0.01)
-	var collision := CollisionShape3D.new()
-	collision.shape = capsule
-	collision.quaternion = Quaternion(Vector3.UP, direction)
-	collision.position = direction * (length * 0.5)
 	var bone := PhysicalBone3D.new()
 	bone.name = "PhysicalBone_" + spec[0]
 	bone.bone_name = spec[0]
@@ -204,8 +197,19 @@ static func _make_bone(skeleton: Skeleton3D, spec: Array, build := 1.0) -> Physi
 	bone.joint_type = _joint_type(spec[2])
 	bone.collision_layer = BONE_LAYER
 	bone.collision_mask = BONE_MASK
-	bone.add_child(collision)
+	bone.add_child(_bone_shape(direction, length, radius))
 	return bone
+
+
+static func _bone_shape(direction: Vector3, length: float, radius: float) -> CollisionShape3D:
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = radius
+	capsule.height = maxf(length + radius * 2.0, radius * 2.0 + 0.01)
+	var collision := CollisionShape3D.new()
+	collision.shape = capsule
+	collision.quaternion = Quaternion(Vector3.UP, direction)
+	collision.position = direction * (length * 0.5)
+	return collision
 
 
 static func _joint_type(name: String) -> PhysicalBone3D.JointType:

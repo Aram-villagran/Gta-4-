@@ -71,6 +71,7 @@ func _cache_filled() -> void:
 
 
 func _boxes_match() -> void:
+	RestShapes.of(BoxMesh.new())  # las carrocerías curvas ya no traen cajas a la vista
 	var sizes := RestShapes._cache.keys().filter(
 		func(key: Variant) -> bool: return key is Vector3)
 	var wrong := sizes.filter(_box_differs)

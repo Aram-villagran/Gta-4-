@@ -1,10 +1,8 @@
 extends Node3D
-## Easter egg "The Triangle": puerta de servicio oculta en el callejon este de
-## la fachada del club. Acceso restringido y estrictamente SFW: solo abre de
-## noche, con cero estrellas y entrando desarmado; no anade contenido adulto,
-## reutiliza el interior existente del club.
+## The Triangle: única entrada, una puerta de servicio en un callejón de Juárez con una
+## lámpara tenue. Sin rótulo: solo abre de noche, con cero estrellas y desarmado.
 ##
-## Estado: un unico entero escalar `_stage` (0 sin descubrir, 1 descubierta).
+## Estado: un único entero escalar `_stage` (0 sin descubrir, 1 descubierta).
 ## Cada consulta es O(1) y no asigna memoria: distancias al cuadrado, lecturas
 ## de autoloads y constantes de texto. No hay _process ni barridos por cuadro.
 
@@ -14,13 +12,15 @@ const WantedSystem := preload("res://scripts/ai/wanted_system.gd")
 const RANGE := 3.0
 const RANGE_SQ := RANGE * RANGE
 const NIGHT_MIN := WantedSystem.NIGHT_MIN
-const PROMPT_HINT := "E - Un triangulo grabado en la puerta de servicio"
-const PROMPT_OPEN := "E - Entrar por la puerta de servicio de The Triangle"
+## El muro del callejón corre de norte a sur y la puerta mira al oeste.
+const FACING := PI * 0.5
+const PROMPT_HINT := "E — Un triángulo grabado en la puerta de servicio"
+const PROMPT_OPEN := "E — Entrar por la puerta de servicio de The Triangle"
 const PROMPT_LOCKED := "Servicio: vuelve de noche, sin reporte policial y desarmado"
-const LINE_HINT := "Bajo el polvo hay un triangulo. La puerta cede por dentro."
+const LINE_HINT := "Bajo el polvo hay un triángulo. La puerta cede por dentro."
 const LINE_LOCKED := "La puerta no se mueve. Le han dicho quien puede pasar."
 
-## 0 = oculta sin descubrir; 1 = descubierta. Nunca se crean otros estados.
+## 0 = oculta sin descubrir, 1 = descubierta. Nunca se crean otros estados.
 var _stage := 0
 var _day_night: Node = null
 var _wanted: Node = null
@@ -28,15 +28,21 @@ var _weapons: Node = null
 var _weapons_owner = null
 
 
-func build() -> void:
-	name = "TriangleServiceDoor"
+func setup(anchor: Vector3) -> void:
+	position = anchor
+	rotation.y = FACING
+
+
+func _ready() -> void:
 	add_to_group(&"interactables")
+	add_to_group(&"club_entrance")
 	_day_night = get_node_or_null("/root/DayNight")
 	_wanted = get_node_or_null("/root/WantedManager")
 	_build_door()
+	_build_lamp()
 
 
-## Texto del HUD, o "" si el jugador esta lejos.
+## Texto del HUD, o "" si el jugador está lejos.
 func get_prompt(player) -> String:
 	if player == null or not is_instance_valid(player):
 		return ""
@@ -47,7 +53,7 @@ func get_prompt(player) -> String:
 	return PROMPT_OPEN if _can_enter(player) else PROMPT_LOCKED
 
 
-## Primera pulsacion revela la puerta; la segunda entra si se cumple la regla.
+## Primera pulsación revela la puerta, la segunda entra si se cumple la regla.
 func interact(player) -> String:
 	if player == null or not is_instance_valid(player):
 		return ""
@@ -65,7 +71,7 @@ func interact(player) -> String:
 	return ""
 
 
-## Regla de la casa, todo escalar: noche cerrada, sin busqueda y sin armas.
+## Regla de la casa, todo escalar: noche cerrada, sin búsqueda y sin armas.
 func _can_enter(player) -> bool:
 	if _day_night == null:
 		return false
@@ -83,7 +89,7 @@ func _weapon_slot(player) -> int:
 	return int(_weapons.current_slot())
 
 
-## Puerta de servicio y una fina guia luminosa; una malla cada una, sin sombras.
+## Hoja metálica y una marca discreta, una malla cada una, sin sombras.
 func _build_door() -> void:
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color(0.07, 0.08, 0.09)
@@ -111,3 +117,19 @@ func _build_door() -> void:
 	mark.position = Vector3(0.0, 2.15, -0.08)
 	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mark)
+
+
+## Aplique tenue sobre la puerta, el ciclo de día y noche lo enciende.
+func _build_lamp() -> void:
+	var lamp := OmniLight3D.new()
+	lamp.name = "ServiceLamp"
+	lamp.light_color = Color(1.0, 0.72, 0.42)
+	lamp.light_energy = 0.7
+	lamp.omni_range = 4.5
+	lamp.shadow_enabled = false
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 40.0
+	lamp.distance_fade_length = 10.0
+	lamp.position = Vector3(0.0, 2.7, -0.45)
+	lamp.add_to_group(&"night_lights")
+	add_child(lamp)

@@ -1,6 +1,6 @@
 extends "res://scripts/world/breakable_prop.gd"
 ## Semáforo de intersección: se mantiene congelado como mobiliario fijo hasta
-## que un disparo o un choque lo derriba; entonces cae como cuerpo rígido.
+## que un disparo o un choque lo derriba, entonces cae como cuerpo rígido.
 
 const SimClockScript := preload("res://scripts/core/sim_clock.gd")
 const HEIGHT := 5.2
@@ -8,11 +8,8 @@ const MASS := 240.0
 const SENSOR_RADIUS := 2.3
 ## Centro de la caja de lentes, en el extremo del brazo.
 const HEAD := Vector3(2.15, HEIGHT - 0.75, 0.0)
-## Un coche a menos de 14 m (al cuadrado) obedece a este semáforo.
-const STOP_RADIUS_SQ := 196.0
-
 ## Ciclo determinista de la fase: 24 s por vuelta. El verde y el ámbar duran
-## 10 s y 3 s; el resto (11 s) es rojo, que absorbe el segundo de todo rojo.
+## 10 s y 3 s, el resto (11 s) es rojo, que absorbe el segundo de todo rojo.
 const CYCLE := 24.0
 const GREEN_TIME := 10.0
 const YELLOW_TIME := 3.0
@@ -26,7 +23,14 @@ const LENS_RED := 0
 const LENS_AMBER := 1
 const LENS_GREEN := 2
 
-var _lens_materials: Array[StandardMaterial3D] = []
+## Poste, brazo, caja y lentes son de todos: el motor agrupa los iguales en una
+## sola orden de dibujo. Cada lente solo cambia de material, encendido o apagado.
+static var _frame_parts: Array[PrimitiveMesh] = []
+static var _lens_mesh: SphereMesh = null
+## Materiales por color: [apagado, encendido].
+static var _lens_looks: Array[Array] = []
+
+var _lenses: Array[MeshInstance3D] = []
 ## Eje (X o Z) al que este semáforo da el verde, deducido de su orientación.
 var _controls_x := true
 ## Desfase en segundos: media vuelta en los cruces de paridad impar.
@@ -52,7 +56,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_sim_clock.tick(delta)
-	if _broken or _lens_materials.is_empty():
+	if _broken or _lenses.is_empty():
 		return
 	_refresh_timer -= delta
 	if _refresh_timer > 0.0:
@@ -62,20 +66,11 @@ func _process(delta: float) -> void:
 
 
 func _build_geometry() -> void:
-	# Poste, brazo y caja comparten el metal fijo; las lentes siguen emisivas.
-	var metal := PbrMaterials.metal().duplicate() as StandardMaterial3D
-	metal.albedo_color = Color(0.12, 0.13, 0.14)
-	var pole := CylinderMesh.new()
-	pole.top_radius = 0.10
-	pole.bottom_radius = 0.13
-	pole.height = HEIGHT
-	_add_mesh(pole, metal, Vector3(0.0, HEIGHT * 0.5, 0.0))
-	var arm := BoxMesh.new()
-	arm.size = Vector3(2.4, 0.12, 0.12)
-	_add_mesh(arm, metal, Vector3(1.1, HEIGHT - 0.35, 0.0))
-	var box := BoxMesh.new()
-	box.size = Vector3(0.34, 0.95, 0.3)
-	_add_mesh(box, metal, HEAD)
+	if _frame_parts.is_empty():
+		_build_shared()
+	var spots: Array[Vector3] = [Vector3(0.0, HEIGHT * 0.5, 0.0), Vector3(1.1, HEIGHT - 0.35, 0.0), HEAD]
+	for i in spots.size():
+		_add_mesh(_frame_parts[i], spots[i])
 	_build_lenses()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(0.4, HEIGHT, 0.4)
@@ -85,8 +80,38 @@ func _build_geometry() -> void:
 	add_child(collision)
 
 
-func _add_mesh(mesh: PrimitiveMesh, material: Material, position3: Vector3) -> MeshInstance3D:
-	mesh.material = material
+## Poste, brazo y caja comparten el metal fijo. Las lentes siguen emisivas.
+static func _build_shared() -> void:
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.10
+	pole.bottom_radius = 0.13
+	pole.height = HEIGHT
+	var arm := BoxMesh.new()
+	arm.size = Vector3(2.4, 0.12, 0.12)
+	var box := BoxMesh.new()
+	box.size = Vector3(0.34, 0.95, 0.3)
+	_frame_parts = [pole, arm, box]
+	var metal := PbrMaterials.metal().duplicate() as StandardMaterial3D
+	metal.albedo_color = Color(0.12, 0.13, 0.14)
+	for part in _frame_parts:
+		part.material = metal
+	_lens_mesh = SphereMesh.new()
+	_lens_mesh.radius = 0.09
+	_lens_mesh.height = 0.18
+	for color: Color in [Color(0.9, 0.1, 0.1), Color(1.0, 0.75, 0.1), Color(0.1, 0.85, 0.3)]:
+		_lens_looks.append([_lens_look(color, LENS_OFF_ENERGY), _lens_look(color, LENS_ON_ENERGY)])
+
+
+static func _lens_look(color: Color, energy: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = energy
+	return material
+
+
+func _add_mesh(mesh: PrimitiveMesh, position3: Vector3) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.position = position3
@@ -96,26 +121,18 @@ func _add_mesh(mesh: PrimitiveMesh, material: Material, position3: Vector3) -> M
 
 ## Lentes de la cara delantera (-Z local) para el eje que regula.
 func _build_lenses() -> void:
-	_lens_materials = _add_lens_column(Vector3(0.0, 0.0, -0.17), Vector3.ONE)
+	_lenses = _add_lens_column(Vector3(0.0, 0.0, -0.17), Vector3.ONE)
 
 
 ## Tres lentes de arriba abajo: 0 rojo, 1 ámbar y 2 verde.
-func _add_lens_column(offset: Vector3, stretch: Vector3) -> Array[StandardMaterial3D]:
-	var materials: Array[StandardMaterial3D] = []
-	for color: Color in [
-			Color(0.9, 0.1, 0.1), Color(1.0, 0.75, 0.1), Color(0.1, 0.85, 0.3)]:
-		var sphere := SphereMesh.new()
-		sphere.radius = 0.09
-		sphere.height = 0.18
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.emission_enabled = true
-		material.emission = color
-		material.emission_energy_multiplier = LENS_ON_ENERGY
-		var drop := 0.3 - materials.size() * 0.28
-		_add_mesh(sphere, material, HEAD + offset + Vector3.UP * drop).scale = stretch
-		materials.append(material)
-	return materials
+func _add_lens_column(offset: Vector3, stretch: Vector3) -> Array[MeshInstance3D]:
+	var lenses: Array[MeshInstance3D] = []
+	for i in _lens_looks.size():
+		var lens := _add_mesh(_lens_mesh, HEAD + offset + Vector3.UP * (0.3 - i * 0.28))
+		lens.scale = stretch
+		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lenses.append(lens)
+	return lenses
 
 
 # --- Fase y regulación -----------------------------------------------------
@@ -123,7 +140,7 @@ func _add_lens_column(offset: Vector3, stretch: Vector3) -> Array[StandardMateri
 ## Fija qué eje manda este semáforo (la calle a la que miran las lentes) y el
 ## desfase: media vuelta en las celdas de 10 m con paridad impar.
 func _setup_cycle() -> void:
-	# Las lentes miran hacia el -Z local; la dirección dominante de esa mirada
+	# Las lentes miran hacia el -Z local, la dirección dominante de esa mirada
 	# marca el eje regulado (X o Z).
 	var facing := -global_transform.basis.z
 	_controls_x = absf(facing.x) > absf(facing.z)
@@ -207,22 +224,15 @@ func is_red_for(direction: Vector3) -> bool:
 	return not own_red
 
 
-## Velocidad máxima (m/s) que permite a un coche con ese rumbo. INF: no le
-## afecta. La consulta sim_vehicle_state.gd en cada visita del director.
-func regulate(car: Node3D, heading: Vector3) -> float:
-	var near := global_position.distance_squared_to(car.global_position) <= STOP_RADIUS_SQ
-	return 0.0 if near and is_red_for(heading) else INF
-
-
-## Enciende solo la lente de la fase actual; las demás quedan casi apagadas.
+## Enciende solo la lente de la fase actual, las demás quedan casi apagadas.
 ## No se registran en DayNight porque este ciclo las reescribe cada cuadro y
-## pisaría la fase; un semáforo debe leerse igual de día y de noche.
+## pisaría la fase, un semáforo debe leerse igual de día y de noche.
 func _apply_lens_phase() -> void:
 	var lit := _lens_for(light_phase())
 	if lit == _shown_lens:
 		return
 	_shown_lens = lit
-	_light_lens(_lens_materials, lit)
+	_light_lens(_lenses, lit)
 
 
 func _lens_for(phase: String) -> int:
@@ -231,7 +241,6 @@ func _lens_for(phase: String) -> int:
 	return LENS_AMBER if phase == "yellow" else LENS_RED
 
 
-func _light_lens(materials: Array[StandardMaterial3D], lit: int) -> void:
-	for i in materials.size():
-		materials[i].emission_energy_multiplier = \
-			LENS_ON_ENERGY if i == lit else LENS_OFF_ENERGY
+func _light_lens(lenses: Array[MeshInstance3D], lit: int) -> void:
+	for i in lenses.size():
+		lenses[i].material_override = _lens_looks[i][1 if i == lit else 0]

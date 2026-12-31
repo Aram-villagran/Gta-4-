@@ -1,16 +1,16 @@
 extends Node3D
-## Semáforos de los cruces exteriores: un conjunto fijo que acompaña al jugador.
-## Todos se crean al arrancar; después el más lejano se muda al cruce sin
-## semáforo más próximo, así que nada se crea ni se destruye en marcha. El
-## director solo regula coches a menos de 80 m del jugador, y hasta los 100 m
-## todos los cruces tienen el suyo: ningún coche obedece a un semáforo que no
-## está a la vista.
+## Semáforos de los cruces de RoadGraph: un conjunto fijo que acompaña al
+## jugador. Todos se crean al arrancar y el más lejano se muda al cruce libre más
+## próximo, así que nada se crea ni se destruye en marcha. Solo llevan luz los
+## cruces donde manda una avenida o algo mayor: entre calles hay alto. Cada uno
+## se apunta en LaneRoute.lights, que es donde lo buscan los coches.
 
 const OuterLight := preload("res://scripts/world/outer_traffic_light.gd")
-const CityConfig := preload("res://scripts/world/city_config.gd")
+const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
+const CorridorGraph := preload("res://scripts/corridor/corridor_graph.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
+const LaneRoute := preload("res://scripts/traffic/lane_route.gd")
 
-## En un círculo de 106 m caben 16 cruces como mucho.
 const POOL := 16
 ## Una mudanza como mucho por revisión: 10 por segundo.
 const REFRESH_INTERVAL := 0.1
@@ -18,11 +18,16 @@ const REFRESH_INTERVAL := 0.1
 const HYSTERESIS := 5.0
 ## Movimiento del jugador (m²) que obliga a revisar de nuevo.
 const MOVED_SQ := 1.0
-const WATER_MARGIN := 2.0
+const SIDEWALK := 0.15
+## Del borde de la calzada al poste.
+const POLE_GAP := 1.0
+## Velocidad de la onda verde a lo largo del corredor.
+const WAVE_SPEED := 14.0
 
 var _sites := PackedVector3Array()
-## Esquina del poste en cada cruce: +1 noreste, -1 suroeste.
-var _sides := PackedFloat32Array()
+## Pie del poste y nodo de RoadGraph de cada cruce.
+var _corners := PackedVector3Array()
+var _nodes := PackedInt32Array()
 var _served := PackedByteArray()
 var _lights: Array[RigidBody3D] = []
 ## Índice en _sites del cruce que atiende cada semáforo.
@@ -33,7 +38,7 @@ var _focus := Vector3.INF
 
 func _ready() -> void:
 	_collect_sites()
-	for i in POOL:
+	for i in mini(POOL, _sites.size()):
 		var light := OuterLight.new()
 		light.name = "OuterTrafficLight%d" % i
 		add_child(light)
@@ -42,6 +47,10 @@ func _ready() -> void:
 		_move(i, i)
 	while _relocate_farthest(AiScheduler.focus_pos()):
 		pass
+
+
+func _exit_tree() -> void:
+	LaneRoute.lights.clear()
 
 
 func _process(delta: float) -> void:
@@ -56,36 +65,32 @@ func _process(delta: float) -> void:
 		_focus = focus
 
 
-## Cruces secos que no tocan el núcleo y tienen acera donde plantar el poste.
 func _collect_sites() -> void:
-	for crossing in CityConfig.crossings():
-		if CityConfig.over_water(crossing, WATER_MARGIN) or _touches_core(crossing):
+	var astar := RoadGraph.graph()
+	for id in astar.get_point_count():
+		if CorridorGraph.exits[id] < RoadGraph.JUNCTION_EXITS:
 			continue
-		var side := 1.0 if _has_sidewalk(crossing, 1.0) else -1.0
-		if side < 0.0 and not _has_sidewalk(crossing, -1.0):
+		var spot := astar.get_point_position(id)
+		var half := _road_halves(spot)
+		if maxf(half.x, half.y) < CorridorMap.HALF[CorridorMap.Road.AVENIDA]:
 			continue
-		_sites.append(crossing)
-		_sides.append(side)
+		_sites.append(spot)
+		_nodes.append(id)
+		_corners.append(Vector3(spot.x + half.x + POLE_GAP, SIDEWALK, spot.z - half.y - POLE_GAP))
 	_served.resize(_sites.size())
 
 
-## Las manzanas del núcleo ya traen sus semáforos (street_destruction.gd).
-func _touches_core(crossing: Vector3) -> bool:
-	var half := CityConfig.PITCH * 0.5
-	for corner: Vector3 in [Vector3(half, 0, half), Vector3(-half, 0, half),
-			Vector3(half, 0, -half), Vector3(-half, 0, -half)]:
-		var block := CityConfig.chunk_at(crossing + corner)
-		if CityConfig.inside_map(crossing + corner) and CityConfig.is_core(block.x, block.y):
-			return true
-	return false
-
-
-## ¿Hay manzana construida en la esquina noreste (+1) o suroeste (-1)?
-func _has_sidewalk(crossing: Vector3, side: float) -> bool:
-	var half := CityConfig.PITCH * 0.5 * side
-	var center := crossing + Vector3(half, 0.0, -half)
-	var block := CityConfig.chunk_at(center)
-	return CityConfig.inside_map(center) and not CityConfig.is_harbor(block.x, block.y)
+## Media calzada de la vía norte-sur (x) y de la este-oeste (y) en un cruce.
+static func _road_halves(spot: Vector3) -> Vector2:
+	var halves := Vector2.ZERO
+	for road in CorridorMap.ROADS:
+		if LaneRoute._on_road(road, spot):
+			var half: float = CorridorMap.HALF[road[4]]
+			if road[0] == CorridorMap.NS:
+				halves.x = maxf(halves.x, half)
+			else:
+				halves.y = maxf(halves.y, half)
+	return halves
 
 
 ## Muda el semáforo más lejano al cruce libre más cercano. false: no compensa.
@@ -112,11 +117,10 @@ func _relocate_farthest(focus: Vector3) -> bool:
 
 func _move(index: int, site: int) -> void:
 	_served[_site_of[index]] = 0
+	LaneRoute.lights.erase(_nodes[_site_of[index]])
 	_served[site] = 1
 	_site_of[index] = site
-	var crossing := _sites[site]
-	# Onda verde: cada cruce abre cuando llega quien viene del anterior a la
-	# velocidad de la calle, hacia el este y hacia el sur.
-	var delay := (crossing.x - CityConfig.STREET_X0) / RoadGraph.SPEED_EAST_WEST \
-		+ (crossing.z - CityConfig.STREET_Z0) / RoadGraph.SPEED_NORTH_SOUTH
-	_lights[index].place(crossing, _sides[site], delay)
+	LaneRoute.lights[_nodes[site]] = _lights[index]
+	var spot := _sites[site]
+	# Onda verde: cada cruce abre cuando llega quien viene del anterior.
+	_lights[index].place(spot, _corners[site], (spot.x + spot.z) / WAVE_SPEED)

@@ -6,12 +6,16 @@ extends Node3D
 const RoadblockScript := preload("res://scripts/police/roadblock.gd")
 const DogScript := preload("res://scripts/police/police_dog.gd")
 const RoadGraph := preload("res://scripts/world/road_graph.gd")
+const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
+const LaneRoute := preload("res://scripts/traffic/lane_route.gd")
 const HELICOPTER_PATH := "res://scripts/police/police_helicopter.gd"
 const ARMORED_PATH := "res://scripts/police/armored_truck.gd"
 
 const ROADBLOCK_STARS := 3
 const MAX_ROADBLOCKS := 2
 const ROADBLOCK_INTERVAL := 10.0
+## En carretera se llega a 28 m/s: 80 m no dan tiempo ni de frenar.
+const HIGHWAY_AHEAD := 200.0
 const MAX_DOGS := 2
 const DOG_INTERVAL := 6.0
 const DOG_MIN_DISTANCE := 8.0
@@ -106,10 +110,10 @@ func spawn_roadblock_ahead() -> Node:
 	if player == null:
 		return null
 	var forward := _player_forward(player)
-	var center: Vector3 = RoadGraph.blockade_point(WantedManager.search_center(), forward)
+	var center: Vector3 = _block_spot(WantedManager.search_center(), forward)
 	var ground = _find_ground_across(center, _side_of(forward))
 	if ground == null and player is Node3D:
-		center = RoadGraph.blockade_point(player.global_position, forward)
+		center = _block_spot(player.global_position, forward)
 		ground = _find_ground_across(center, _side_of(forward))
 	if ground == null:
 		return null
@@ -120,6 +124,17 @@ func spawn_roadblock_ahead() -> Node:
 	_face_toward(roadblock, WantedManager.search_center())
 	_roadblocks.append(roadblock)
 	return roadblock
+
+## En ciudad, un cruce. En carretera o interestatal, el propio carril más lejos.
+func _block_spot(from: Vector3, forward: Vector3) -> Vector3:
+	var route := LaneRoute.new()
+	route.attach(from, forward)
+	if route.road_class in [CorridorMap.Road.CARRETERA, CorridorMap.Road.INTERESTATAL]:
+		var road := route.road_class
+		route.attach(route.lane_point() + route.heading * HIGHWAY_AHEAD, route.heading)
+		if route.road_class == road:
+			return route.lane_point()
+	return RoadGraph.blockade_point(from, forward)
 
 func spawn_helicopter() -> Node:
 	var player = _get_player()
@@ -230,15 +245,13 @@ func _side_of(forward: Vector3) -> Vector3:
 func _face_toward(node: Node3D, point: Vector3) -> void:
 	var direction := point - node.global_position
 	direction.y = 0.0
-	if direction.length_squared() < 0.0001:
-		return
+	if direction.length_squared() < 0.0001: return
 	# La -Z del nodo mira hacia el punto (convención de Godot).
 	node.rotation.y = atan2(-direction.x, -direction.z)
 
 func _find_ground_across(center: Vector3, side: Vector3):
 	for step in [-2, -1, 0, 1, 2]:
-		var candidate := center + side * (float(step) * 2.0)
-		var ground = _raycast_ground(candidate)
+		var ground = _raycast_ground(center + side * (float(step) * 2.0))
 		if ground != null:
 			return ground
 	return null

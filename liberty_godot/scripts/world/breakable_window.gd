@@ -60,12 +60,7 @@ func _spawn_shards() -> void:
 			randf_range(-3.0, 3.0), randf_range(0.5, 3.5), randf_range(-2.0, 2.0))
 		shard.angular_velocity = Vector3(
 			randf_range(-8.0, 8.0), randf_range(-8.0, 8.0), randf_range(-8.0, 8.0))
-		var timer := Timer.new()
-		timer.wait_time = SHARD_LIFETIME
-		timer.one_shot = true
-		timer.timeout.connect(shard.queue_free)
-		shard.add_child(timer)
-		timer.start()
+		tree.create_timer(SHARD_LIFETIME).timeout.connect(shard.queue_free)
 
 
 func is_broken() -> bool:

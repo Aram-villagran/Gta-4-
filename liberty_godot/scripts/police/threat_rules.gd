@@ -11,7 +11,7 @@ const STATE_LOCKDOWN := "LOCKDOWN"
 const MAX_THREAT := 100.0
 const MAX_STARS := 6
 const MAX_DELTA := 40.0
-## Umbral de subida de cada estrella; bajar exige 3,0 menos (histéresis).
+## Umbral de subida de cada estrella, bajar exige 3,0 menos (histéresis).
 const RISE: Array[float] = [0.0, 15.0, 27.5, 40.0, 55.0, 70.0, 90.0]
 const FALL_MARGIN := 3.0
 ## Valor central de cada nivel: el que fija set_stars(n) en la fachada.
@@ -91,7 +91,7 @@ static func shot_delta(weapon: String) -> float:
 	return float(SHOT_DELTAS.get(weapon, 3.0))
 
 
-## Golpe de vehículo: E = ½·m·Δv²; por debajo de 15 kJ no es un atropello.
+## Golpe de vehículo: E = ½·m·Δv², por debajo de 15 kJ no es un atropello.
 static func impact_delta(mass: float, speed_change: float) -> float:
 	var energy := 0.5 * mass * speed_change * speed_change
 	if energy < 15000.0:

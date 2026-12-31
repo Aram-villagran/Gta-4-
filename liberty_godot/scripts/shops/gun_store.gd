@@ -1,9 +1,9 @@
 extends Node3D
 ## Tienda de armas procedural: local abierto con mostrador de madera, seis
 ## puestos etiquetados y una luz interior cálida. El ancla de `setup` es el
-## centro de la fachada a la altura de la acera; el local se extiende hacia +X
+## centro de la fachada a la altura de la acera, el local se extiende hacia +X
 ## y atiende al jugador desde el oeste (-X). El chaleco se rechaza sin cobro si
-## el jugador ya lleva el máximo; el resto de compras siempre aplican su efecto.
+## el jugador ya lleva el máximo, el resto de compras siempre aplican su efecto.
 ## No guarda referencias a nodos hijos: no hay estado persistente por compra.
 
 const WeaponDefs := preload("res://scripts/combat/weapon_defs.gd")
@@ -55,7 +55,7 @@ func setup(anchor: Vector3) -> void:
 	position = anchor
 
 func _exit_tree() -> void:
-	# Los hijos se liberan con la escena; solo se descarta el mensaje efímero.
+	# Los hijos se liberan con la escena, solo se descarta el mensaje efímero.
 	_last_purchase = ""
 
 ## Texto del puesto más cercano a 2.2 m o "" si el jugador está lejos.
@@ -72,7 +72,7 @@ func prompt_for(player) -> String:
 func get_prompt(player = null) -> String:
 	return prompt_for(player)
 
-## Compra el puesto más cercano; sin jugador ni mostrador a mano no cobra.
+## Compra el puesto más cercano, sin jugador ni mostrador a mano no cobra.
 func interact(player = null) -> String:
 	var actor = _resolve_player(player)
 	if actor == null:
@@ -83,7 +83,7 @@ func interact(player = null) -> String:
 	return buy(item, actor)
 
 ## Compra explícita de un artículo. Cobra solo si hay dinero y el efecto puede
-## aplicarse; ante cualquier fallo devuelve el importe (nunca cobra en vano).
+## aplicarse, ante cualquier fallo devuelve el importe (nunca cobra en vano).
 func buy(item: String, player) -> String:
 	var actor = _resolve_player(player)
 	if actor == null:

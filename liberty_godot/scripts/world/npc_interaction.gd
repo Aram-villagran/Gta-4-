@@ -1,7 +1,7 @@
 extends Node3D
 ## Interacción contextual con el peatón más cercano, a través del hub de la
 ## Rebanada 7 (grupo "interactables"). Desarmado se charla con él (se detiene y
-## mira al jugador); con un arma en la mano se le intimida y huye.
+## mira al jugador), con un arma en la mano se le intimida y huye.
 ## Solo cuentan peatones que pasean tranquilos: nunca uno que tambalea o está
 ## en el suelo tras un golpe (stagger/knockdown), que huye, que está caído o
 ## muerto, ni el que ya está hablando. Tampoco hay aviso si el jugador conduce,

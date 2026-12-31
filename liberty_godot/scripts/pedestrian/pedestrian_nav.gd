@@ -1,66 +1,129 @@
 extends RefCounted
-## Navegación de peatones extraída de pedestrian_ai.gd: centros de manzana,
-## destinos de paseo y aparición sobre una acera libre de obstáculos.
+## Banquetas del corredor para los peatones: tramos rectos entre bocacalles
+## sacados de CorridorMap.ROADS, sitio donde aparecer y siguiente destino.
 
-const CityConfig := preload("res://scripts/world/city_config.gd")
+const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
 
-const WANDER_RADIUS := 12.0
-## Distancia máxima entre el centro de manzana y el punto de aparición.
-const SPAWN_RADIUS := 25.0
-## Evita aparecer en la manzana del jugador sin vaciarle las de alrededor.
-const RECYCLE_MIN_DISTANCE := 25.0
+## Tramo mínimo útil y margen antes de la bocacalle.
+const SHORTEST := 8.0
+const CORNER_GAP := 1.0
+const STROLL := Vector2(12.0, 40.0)
+const TRIES := 6
+## Hasta aquí un peatón que aparece delante de la cámara se nota.
+const POP_DISTANCE := 90.0
+
+## Un tramo por elemento: eje, coordenada fija, desde y hasta.
+static var _walks: Array[Vector4] = []
+## Lado de la calle que ocupa cada tramo: +1 si su coordenada fija es mayor.
+static var _sides := PackedFloat32Array()
 
 
-## Centro de una manzana aleatoria del núcleo; la acera es el anillo de 36 m.
-static func pick_wander_center() -> Vector3:
-	var col := randi_range(CityConfig.CORE_COL_MIN, CityConfig.CORE_COL_MAX)
-	var row := randi_range(CityConfig.CORE_ROW_MIN, CityConfig.CORE_ROW_MAX)
-	return CityConfig.block_center(col, row)
+static func walks() -> Array[Vector4]:
+	if _walks.is_empty():
+		_index()
+	return _walks
 
 
-## Centro de una manzana aleatoria de toda la ciudad entre RECYCLE_MIN_DISTANCE
-## y `reach` del jugador, sin la bahía. Vector3.INF si no hay ninguna a tiro
-## (jugador en un interior subterráneo o fuera del mapa).
-static func pick_center_near(player_pos: Vector3, reach: float) -> Vector3:
-	var home := CityConfig.chunk_at(player_pos)
-	var span := ceili(reach / CityConfig.PITCH)
+## Rumbo (giro en Y) con el que -Z mira a la calzada desde el tramo.
+static func street_yaw(index: int) -> float:
+	if walks()[index].x == CorridorMap.NS:
+		return PI * 0.5 * _sides[index]
+	return 0.0 if _sides[index] > 0.0 else PI
+
+
+static func point_on(walk: Vector4, along: float) -> Vector3:
+	if walk.x == CorridorMap.NS:
+		return Vector3(walk.y, CorridorMap.CURB, along)
+	return Vector3(along, CorridorMap.CURB, walk.y)
+
+
+## Banqueta al azar entre `near` y `far` metros del foco, fuera de la vista si
+## hay cámara. Vector3.INF si no hay ninguna, como en plena carretera.
+static func spot_near(focus: Vector3, near: float, far: float, camera: Camera3D) -> Vector3:
+	for _i in TRIES:
+		var spot := _draw(focus, far)
+		if spot == Vector3.INF:
+			return spot
+		var distance := Vector2(spot.x - focus.x, spot.z - focus.z).length()
+		if distance < near or distance > far:
+			continue
+		if camera == null or distance > POP_DISTANCE \
+				or not camera.is_position_in_frustum(spot + Vector3.UP):
+			return spot
+	return Vector3.INF
+
+
+## Sorteo por longitud entre los tramos que tocan el cuadro de `reach` metros.
+static func _draw(focus: Vector3, reach: float) -> Vector3:
+	var total := 0.0
 	var picked := Vector3.INF
-	var seen := 0
-	for col in range(home.x - span, home.x + span + 1):
-		for row in range(home.y - span, home.y + span + 1):
-			if not CityConfig.in_bounds(col, row) or CityConfig.is_harbor(col, row):
-				continue
-			var center := CityConfig.block_center(col, row)
-			var dist := center.distance_to(player_pos)
-			if dist < RECYCLE_MIN_DISTANCE or dist > reach:
-				continue
-			# Muestreo de reserva: sorteo uniforme sin guardar la lista.
-			seen += 1
-			if randi() % seen == 0:
-				picked = center
+	for walk in walks():
+		var north_south := walk.x == CorridorMap.NS
+		var along := focus.z if north_south else focus.x
+		if absf(walk.y - (focus.x if north_south else focus.z)) > reach:
+			continue
+		var start := maxf(walk.z, along - reach)
+		var end := minf(walk.w, along + reach)
+		if end <= start:
+			continue
+		total += end - start
+		if randf() * total < end - start:
+			picked = point_on(walk, randf_range(start, end))
 	return picked
 
 
-static func pick_target(center: Vector3) -> Vector3:
-	var angle := randf_range(-PI, PI)
-	var dist := randf_range(3.0, WANDER_RADIUS)
-	var target := center + Vector3(cos(angle), 0.0, sin(angle)) * dist
-	target.y = CityConfig.SIDEWALK_HEIGHT + 0.5
-	return target
+## Siguiente destino por la banqueta más cercana, casi siempre hacia delante.
+static func pick_target(from: Vector3, heading: Vector3) -> Vector3:
+	var best := Vector4.ZERO
+	var best_gap := INF
+	for walk in walks():
+		var north_south := walk.x == CorridorMap.NS
+		var along := from.z if north_south else from.x
+		var gap := absf(walk.y - (from.x if north_south else from.z)) \
+			+ absf(along - clampf(along, walk.z, walk.w))
+		if gap < best_gap:
+			best_gap = gap
+			best = walk
+	var axis := best.x == CorridorMap.NS
+	var here := from.z if axis else from.x
+	var way := heading.z if axis else heading.x
+	var sign_: float = signf(way) if absf(way) > 0.1 and randf() < 0.85 else [-1.0, 1.0].pick_random()
+	var step := randf_range(STROLL.x, STROLL.y)
+	var target := clampf(here + sign_ * step, best.z, best.w)
+	if absf(target - here) < 3.0:  # esquina: media vuelta
+		target = clampf(here - sign_ * step, best.z, best.w)
+	return point_on(best, target)
 
 
-## Busca un punto de acera con un raycast hacia abajo desde 12 posiciones
-## alrededor del centro; si ninguno da con la altura de acera, eleva el centro.
-static func spawn_on_sidewalk(center: Vector3, world: World3D) -> Vector3:
-	var space_state = world.direct_space_state
-	for i in 12:
-		var angle := randf_range(-PI, PI)
-		var dist := randf_range(8.0, SPAWN_RADIUS)
-		var pos := center + Vector3(cos(angle), 0.0, sin(angle)) * dist
-		var query := PhysicsRayQueryParameters3D.create(
-			pos + Vector3(0, 5, 0), pos + Vector3(0, -10, 0))
-		query.collision_mask = 1
-		var result = space_state.intersect_ray(query)
-		if result and absf(result.position.y - CityConfig.SIDEWALK_HEIGHT) < 0.5:
-			return result.position + Vector3(0, 1.0, 0)
-	return center + Vector3(0, CityConfig.SIDEWALK_HEIGHT + 1.0, 0)
+static func _index() -> void:
+	for road in CorridorMap.ROADS:
+		var width: float = CorridorMap.WALK[road[4]]
+		if width <= 0.0:
+			continue
+		for side: float in [-1.0, 1.0]:
+			_cut(road, road[1] + side * (CorridorMap.HALF[road[4]] + width * 0.5), side)
+
+
+## Parte la banqueta de un lado en los tramos que dejan libres las calzadas.
+static func _cut(road: Array, fixed: float, side: float) -> void:
+	var gaps: Array[Vector2] = []
+	for other in CorridorMap.ROADS:
+		if is_same(other, road):
+			continue
+		var rect := CorridorMap.road_rect(other, CORNER_GAP)
+		var lateral := Vector2(rect.position.x, rect.end.x)
+		var span := Vector2(rect.position.y, rect.end.y)
+		if road[0] == CorridorMap.EW:
+			var swap := lateral
+			lateral = span
+			span = swap
+		if fixed > lateral.x and fixed < lateral.y and span.y > road[2] and span.x < road[3]:
+			gaps.append(span)
+	gaps.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	var start: float = road[2]
+	gaps.append(Vector2(road[3], road[3]))
+	for gap in gaps:
+		if gap.x - start >= SHORTEST:
+			_walks.append(Vector4(road[0], fixed, start, gap.x))
+			_sides.append(side)
+		start = maxf(start, gap.y)

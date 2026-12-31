@@ -5,7 +5,7 @@ extends Node3D
 ## delante cuando ni ella ni el sitio nuevo están a la vista. Todo va por un
 ## Timer. Los disparos, explosiones y atropellos llegan por señales.
 
-const CityConfig := preload("res://scripts/world/city_config.gd")
+const CorridorMap := preload("res://scripts/corridor/corridor_map.gd")
 const Spots := preload("res://scripts/pedestrian/npc_social_spots.gd")
 const SpotProps := preload("res://scripts/pedestrian/npc_spot_props.gd")
 const Figurant := preload("res://scripts/pedestrian/npc_figurant.gd")
@@ -106,10 +106,10 @@ func refresh() -> void:
 	if player == null or player.global_position.y < UNDERGROUND:
 		return
 	var here := player.global_position
-	var home := CityConfig.chunk_at(here)
+	var home := Vector2i((Vector2(here.x, here.z) / Spots.SPACING).floor())
 	if home != _home:
 		_home = home
-		_spots = Spots.around(home, _stalls())
+		_spots = Spots.around(here, _stalls())
 	_tick += 1
 	if here.distance_to(_last) > JUMP:
 		_arrived = _tick + ARRIVE
@@ -242,7 +242,7 @@ func _free_sidewalk(at: Vector3, door_gap: float) -> bool:
 	_ray.from = at + Vector3.UP * 2.0
 	_ray.to = at + Vector3.DOWN
 	var hit := space.intersect_ray(_ray)
-	if hit.is_empty() or absf(hit["position"].y - CityConfig.SIDEWALK_HEIGHT) > FLOOR_SLACK:
+	if hit.is_empty() or absf(hit["position"].y - CorridorMap.CURB) > FLOOR_SLACK:
 		return false
 	_probe.transform = Transform3D(Basis.IDENTITY, at + Vector3.UP * 0.95)
 	if not space.intersect_shape(_probe, 1).is_empty():

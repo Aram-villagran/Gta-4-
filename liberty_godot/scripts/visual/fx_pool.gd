@@ -53,12 +53,13 @@ var _flashes: Array[OmniLight3D] = []
 var _flash_drop := PackedFloat32Array()
 
 
-## Pool único, colgado de la raíz. Lo crea SfxManager al arrancar.
+## Pool único. Lo crea SfxManager al arrancar y cuelga de él: el mundo vacía la cola de
+## llamadas diferidas en su _ready, cuando la raíz todavía rechaza hijos.
 static func shared() -> Node3D:
 	if not is_instance_valid(_shared):
 		_shared = load(SELF_PATH).new()
 		_shared.name = "FxPool"
-		(Engine.get_main_loop() as SceneTree).root.add_child(_shared)
+		(Engine.get_main_loop() as SceneTree).root.get_node(^"SfxManager").add_child(_shared)
 	return _shared
 
 

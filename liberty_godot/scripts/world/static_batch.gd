@@ -7,7 +7,7 @@ extends RefCounted
 static var _batches: Dictionary = {}
 
 
-## Se llama al empezar a construir el distrito; los builders se cargan con
+## Se llama al empezar a construir el distrito, los builders se cargan con
 ## recarga y los estáticos sobreviven entre ejecuciones del mismo proceso.
 static func reset() -> void:
 	_batches.clear()

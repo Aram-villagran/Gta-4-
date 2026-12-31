@@ -20,6 +20,7 @@ const SHARE: Array[float] = [0.25, 0.6, 1.0, 1.0, 1.0]
 ## Los accesos a los puentes se repiten en la tabla para que haya fila.
 const QUEUE_COPIES := 7
 const QUEUE_REACH := 200.0
+const WreckRecovery := preload("res://scripts/traffic/wreck_recovery.gd")
 const META_RETIRED := &"retirado"
 const META_RIDE := &"altura_marcha"
 
@@ -111,7 +112,8 @@ static func _place(car: Node3D, spot: Vector3) -> void:
 	# Recién recolocado no ha chocado: el salto de velocidad no es un impacto.
 	if car._extras != null and car._extras.has_method("reset_impact"):
 		car._extras.reset_impact()
-		car._extras.repair_body()
+	WreckRecovery.restore(car)
+	car.add_to_group(&"traffic")
 
 
 static func _band(z: float) -> int:

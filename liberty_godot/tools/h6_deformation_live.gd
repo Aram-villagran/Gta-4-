@@ -152,7 +152,7 @@ func _respawn() -> void:
 	var original := shell.mesh
 	_crash(car, Vector3(0.0, 0.0, -20.0), Vector3.ZERO)
 	var dented := shell.mesh != original
-	TrafficRespawn._place_vehicle(car, Vector4(72.0, Stage.CAR_Y, 20.0, 0.0))
+	TrafficRespawn._place(car, Vector3(72.0, Stage.CAR_Y, 20.0))
 	_check.call(dented and shell.mesh == original, "el tráfico reciclado reaparece sin abolladuras")
 
 

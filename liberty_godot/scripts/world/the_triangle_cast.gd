@@ -1,11 +1,12 @@
 extends Node3D
-## Reparto de The Triangle con el rig humanoide: bailarinas, pista, DJ, guardias y
-## clientes. Cada NPC es Model + AnimationPlayer manual con la librería del rig y un
-## material por rol cacheado; avanza en tres turnos y dormido ni dibuja ni procesa.
+## Reparto de The Triangle con el rig humanoide: pista, DJ, guardias y clientes, todos
+## con ropa de calle. Cada NPC es Model + AnimationPlayer manual con la librería del rig,
+## avanza en tres turnos y dormido ni dibuja ni procesa.
 
 const RigVisual := preload("res://scripts/visual/character_rig_visual.gd")
+const StreetClothes := preload("res://scripts/pedestrian/npc_street_clothes.gd")
 
-enum Role { STAGE, PRIVATE, FLOOR, DJ, GUARD, CLIENT, HOSTILE }
+enum Role { FLOOR, DJ, GUARD, CLIENT }
 enum State { PARTY, FLEE_LANE, FLEE_DOOR, HIDDEN, HOSTILE }
 
 const DANCE := &"rig/Dance"
@@ -23,15 +24,10 @@ const STRIKE_DAMAGE := 8.0
 const STRIKE_INTERVAL := 1.1
 const LANE_Z := 8.0
 const DOOR := Vector3(0.0, 0.0, 13.6)
-const TINTS: Array[Color] = [
-	Color(1.0, 0.55, 0.8), Color(1.0, 0.4, 0.7), Color(0.7, 0.8, 1.0), Color(0.55, 1.0, 0.65),
-	Color(0.16, 0.16, 0.19), Color(0.95, 0.85, 0.7), Color(0.65, 0.07, 0.07)]
+## Seguridad viste de negro, los demás, según su semilla.
+const GUARD_TOP := Color(0.05, 0.05, 0.06)
 ## [rol, mujer, posición local, orientación, clip]
 const SPOTS := [
-	[Role.STAGE, true, Vector3(-2.6, 0.375, -11.2), PI, DANCE],
-	[Role.STAGE, true, Vector3(0.55, 0.375, -11.0), PI, DANCE],
-	[Role.STAGE, true, Vector3(2.6, 0.375, -11.2), PI, DANCE],
-	[Role.PRIVATE, true, Vector3(12.0, 0.3, -9.9), PI, DANCE],
 	[Role.FLOOR, true, Vector3(-4.0, 0.06, 0.2), 0.6, DANCE],
 	[Role.FLOOR, false, Vector3(-1.4, 0.06, 3.6), -2.4, DANCE],
 	[Role.FLOOR, true, Vector3(2.1, 0.06, 1.0), 2.9, DANCE],
@@ -48,7 +44,6 @@ const SPOTS := [
 	[Role.CLIENT, false, Vector3(14.4, 0.3, -10.0), PI, SIT],
 ]
 
-static var _materials := {}
 static var _fits := {}
 
 var _npcs: Array[Node3D] = []
@@ -64,13 +59,13 @@ var _panic := false
 var _player: Node3D = null
 
 
-## Monta el reparto; el escenario y la cabina VIP adoptan a sus bailarinas.
-func build(stage: Node, vip: Node) -> void:
+func build() -> void:
 	name = "TheTriangleCast"
 	_group_time.resize(GROUPS)
 	for i in SPOTS.size():
 		var spot: Array = SPOTS[i]
-		var npc := make_npc(bool(spot[1]), int(spot[0]))
+		var npc := make_npc(bool(spot[1]), i,
+			GUARD_TOP if int(spot[0]) == Role.GUARD else Color.TRANSPARENT)
 		npc.name = "%s%d" % [Role.keys()[int(spot[0])].capitalize(), i]
 		add_child(npc)
 		var anim := npc.get_node("Anim") as AnimationPlayer
@@ -82,16 +77,12 @@ func build(stage: Node, vip: Node) -> void:
 		_roles.append(int(spot[0]))
 		_states.append(State.PARTY)
 		_cooldowns.append(0.0)
-		if int(spot[0]) == Role.STAGE and stage != null and stage.has_method("adopt_dancer"):
-			stage.adopt_dancer(npc)
-		elif int(spot[0]) == Role.PRIVATE and vip != null and vip.has_method("adopt_dancer"):
-			vip.adopt_dancer(npc)
 	reset_party()
 
 
 ## NPC ligero con el rig: modelo escalado a 1,8 m con los pies en y = 0,
-## sin sombras, material de rol compartido y AnimationPlayer manual.
-static func make_npc(female: bool, role: int) -> Node3D:
+## sin sombras, vestido según la semilla y con AnimationPlayer manual.
+static func make_npc(female: bool, seed_id: int, top: Color) -> Node3D:
 	var npc := Node3D.new()
 	var path: String = RigVisual.FEMALE_MODEL if female else RigVisual.MALE_MODEL
 	var model := (load(path) as PackedScene).instantiate() as Node3D
@@ -101,17 +92,9 @@ static func make_npc(female: bool, role: int) -> Node3D:
 	var fit: Vector2 = _fit(model, path)
 	model.scale = Vector3.ONE * fit.x
 	model.position.y = fit.y
-	var body: MeshInstance3D = null
-	var largest := -1.0
+	StreetClothes.dress(model, seed_id, top)
 	for node in model.find_children("*", "MeshInstance3D", true, false):
-		var mesh_node := node as MeshInstance3D
-		mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var size := mesh_node.get_aabb().size
-		if mesh_node.mesh != null and size.x * size.y * size.z > largest:
-			largest = size.x * size.y * size.z
-			body = mesh_node
-	npc.set_meta("body", body)
-	paint(npc, role)
+		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var anim := AnimationPlayer.new()
 	anim.name = "Anim"
 	npc.add_child(anim)
@@ -142,23 +125,6 @@ static func _fit(model: Node3D, path: String) -> Vector2:
 	var factor := 1.8 / maxf(box.size.y, 0.01) if found else 1.0
 	_fits[path] = Vector2(factor, -box.position.y * factor)
 	return _fits[path]
-
-
-## Material de cuerpo teñido por rol, uno por modelo y rol para todo el club.
-static func paint(npc: Node3D, role: int) -> void:
-	var body := npc.get_meta("body", null) as MeshInstance3D
-	if body == null:
-		return
-	var source := body.mesh.surface_get_material(0)
-	if source == null:
-		return
-	var key := "%d:%d" % [source.get_instance_id(), role]
-	if not _materials.has(key):
-		var material := source.duplicate() as Material
-		if material is StandardMaterial3D:
-			(material as StandardMaterial3D).albedo_color *= TINTS[role]
-		_materials[key] = material
-	body.set_surface_override_material(0, _materials[key])
 
 
 func _process(delta: float) -> void:
@@ -193,18 +159,23 @@ func _move(delta: float) -> void:
 						_states[i] = State.HIDDEN
 						npc.visible = false
 			State.HOSTILE:
-				_cooldowns[i] -= delta
-				var flat := Vector3(target.x, 0.0, target.z)
-				if npc.position.distance_to(flat) > STRIKE_RANGE:
-					_walk(i, flat, GUARD_SPEED, delta)
-				else:
-					_face(npc, flat - npc.position)
-					if _cooldowns[i] <= 0.0:
-						_cooldowns[i] = STRIKE_INTERVAL
-						_play(i, JAB if _frame % 2 == 0 else CROSS)
-						_strike(npc)
-					elif not _anims[i].is_playing():
-						_play(i, IDLE)
+				_guard(i, Vector3(target.x, 0.0, target.z), delta)
+
+
+## Guardia: alcanza al jugador y golpea con su propio ritmo.
+func _guard(i: int, flat: Vector3, delta: float) -> void:
+	var npc := _npcs[i]
+	_cooldowns[i] -= delta
+	if npc.position.distance_to(flat) > STRIKE_RANGE:
+		_walk(i, flat, GUARD_SPEED, delta)
+		return
+	_face(npc, flat - npc.position)
+	if _cooldowns[i] <= 0.0:
+		_cooldowns[i] = STRIKE_INTERVAL
+		_play(i, JAB if _frame % 2 == 0 else CROSS)
+		_strike(npc)
+	elif not _anims[i].is_playing():
+		_play(i, IDLE)
 
 
 func _walk(i: int, goal: Vector3, speed: float, delta: float) -> float:
@@ -247,14 +218,13 @@ func panic(player: Node3D) -> void:
 		if _roles[i] == Role.GUARD:
 			_states[i] = State.HOSTILE
 			_cooldowns[i] = 0.4
-			paint(_npcs[i], Role.HOSTILE)
 		elif _npcs[i].visible:
 			_states[i] = State.FLEE_LANE
 		else:
 			_states[i] = State.HIDDEN
 
 
-## Vuelve a montar la fiesta: posiciones, poses y materiales de origen.
+## Vuelve a montar la fiesta: posiciones y poses de origen.
 func reset_party() -> void:
 	_panic = false
 	for i in _npcs.size():
@@ -262,9 +232,8 @@ func reset_party() -> void:
 		var npc := _npcs[i]
 		npc.position = spot[2]
 		npc.rotation = Vector3(0.0, float(spot[3]), 0.0)
-		npc.visible = _roles[i] != Role.PRIVATE
+		npc.visible = true
 		_states[i] = State.PARTY
-		paint(npc, _roles[i])
 		_now[i] = &""
 		_play(i, _clips[i])
 		_anims[i].seek(fmod(float(i) * 0.37, 0.9), true)

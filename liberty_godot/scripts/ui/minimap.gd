@@ -4,6 +4,7 @@ extends Control
 
 const Roads := preload("res://scripts/ui/minimap_roads.gd")
 const Icon := preload("res://scripts/ui/minimap_icon.gd")
+const Atlas := preload("res://scripts/ui/minimap_atlas.gd")
 const Frame := preload("res://scripts/ui/minimap_frame.gd")
 const MASK := preload("res://scripts/ui/minimap_mask.gdshader")
 
@@ -38,37 +39,44 @@ var _origin := Vector2.ZERO
 var _roads: Roads = null
 var _frame: Frame = null
 var _north: Icon = null
+var _arrow: Icon = null
+var _sheet: Texture2D = null
 var _mask: ShaderMaterial = null
 var _markers: Array[Icon] = []
 var _police: Array[Icon] = []
 
 
 func _ready() -> void:
+	_sheet = Atlas.build(self)
 	_mask = ShaderMaterial.new()
 	_mask.shader = MASK
 	_roads = Roads.new()
 	_roads.name = "Roads"
 	_roads.material = _mask
 	add_child(_roads)
-	_fill_pool(_markers, MARKER_SLOTS)
-	_fill_pool(_police, POLICE_SLOTS)
-	for icon in _police:
-		icon.scale = POLICE_SCALE
+	for i in MARKER_SLOTS:
+		_markers.append(_add_icon())
+	for i in POLICE_SLOTS:
+		_police.append(_add_icon())
+		_police[i].scale = POLICE_SCALE
 	_frame = Frame.new()
 	add_child(_frame)
-	_north = Icon.new()
-	add_child(_north)
+	_north = _add_icon()
 	_north.assign(null, Icon.Kind.NORTE, Color.WHITE)
+	_arrow = _add_icon()
+	_arrow.assign(null, Icon.Kind.JUGADOR, Color.WHITE)
+	_north.visible = true
+	_arrow.visible = true
 	item_rect_changed.connect(_fit)
 	_fit()
 
 
-func _fill_pool(pool: Array[Icon], count: int) -> void:
-	for i in count:
-		var icon := Icon.new()
-		icon.visible = false
-		add_child(icon)
-		pool.append(icon)
+func _add_icon() -> Icon:
+	var icon := Icon.new()
+	icon.sheet = _sheet
+	icon.visible = false
+	add_child(icon)
+	return icon
 
 
 ## La máscara trabaja en coordenadas del lienzo: cambia si se mueve el control.
@@ -78,6 +86,7 @@ func _fit() -> void:
 	_mask.set_shader_parameter(&"center", global_position + _center)
 	_mask.set_shader_parameter(&"radius", _radius)
 	_frame.position = _center
+	_arrow.position = _center
 	_frame.radius = _radius
 	_frame.queue_redraw()
 	queue_redraw()

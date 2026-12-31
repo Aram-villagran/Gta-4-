@@ -27,6 +27,8 @@ const MODULES := [
 	["OuterPois", "res://scripts/world/poi_world_spawner.gd", Vector3.ZERO],
 	["DistrictAtmosphere", "res://scripts/world/district_atmosphere_director.gd", Vector3.ZERO],
 	["NpcStreetLife", "res://scripts/world/npc_street_life.gd", Vector3.ZERO],
+	# Muro oriente del estacionamiento de la av. del centro de Juárez, 9.5 m adentro.
+	["TriangleServiceDoor", "res://scripts/world/triangle_easter_egg.gd", Vector3(-151.32, CURB, -4168.0)],
 	["ContactMissions", "res://scripts/world/contact_mission_director.gd", Vector3.ZERO],
 ]
 

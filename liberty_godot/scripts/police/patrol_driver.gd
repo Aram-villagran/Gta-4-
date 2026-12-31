@@ -7,7 +7,7 @@ extends RefCounted
 const DriveControls := preload("res://scripts/vehicle/drive_controls.gd")
 
 
-## Una lectura por tick físico; sin asignaciones (solo floats y bools).
+## Una lectura por tick físico, sin asignaciones (solo floats y bools).
 static func read(patrol) -> void:
 	if GlobalSignals.ui_blocking:
 		patrol.set_input_override(0.0, false, 0.0)

@@ -1,7 +1,7 @@
 extends Node
 ## Rasgos de personalidad y percepción corta de un peatón: miedo, agresividad
 ## y curiosidad, más una memoria de 8 s de lo visto y oído. Se monta como nodo
-## hijo "Traits" (igual que "Roles"); no mueve al peatón ni toca su física.
+## hijo "Traits" (igual que "Roles"), no mueve al peatón ni toca su física.
 
 const AcousticOcclusion := preload("res://scripts/ai/acoustic_occlusion.gd")
 const MEMORY_TIME := 8.0
@@ -63,7 +63,7 @@ func traits() -> Dictionary:
 	return {"fear": _fear, "aggression": _aggression, "curiosity": _curiosity}
 
 
-## Sustituye los rasgos (útil en pruebas); los valores se recortan a 0..1.
+## Sustituye los rasgos (útil en pruebas), los valores se recortan a 0..1.
 func set_traits(fear: float, aggression: float, curiosity: float) -> void:
 	_fear = clampf(fear, 0.0, 1.0)
 	_aggression = clampf(aggression, 0.0, 1.0)

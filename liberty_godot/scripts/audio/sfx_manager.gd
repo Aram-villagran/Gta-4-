@@ -51,6 +51,10 @@ func _ready() -> void:
 	_streams["hurt"] = Synth.hurt()
 	_streams["reload"] = Synth.reload_clicks()
 	_build_pool()
+	_build_loops()
+
+
+func _build_loops() -> void:
 	_screech = _make_loop_player(Synth.screech_loop(), -60.0)
 	_siren = _make_loop_player(Synth.siren_loop(), -8.0)
 	_siren.max_distance = 160.0

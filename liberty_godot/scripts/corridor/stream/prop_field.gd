@@ -1,6 +1,6 @@
 extends RefCounted
 ## Props de una celda: dos MultiMesh por tipo, dibujados directo con RenderingServer.
-## Cerca usa la malla completa y proyecta sombra; lejos la malla media sin sombra.
+## Cerca usa la malla completa y proyecta sombra, lejos la malla media sin sombra.
 ## Son dos porque cambiarle la malla a uno solo relee su búfer de la GPU y da un tirón.
 
 const WorldMaterial := preload("res://scripts/corridor/corridor_material.gd")

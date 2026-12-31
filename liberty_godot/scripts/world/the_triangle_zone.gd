@@ -1,26 +1,23 @@
 extends Node
-## Activación de The Triangle por distancia cuadrada: lejos del jugador, reparto,
-## decorado y escenario quedan ocultos y sin procesar. Al despertar aplica la
-## regla de la casa: se entra libre aun con estrellas, enfundando a UNARMED (al
-## salir se devuelve el arma), y la policía espera en el perímetro frente a la
-## puerta. Sacar un arma o empezar
-## una pelea dentro corta la fiesta: huyen los clientes, los guardias van a por
-## el jugador, vuelve la búsqueda y entran dos agentes, uno por cuadro.
+## Activación de The Triangle por distancia cuadrada: lejos del jugador, reparto y
+## decorado quedan ocultos y sin procesar. Al despertar aplica la regla de la casa: se
+## enfunda a UNARMED (al salir se devuelve el arma) y la policía espera en la boca del
+## callejón. Sacar un arma o empezar una pelea dentro corta la fiesta: huyen los
+## clientes, los guardias van a por el jugador, vuelve la búsqueda y entran dos
+## agentes, uno por cuadro.
 
 const WeaponSlots := preload("res://scripts/combat/weapon_slots.gd")
 const OfficerDeployer := preload("res://scripts/police/officer_deployer.gd")
-const FacadeAnchors := preload("res://scripts/world/facade_anchors.gd")
 
 const WAKE_SQ := 45.0 * 45.0
-## Punto de espera de la policía, en la acera frente a la puerta.
-const PERIMETER_OFFSET := Vector3(0.0, 0.0, -7.0)
+## De la puerta de servicio a la banqueta donde espera la policía (boca del callejón).
+const PERIMETER_OFFSET := Vector3(0.0, 0.0, 12.0)
 const OFFICER_SPOTS: Array[Vector3] = [Vector3(-1.5, 1.0, 11.5), Vector3(1.5, 1.0, 11.5)]
 const MAX_STARS := 5
 
 var _club: Node3D = null
 var _cast: Node3D = null
 var _layout: Node3D = null
-var _stage: Node3D = null
 var _player: Node3D = null
 var _weapons: Node = null
 var _melee: Node = null
@@ -33,12 +30,11 @@ var _officers: Array[Node3D] = []
 var _refuge := Vector3.ZERO
 
 
-func setup(club: Node3D, cast: Node3D, layout: Node3D, stage: Node3D) -> void:
+func setup(club: Node3D, cast: Node3D, layout: Node3D) -> void:
 	name = "TheTriangleZone"
 	_club = club
 	_cast = cast
 	_layout = layout
-	_stage = stage
 	_apply(false)
 
 
@@ -97,10 +93,10 @@ func _set_awake(awake: bool) -> void:
 	_apply(awake)
 
 
-## Muestra u oculta todo lo pesado; deshabilitar el escenario pausa sus tweens.
+## Muestra u oculta todo lo pesado.
 func _apply(awake: bool) -> void:
 	var mode := Node.PROCESS_MODE_INHERIT if awake else Node.PROCESS_MODE_DISABLED
-	for node: Node3D in [_cast, _layout, _stage]:
+	for node: Node3D in [_cast, _layout]:
 		if node == null:
 			continue
 		node.visible = awake
@@ -111,7 +107,7 @@ func _apply(awake: bool) -> void:
 
 func _door() -> Vector3:
 	var entrance := get_tree().get_first_node_in_group("club_entrance") as Node3D
-	return entrance.global_position if entrance != null else FacadeAnchors.club_entrance()
+	return entrance.global_position if entrance != null else _club.global_position
 
 
 ## Corta la fiesta y avisa a seguridad y policía.
@@ -128,12 +124,6 @@ func trigger_brawl() -> void:
 	WantedManager.set_stars(mini(WantedManager.stars + 1, MAX_STARS))
 	if _player != null:
 		WantedManager.saw(_player.global_position, WantedManager.current_signature())
-	for guard in get_tree().get_nodes_in_group("club_security"):
-		if guard.has_method("provoke"):
-			guard.provoke()
-	var interactions := _club.get_node_or_null("ClubInteractions")
-	if interactions != null:
-		interactions.set("_hostile", true)
 	_pending_officers = OFFICER_SPOTS.size()
 
 

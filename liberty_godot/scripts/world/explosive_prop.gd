@@ -6,7 +6,7 @@ extends RigidBody3D
 const Explosion := preload("res://scripts/combat/explosion.gd")
 const ParticleFX := preload("res://scripts/visual/particle_fx.gd")
 
-## Choques: hasta 28 km/h solo empuje; 28-55 km/h resta media salud por golpe;
+## Choques: hasta 28 km/h solo empuje, 28-55 km/h resta media salud por golpe,
 ## por encima de 55 km/h arma la explosión. Así un roce menor no inutiliza el
 ## coche y hacen falta dos impactos por encima de 28 km/h para armarlo.
 const LIGHT_KMH := 28.0
@@ -83,7 +83,7 @@ func is_armed() -> bool:
 	return _armed
 
 
-## Aviso de 0,30 s antes de estallar; si ya hay 6 activas, espera en cola.
+## Aviso de 0,30 s antes de estallar, si ya hay 6 activas, espera en cola.
 func arm(delay: float = WARN_TIME) -> void:
 	if _destroyed or _armed:
 		return
@@ -174,7 +174,7 @@ func _chain() -> void:
 func _on_body_entered(body) -> void:
 	if _destroyed or _armed or body == null:
 		return
-	# Solo los vehículos cuentan como choque; a pie o de roce solo hay empuje físico.
+	# Solo los vehículos cuentan como choque, a pie o de roce solo hay empuje físico.
 	if not body.is_in_group("vehicles"):
 		return
 	var kmh := _relative_speed(body) * 3.6
@@ -195,7 +195,7 @@ func _relative_speed(body) -> float:
 	return (other - linear_velocity).length()
 
 
-## Chispas y humo oscuro durante el aviso; en headless no se crean.
+## Chispas y humo oscuro durante el aviso, en headless no se crean.
 func _spawn_warning() -> void:
 	var particles := GPUParticles3D.new()
 	particles.name = "Warning"
@@ -246,7 +246,7 @@ func _build_barrel() -> void:
 
 func _build_pump() -> void:
 	mass = 130.0
-	# Surtidor móvil: cuerpo y base con UV de malla; la pantalla sigue emisiva.
+	# Surtidor móvil: cuerpo y base con UV de malla, la pantalla sigue emisiva.
 	var body_material := PbrMaterials.metal_uv(1.5).duplicate() as StandardMaterial3D
 	body_material.albedo_color = Color(0.78, 0.79, 0.8)
 	_add_box(Vector3(0.72, 1.5, 0.5), Vector3(0.0, 0.1, 0.0), body_material)

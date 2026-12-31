@@ -45,8 +45,10 @@ static func steer(current: float, steer_input: float, kmh: float,
 static func apply_handbrake(front_left: VehicleWheel3D,
 		front_right: VehicleWheel3D, rear_left: VehicleWheel3D,
 		rear_right: VehicleWheel3D, force: float) -> void:
-	front_left.brake = 0.0; front_right.brake = 0.0
-	rear_left.brake = force * 0.5; rear_right.brake = force * 0.5
+	front_left.brake = 0.0
+	front_right.brake = 0.0
+	rear_left.brake = force * 0.5
+	rear_right.brake = force * 0.5
 
 
 ## Guarda el agarre trasero al bajar a 1.05 y lo restaura al soltar.

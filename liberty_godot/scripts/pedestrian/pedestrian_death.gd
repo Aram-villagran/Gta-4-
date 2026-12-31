@@ -21,11 +21,8 @@ static func die(ped: CharacterBody3D, impulse: Vector3, from_player: bool,
 	# Desactivar modo personaje, activar ragdoll
 	disable_character_mode(ped, collision_shape, mesh_instance, animation_player)
 	spawn_ragdoll(ped, impulse, mesh_instance)
-	# disable_character_mode() apaga _physics_process, así que _recycle()
-	# (que libera a los muertos) ya no corre: se libera al acabar el ragdoll.
-	# El figurante (npc_figurant.gd) es de un conjunto fijo: vuelve a él.
-	ped.get_tree().create_timer(DEAD_FREE_TIME, false).timeout.connect(
-		Callable(ped, &"bury") if ped.has_method(&"bury") else ped.queue_free)
+	# Los peatones son un conjunto fijo: al irse el ragdoll vuelven a la reserva.
+	ped.get_tree().create_timer(DEAD_FREE_TIME, false).timeout.connect(Callable(ped, &"bury"))
 
 	# Notificar al sistema de buscado si el jugador mató a un civil
 	if from_player and player_ref != null and is_instance_valid(player_ref):

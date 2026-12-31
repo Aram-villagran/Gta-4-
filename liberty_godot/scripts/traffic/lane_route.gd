@@ -149,6 +149,10 @@ func after_point() -> Vector3:
 	return _to_point + _after_heading * 40.0
 
 
+func lane_point() -> Vector3:
+	return _lane_point
+
+
 static func right(way: Vector3) -> Vector3:
 	return Vector3(-way.z, 0.0, way.x)
 

@@ -135,7 +135,7 @@ static func route(from: Vector3, to: Vector3) -> PackedVector3Array:
 	return points
 
 
-## Primer cruce de la ruta que el coche todavía no ha dejado atrás; si ya está
+## Primer cruce de la ruta que el coche todavía no ha dejado atrás, si ya está
 ## encima de todos, devuelve el destino para que vaya en línea recta.
 static func next_corner(from: Vector3, to: Vector3) -> Vector3:
 	for point in route(from, to):

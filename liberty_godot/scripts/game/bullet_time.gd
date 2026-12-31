@@ -1,7 +1,7 @@
 extends Node
 ## Tiempo bala global: Q (o botón central del ratón) ralentiza el mundo a 0,35
 ## con un filtro desaturado mientras quede carga. La barra del HUD lee
-## `charge`; al agotarse vuelve sola a velocidad normal.
+## `charge`, al agotarse vuelve sola a velocidad normal.
 ## Autoload: Project Settings → Autoload → BulletTime
 
 signal activated(is_active: bool)
@@ -84,7 +84,7 @@ func _set_active(value: bool) -> void:
 func _process(delta: float) -> void:
 	if active and GlobalSignals.is_player_dead:
 		_set_active(false)
-	# delta llega escalado por time_scale; la carga debe correr en tiempo real.
+	# delta llega escalado por time_scale, la carga debe correr en tiempo real.
 	var real_delta := delta / maxf(Engine.time_scale, 0.01)
 	if active:
 		charge = maxf(charge - DRAIN_PER_SECOND * real_delta, 0.0)

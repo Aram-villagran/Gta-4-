@@ -23,7 +23,7 @@ const STEER_FADE_MIN := 0.35
 const REVERSE_FORCE := 2000.0
 const REVERSE_SPEED_LIMIT := 4.0
 const PARK_BRAKE := 800.0
-## Freno del jugador por kg; max_brake_force (IA) levanta el eje trasero a alta velocidad.
+## Freno del jugador por kg, max_brake_force (IA) levanta el eje trasero a alta velocidad.
 const PLAYER_BRAKE := 0.16
 const PLAYER_HANDBRAKE := 0.11
 
@@ -89,7 +89,7 @@ func _ready() -> void:
 	_extras = VehicleExtras.attach(self)
 
 func _physics_process(delta: float) -> void:
-	var forward_speed := linear_velocity.dot(-global_transform.basis.z)
+	var forward_speed := PhysicsBubble.speed_of(self)
 	if controlled:
 		_drive_player(forward_speed, delta)
 		VehicleMotion.spin_tires(_tires, forward_speed, wheel_radius, delta)
@@ -102,7 +102,7 @@ func _physics_process(delta: float) -> void:
 	if PhysicsBubble.is_body_frozen(self):
 		var every: int = Niveles.TICKS[1]
 		if (Engine.get_physics_frames() + get_instance_id()) % every != 0:
-			global_position += linear_velocity * delta
+			global_position -= global_transform.basis.z * forward_speed * delta
 			return
 		delta *= every
 	drivetrain.update(_throttle, forward_speed, delta)
@@ -189,7 +189,7 @@ func _update_state(delta: float) -> void:
 		var collider = _sensor_center.get_collider()
 		if collider and (collider.is_in_group("player") or collider.is_in_group("pedestrians")
 				or collider.is_in_group("vehicles")):
-			var room := global_position.distance_to(_sensor_center.get_collision_point()) \
+			var room: float = global_position.distance_to(_sensor_center.get_collision_point()) \
 				- route.half_length - SENSOR_GAP
 			ai_target_speed = minf(ai_target_speed, sqrt(2.0 * LaneRoute.BRAKE * maxf(room, 0.0)))
 	_braking = _state == "drive" and ai_target_speed < linear_velocity.length() - 1.0
@@ -210,7 +210,7 @@ func _drive_normal(forward_speed: float, delta: float) -> void:
 	var speed_error := ai_target_speed - forward_speed
 	_throttle = clampf(speed_error * 0.08, 0.0, 1.0) if ai_target_speed > 0.2 else 0.0
 	if _throttle > 0.0:
-		# Jolt empuja +Z con fuerza positiva; se niega para avanzar hacia -Z.
+		# Jolt empuja +Z con fuerza positiva, se niega para avanzar hacia -Z.
 		engine_force = -VehicleMotion.engine_force(drivetrain, wheel_radius, engine_factor, max_engine_force)
 	elif speed_error < -0.5:
 		brake_force = clampf(-speed_error * 0.03 * mass, PARK_BRAKE * 0.1, max_brake_force)
@@ -265,5 +265,5 @@ func speed_kmh() -> float:
 
 func take_damage(_amount: float, _impulse: Vector3 = Vector3.ZERO,
 		_from_player: bool = false) -> void:
-	# El daño real lo gestiona VehicleHealth; aquí solo reacciona al pánico.
+	# El daño real lo gestiona VehicleHealth, aquí solo reacciona al pánico.
 	trigger_panic()

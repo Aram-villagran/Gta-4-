@@ -109,7 +109,7 @@ func add_crime(crime_type: String, model_id := "") -> void:
 		add_police_hit()
 		return
 	var delta := ThreatRules.crime_delta(crime_type)
-	# El robo escala por el valor del modelo; sin modelo queda la base 10.0.
+	# El robo escala por el valor del modelo, sin modelo queda la base 10.0.
 	if not model_id.is_empty() \
 			and (crime_type == "vehicle_stolen" or crime_type == "car_theft"):
 		delta *= DistrictEconomy.alert_multiplier(model_id)
@@ -199,7 +199,7 @@ func threat_state() -> String:
 	return _state
 
 
-## Segundos desde el último avistamiento; el HUD lo usa para "OCULTO".
+## Segundos desde el último avistamiento, el HUD lo usa para "OCULTO".
 func unseen_for() -> float:
 	return _time - _last_seen_time
 
@@ -228,7 +228,7 @@ func _apply_delta(delta: float, pos: Vector3) -> void:
 	_sync()
 
 
-## Recalcula estrellas y estado; emite solo lo que cambia.
+## Recalcula estrellas y estado, emite solo lo que cambia.
 func _sync() -> void:
 	threat = ThreatRules.clamp_threat(threat)
 	var level := Dispatch.threat_to_dispatch_code(threat, stars)
@@ -238,6 +238,9 @@ func _sync() -> void:
 		GlobalSignals.emit_threat_state_changed(_state)
 	if level == stars:
 		return
+	# Un centro viejo mandaría a las patrullas a otra parte del corredor.
+	if stars == 0 and _search_center.distance_to(_player_pos()) > 300.0:
+		_search_center = _player_pos()
 	stars = level
 	GlobalSignals.emit_wanted_level_changed(stars)
 

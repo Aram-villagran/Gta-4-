@@ -1,7 +1,7 @@
 extends SceneTree
 ## Hornea el corredor completo a assets/corridor. Una celda por cuadro, en ventana:
 ##   godot --path liberty_godot --resolution 640x360 --script res://tools/bake_corridor.gd -- [--rows=-28,25]
-## Con --rows solo rehace esas filas; world.res se rehace siempre salvo con --cells-only.
+## Con --rows solo rehace esas filas, world.res se rehace siempre salvo con --cells-only.
 
 const Forge := preload("res://scripts/corridor/mesh_forge.gd")
 const Map := preload("res://scripts/corridor/corridor_map.gd")
@@ -65,7 +65,7 @@ func _bake_cell(cell: Vector2i) -> void:
 	_note(cell, 0, near.vertex_count(), NEAR_LIMIT)
 	_note(cell, 1, mid.vertex_count(), MID_LIMIT)
 	var pack := NearData.new()
-	pack.parts = Split.quarters(near, Map.cell_rect(cell).get_center())
+	pack.store(Split.quarters(near, Map.cell_rect(cell).get_center()))
 	_save(pack, "cells/n_%d_%d.res" % [cell.x, cell.y])
 	_save(Cells.data(cell, mid.commit()), "cells/c_%d_%d.res" % [cell.x, cell.y])
 

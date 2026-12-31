@@ -38,7 +38,7 @@ const LOOK_IDLE := 1.2
 ## medio segundo. Vuelve interpolado, nunca de golpe.
 const LOOK_RETURN := 6.0
 ## Retroceso de 2.º orden (weapon_ballistics.gd): grados de pico -> rad/s de
-## impulso; el desvío lateral alterna de lado y vale el 15 % del vertical.
+## impulso, el desvío lateral alterna de lado y vale el 15 % del vertical.
 const RECOIL_KICK := 36.0
 const RECOIL_YAW_SHARE := 0.15
 const FOV_BASE := 68.0
@@ -132,7 +132,7 @@ func _apply_mode() -> void:
 	rotation = Vector3(_pitch, _yaw + _look_yaw, 0.0)
 
 
-## Ratón vertical → pitch. Mover arriba mira arriba; al apuntar va a la mitad.
+## Ratón vertical → pitch. Mover arriba mira arriba, al apuntar va a la mitad.
 func look_vertical(pixels: float) -> void:
 	var limit := _pitch_limit()
 	_pitch_target = clampf(_pitch_target - pixels * MouseLook.sensitivity(),

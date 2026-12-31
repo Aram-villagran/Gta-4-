@@ -1,30 +1,21 @@
 extends Node3D
-## Club Nocturno "The Triangle": interior interactivo con pista de baile,
-## barra, NPCs bailando y zona VIP para restaurar salud/chaleco o bajar estrella.
-## Se instancia como escena separada; el GameManager la muestra/oculta al entrar/salir.
+## Interior de The Triangle: bar con pista de baile, barra y salón de mesas. Se instancia
+## como escena aparte, el GameManager la muestra al entrar y la duerme al salir.
 
 const ClubMusic := preload("res://scripts/interior/club_music.gd")
-const ClubStage := preload("res://scripts/interior/club_stage.gd")
-const ClubVip := preload("res://scripts/interior/club_vip.gd")
-const ClubInteractions := preload("res://scripts/interior/club_interactions.gd")
 const TriangleLayout := preload("res://scripts/world/the_triangle_layout.gd")
 const TriangleCast := preload("res://scripts/world/the_triangle_cast.gd")
 const TriangleZone := preload("res://scripts/world/the_triangle_zone.gd")
 const TriangleInteract := preload("res://scripts/world/the_triangle_interact.gd")
 
-const VIP_PRIVATE_COST := 100
 const INTERACT_RANGE := 3.0
 
 var _player_ref = null
 var _bar_position := Vector3(-12.0, 0.0, -8.0)
-var _vip_position := Vector3(12.0, 0.0, -8.0)
 var _exit_position := Vector3(0.0, 0.0, 12.0)
 var _prompt := ""
 var _near_station := ""
 var _music: Node = null
-var _stage: Node = null
-var _vip: Node = null
-var _interactions: Node = null
 var _triangle: Node = null
 
 @onready var _hud_prompt = null
@@ -32,16 +23,9 @@ var _triangle: Node = null
 
 func _ready() -> void:
 	_build_interior()
-	_stage = ClubStage.new()
-	add_child(_stage)
-	_vip = ClubVip.new()
-	add_child(_vip)
 	_music = ClubMusic.new()
 	_music.name = "ClubMusic"
 	add_child(_music)
-	_interactions = ClubInteractions.new()
-	_interactions.name = "ClubInteractions"
-	add_child(_interactions)
 	_build_triangle()
 
 
@@ -52,10 +36,6 @@ func set_music_active(value: bool) -> void:
 
 func setup(player) -> void:
 	_player_ref = player
-	if _vip != null:
-		_vip.setup_player(player)
-	if _interactions != null:
-		_interactions.setup(self, player)
 	var scene := get_tree().current_scene
 	if scene != null:
 		_hud_prompt = scene.get_node_or_null("HUD")
@@ -73,7 +53,7 @@ func _process(_delta: float) -> void:
 	_near_station = ""
 	_prompt = ""
 
-	# Barra y privados los decide The Triangle (desarmado y con fiesta).
+	# La barra la decide The Triangle (desarmado y con fiesta).
 	_near_station = _triangle.station(to_local(p))
 	_prompt = _triangle.prompt()
 	if _near_station == "" and p.distance_to(_station_world(_exit_position)) < INTERACT_RANGE:
@@ -94,8 +74,6 @@ func interact() -> void:
 	match _near_station:
 		"bar":
 			_triangle.order_drink()
-		"private":
-			_triangle.toggle_private()
 		"exit":
 			GlobalSignals.emit_exit_interior()
 
@@ -104,40 +82,21 @@ func get_near_station() -> String:
 	return _near_station
 
 
-func has_money(amount: int) -> bool:
-	return GlobalMoney != null and GlobalMoney.money >= amount
-
-
-func _spend(amount: int) -> void:
-	if GlobalMoney != null:
-		GlobalMoney.spend(amount)
-
-
 func _build_interior() -> void:
-	# Suelo
-	var floor_body := StaticBody3D.new()
-	floor_body.name = "Floor"
-	var floor_mesh := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(40, 0.4, 30)
-	mesh.material = PbrMaterials.concrete()
-	floor_mesh.mesh = mesh
-	floor_body.add_child(floor_mesh)
-	var floor_col := CollisionShape3D.new()
-	var floor_shape := BoxShape3D.new()
-	floor_shape.size = mesh.size
-	floor_col.shape = floor_shape
-	floor_body.add_child(floor_col)
-	floor_body.position = Vector3(0, -0.2, 0)
-	add_child(floor_body)
+	_add_box("Floor", Vector3(40, 0.4, 30), Vector3(0, -0.2, 0), PbrMaterials.concrete())
+	for wall: Array in [[Vector3(0, 4, -15), Vector3(40, 8, 0.5)],
+			[Vector3(0, 4, 15), Vector3(40, 8, 0.5)],
+			[Vector3(-20, 4, 0), Vector3(0.5, 8, 30)], [Vector3(20, 4, 0), Vector3(0.5, 8, 30)]]:
+		_add_box("Wall", wall[1], wall[0], PbrMaterials.plaster())
+	_build_dance_floor()
+	_add_box("BarCounter", Vector3(8, 1.1, 1.5), Vector3(-12, 0.55, -8), PbrMaterials.wood())
+	_add_neon_sign("Bar", Vector3(-12, 3.0, -8.5), Color(1, 0.6, 0.3))
+	_add_box("LoungePlatform", Vector3(8, 0.3, 6), Vector3(12, 0.15, -8), PbrMaterials.concrete())
+	_add_neon_sign("Salón", Vector3(12, 3.0, -8.5), Color(1, 0.8, 0.2))
+	_add_neon_sign("Salida", Vector3(0, 3.0, 14), Color(0.2, 1, 0.3))
 
-	# Paredes (4)
-	_add_wall(Vector3(0, 4, -15), Vector3(40, 8, 0.5))
-	_add_wall(Vector3(0, 4, 15), Vector3(40, 8, 0.5))
-	_add_wall(Vector3(-20, 4, 0), Vector3(0.5, 8, 30))
-	_add_wall(Vector3(20, 4, 0), Vector3(0.5, 8, 30))
 
-	# Pista de baile (discoteca iluminada)
+func _build_dance_floor() -> void:
 	var dance_floor := MeshInstance3D.new()
 	var dance_mesh := BoxMesh.new()
 	dance_mesh.size = Vector3(16, 0.05, 10)
@@ -150,47 +109,15 @@ func _build_interior() -> void:
 	dance_floor.mesh = dance_mesh
 	dance_floor.position = Vector3(0, 0.03, 2)
 	add_child(dance_floor)
-
-	# Luces de discoteca
-	for i in 4:
+	var colors := [Color(1, 0.2, 0.6), Color(0.2, 0.6, 1), Color(1, 0.8, 0.2), Color(0.6, 0.2, 1)]
+	for i in colors.size():
 		var light := OmniLight3D.new()
-		var colors := [Color(1, 0.2, 0.6), Color(0.2, 0.6, 1), Color(1, 0.8, 0.2), Color(0.6, 0.2, 1)]
 		light.light_color = colors[i]
 		light.light_energy = 3.0
 		light.omni_range = 14.0
 		light.position = Vector3(-6 + i * 4, 5, 2)
 		light.shadow_enabled = false
 		add_child(light)
-
-	# Barra
-	_add_box("BarCounter", Vector3(8, 1.1, 1.5), Vector3(-12, 0.55, -8),
-		PbrMaterials.wood())
-	_add_neon_sign("Bar", Vector3(-12, 3.0, -8.5), Color(1, 0.4, 0.7))
-
-	# Zona VIP (separada visualmente)
-	_add_box("VIPPlatform", Vector3(8, 0.3, 6), Vector3(12, 0.15, -8),
-		PbrMaterials.concrete())
-	_add_neon_sign("VIP", Vector3(12, 3.0, -8.5), Color(1, 0.8, 0.2))
-
-	# Salida
-	_add_neon_sign("EXIT", Vector3(0, 3.0, 14), Color(0.2, 1, 0.3))
-
-
-func _add_wall(position3: Vector3, size: Vector3) -> void:
-	var body := StaticBody3D.new()
-	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	box.material = PbrMaterials.plaster()
-	mesh.mesh = box
-	body.add_child(mesh)
-	var col := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = size
-	col.shape = shape
-	body.add_child(col)
-	body.position = position3
-	add_child(body)
 
 
 func _add_box(box_name: String, size: Vector3, position3: Vector3,
@@ -239,25 +166,17 @@ func _build_triangle() -> void:
 	layout.build()
 	var cast := TriangleCast.new()
 	add_child(cast)
-	cast.build(_stage, _vip)
+	cast.build()
 	var zone := TriangleZone.new()
 	add_child(zone)
-	zone.setup(self, cast, layout, _stage)
+	zone.setup(self, cast, layout)
 	_triangle = TriangleInteract.new()
 	add_child(_triangle)
-	_triangle.setup(self, zone, cast, _vip, layout.zone("Bar"))
+	_triangle.setup(self, zone, cast, layout.zone("Bar"))
 
 
 func get_exit_position() -> Vector3:
 	return _exit_position
-
-
-func get_stage() -> Node:
-	return _stage
-
-
-func get_vip() -> Node:
-	return _vip
 
 
 func get_triangle_interact() -> Node:

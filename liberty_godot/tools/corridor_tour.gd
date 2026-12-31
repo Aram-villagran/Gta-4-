@@ -3,6 +3,7 @@ extends SceneTree
 ##   godot --path liberty_godot --resolution 1920x1080 --disable-vsync --script res://tools/corridor_tour.gd \
 ##     -- --out=C:/ruta/prefijo [--only=nombre,nombre] [--drive]
 ## Con --drive mide además los tirones del streaming recorriendo 2 km a 60 m/s.
+## Con --solo retira tráfico, gente, policía y emergencias: queda el costo del mundo.
 
 const SCENE := "res://scenes/world/corridor.tscn"
 ## Nombre -> posición, mirada y si es de noche.
@@ -19,6 +20,9 @@ const STOPS: Dictionary[String, Array] = {
 	"noche_armas": [Vector3(20.0, 1.85, 5470.0), Vector3(45.0, 6.0, 5380.0), true],
 	"noche_el_paso": [Vector3(6.0, 1.85, -5290.0), Vector3(12.0, 18.0, -5450.0), true],
 }
+## Lo que se queda con --solo.
+const WORLD: Array[StringName] = [&"WorldEnvironment", &"Sun", &"Moon", &"ClubEntrance", &"Player",
+	&"SedanA", &"CameraRig", &"HUD", &"CityStreaming"]
 const WARM := 45
 const SAMPLE := 60
 const DAY_TIME := 80.0
@@ -27,6 +31,7 @@ const NIGHT_TIME := 330.0
 var _out := "user://tour"
 var _names: Array[String] = []
 var _drive := false
+var _solo := false
 
 
 func _initialize() -> void:
@@ -38,6 +43,8 @@ func _initialize() -> void:
 			_names.assign(arg.trim_prefix("--only=").split(","))
 		elif arg == "--drive":
 			_drive = true
+		elif arg == "--solo":
+			_solo = true
 	_run()
 
 
@@ -48,6 +55,10 @@ func _run() -> void:
 	await process_frame
 	var stream := current_scene.get_node("CityStreaming")
 	print("ARRANQUE %d ms, %d celdas cercanas" % [Time.get_ticks_msec() - started, stream.loaded_chunk_count()])
+	if _solo:
+		for node in current_scene.get_children():
+			if not WORLD.has(node.name):
+				node.free()
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	var camera := Camera3D.new()
 	camera.fov = 68.0
@@ -115,6 +126,8 @@ func _drive_along(camera: Camera3D, stream: Node) -> void:
 		var step := (now - last) / 1.0e6
 		last = now
 		times.append(step * 1000.0)
+		if step > 0.0166:
+			print("TIRÓN %.1f ms en z %.0f" % [step * 1000.0, z])
 		z -= 60.0 * minf(step, 0.05)
 		camera.look_at_from_position(Vector3(4.0, 1.6, z), Vector3(4.0, 3.0, z - 50.0))
 		var cell: Vector2i = stream.center_chunk()

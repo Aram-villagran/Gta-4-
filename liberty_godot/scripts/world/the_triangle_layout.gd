@@ -1,11 +1,11 @@
 extends Node3D
 ## Decorado interior de The Triangle en cuatro zonas: acceso (cordones,
 ## guardarropa y rótulo), barra (estante con botellas y vasos en MultiMesh,
-## taburetes), pista con cabina de DJ y zona de privados. Materiales y mallas
+## taburetes), pista con cabina de DJ y salón de mesas. Materiales y mallas
 ## compartidos, sin sombras y con solo dos luces propias (shadow_enabled = false).
 ## Es estático: dormido solo se oculta.
 
-const ZONES: Array[String] = ["Access", "Bar", "DanceFloor", "Privates"]
+const ZONES: Array[String] = ["Access", "Bar", "DanceFloor", "Lounge"]
 const BOTTLE_ROWS: Array[float] = [1.02, 1.72, 2.42]
 const BOTTLES_PER_ROW := 16
 const GLASSES := 12
@@ -32,7 +32,7 @@ func build() -> void:
 	_build_access(_zones["Access"])
 	_build_bar(_zones["Bar"])
 	_build_dance(_zones["DanceFloor"])
-	_build_privates(_zones["Privates"])
+	_build_lounge(_zones["Lounge"])
 
 
 ## Acceso: alfombra, pasillo de cordones, guardarropa y rótulo de la casa.
@@ -55,35 +55,18 @@ func _build_bar(zone: Node3D) -> void:
 	for y in BOTTLE_ROWS:
 		_box(zone, "", Vector3(7.6, 0.04, 0.42), Vector3(-12.0, y - 0.02, -11.45), _mat("neon_amber"))
 	_box(zone, "", Vector3(8.0, 0.05, 1.6), Vector3(-12.0, 1.125, -8.0), _mat("gold"))
-	var bottle := CylinderMesh.new()
-	bottle.top_radius = 0.025
-	bottle.bottom_radius = 0.05
-	bottle.height = 0.3
-	bottle.radial_segments = 8
-	bottle.rings = 1
-	bottle.material = _mat("glass")
+	var bottle := _tube(0.025, 0.05, 0.3, "glass")
 	var spots := PackedVector3Array()
 	for y in BOTTLE_ROWS:
 		for i in BOTTLES_PER_ROW:
 			spots.append(Vector3(-15.5 + i * 0.47, y + 0.15, -11.45))
 	_bottles = _instanced(zone, "Bottles", bottle, spots, true)
-	var glass := CylinderMesh.new()
-	glass.top_radius = 0.045
-	glass.bottom_radius = 0.035
-	glass.height = 0.12
-	glass.radial_segments = 8
-	glass.rings = 1
-	glass.material = _mat("glass")
+	var glass := _tube(0.045, 0.035, 0.12, "glass")
 	spots = PackedVector3Array()
 	for i in GLASSES:
 		spots.append(Vector3(-15.3 + i * 0.58, 1.21, -7.55 + 0.1 * float(i % 2)))
 	_glasses = _instanced(zone, "Glasses", glass, spots, false)
-	var stool := CylinderMesh.new()
-	stool.top_radius = 0.22
-	stool.bottom_radius = 0.12
-	stool.height = 0.76
-	stool.radial_segments = 10
-	stool.material = _mat("chrome")
+	var stool := _tube(0.22, 0.12, 0.76, "chrome")
 	spots = PackedVector3Array([Vector3(-15.4, 0.38, -6.7), Vector3(-12.9, 0.38, -6.7),
 		Vector3(-10.5, 0.38, -6.7), Vector3(-8.6, 0.38, -6.7)])
 	_instanced(zone, "Stools", stool, spots, false)
@@ -105,12 +88,7 @@ func _build_dance(zone: Node3D) -> void:
 	_box(zone, "", Vector3(0.06, 0.08, 2.8), Vector3(-9.13, 1.0, 3.0), _mat("neon_cyan"))
 	for z in [2.35, 3.65]:
 		var deck := MeshInstance3D.new()
-		var platter := CylinderMesh.new()
-		platter.top_radius = 0.2
-		platter.bottom_radius = 0.2
-		platter.height = 0.04
-		platter.material = _mat("chrome")
-		deck.mesh = platter
+		deck.mesh = _tube(0.2, 0.2, 0.04, "chrome")
 		deck.position = Vector3(-9.6, 1.47, z)
 		_quiet(deck)
 		zone.add_child(deck)
@@ -122,8 +100,8 @@ func _build_dance(zone: Node3D) -> void:
 	_light(zone, Vector3(-9.4, 3.2, 3.0), Color(0.3, 0.9, 1.0), 6.5)
 
 
-## Privados: cordón con paso central, mesas de cóctel y rótulo.
-func _build_privates(zone: Node3D) -> void:
+## Salón: cordón con paso central y mesas de cóctel.
+func _build_lounge(zone: Node3D) -> void:
 	for x in [8.4, 11.0, 13.0, 15.6]:
 		_post(zone, Vector3(x, 0.3, -4.8))
 	for x in [9.7, 14.3]:
@@ -131,19 +109,23 @@ func _build_privates(zone: Node3D) -> void:
 	for x in [9.6, 14.4]:
 		_box(zone, "CocktailTable", Vector3(0.7, 0.05, 0.7), Vector3(x, 0.85, -7.0), _mat("gold"))
 		_box(zone, "", Vector3(0.08, 0.55, 0.08), Vector3(x, 0.575, -7.0), _mat("chrome"))
-	_sign(zone, "PRIVADOS", Vector3(12.0, 3.7, -11.0), Color(1.0, 0.3, 0.75), 72, 0.0)
+
+
+func _tube(top: float, bottom: float, height: float, material: String) -> CylinderMesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = top
+	mesh.bottom_radius = bottom
+	mesh.height = height
+	mesh.radial_segments = 10
+	mesh.rings = 1
+	mesh.material = _mat(material)
+	return mesh
 
 
 func _post(zone: Node3D, base: Vector3) -> void:
 	var post := MeshInstance3D.new()
 	if not _shared.has("post"):
-		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.035
-		mesh.bottom_radius = 0.05
-		mesh.height = 0.95
-		mesh.radial_segments = 8
-		mesh.material = _mat("gold")
-		_shared["post"] = mesh
+		_shared["post"] = _tube(0.035, 0.05, 0.95, "gold")
 	post.mesh = _shared["post"]
 	post.position = base + Vector3(0.0, 0.475, 0.0)
 	_quiet(post)
@@ -179,7 +161,7 @@ func _solid(zone: Node3D, body_name: String, size: Vector3, at: Vector3,
 	_box(body, "", size, Vector3.ZERO, material)
 
 
-## Un único draw call para todas las copias; color por instancia opcional.
+## Un único draw call para todas las copias, color por instancia opcional.
 func _instanced(zone: Node3D, node_name: String, mesh: Mesh, spots: PackedVector3Array,
 		tinted: bool) -> MultiMeshInstance3D:
 	var multi := MultiMesh.new()
@@ -235,14 +217,12 @@ static func _mat(key: String) -> Material:
 	match key:
 		"wood": material = PbrMaterials.wood()
 		"metal": material = PbrMaterials.metal()
-		"velvet": material.albedo_color = Color(0.42, 0.03, 0.08); material.roughness = 0.9
-		"gold": material.albedo_color = Color(0.72, 0.55, 0.16); material.metallic = 0.9; material.roughness = 0.25
-		"chrome": material.albedo_color = Color(0.8, 0.8, 0.86); material.metallic = 0.95; material.roughness = 0.12
+		"velvet": _tone(material, Color(0.42, 0.03, 0.08), 0.0, 0.9)
+		"gold": _tone(material, Color(0.72, 0.55, 0.16), 0.9, 0.25)
+		"chrome": _tone(material, Color(0.8, 0.8, 0.86), 0.95, 0.12)
 		"glass":
 			material.vertex_color_use_as_albedo = true
-			material.albedo_color = Color(0.9, 0.95, 1.0)
-			material.roughness = 0.08
-			material.metallic = 0.35
+			_tone(material, Color(0.9, 0.95, 1.0), 0.35, 0.08)
 		"tile":
 			material.vertex_color_use_as_albedo = true
 			material.emission_enabled = true
@@ -259,6 +239,12 @@ static func _mat(key: String) -> Material:
 			material.emission_energy_multiplier = 3.0
 	_shared[key] = material
 	return material
+
+
+static func _tone(material: StandardMaterial3D, color: Color, metal: float, rough: float) -> void:
+	material.albedo_color = color
+	material.metallic = metal
+	material.roughness = rough
 
 
 func set_awake(awake: bool) -> void:

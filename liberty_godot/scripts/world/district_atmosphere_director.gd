@@ -1,5 +1,5 @@
 extends Node3D
-## Atmósfera por barrio: niebla, luz ambiental y tono según el barrio y la hora, y
+## Atmósfera por sector: niebla, luz ambiental y tono según el sector y la hora, y
 ## las partículas de ambient_particles.gd. Un Timer da el paso, no hay trabajo por
 ## cuadro. El entorno lo escribe DayNight: aquí solo salen factores que cambian a
 ## velocidad limitada, así que cruzar de barrio, o zigzaguear en la frontera, nunca
@@ -15,27 +15,32 @@ const SCAN_SECONDS := 0.5
 ## Cambio máximo de cualquier factor por segundo: el mayor salto entre barrios
 ## tarda unos 5 s.
 const MOOD_RATE := 0.16
-## Por debajo de esta altura solo hay túnel e interiores (y -200).
-const UNDERGROUND_Y := -2.0
+## Por debajo solo hay subsuelo e interiores. El cauce y la presa quedan arriba.
+const UNDERGROUND_Y := -20.0
 const ROOF_REACH := 8.0
 
 ## Factores sobre los valores de DayNight. `fog` es (día, noche) y de noche no pasa
-## de 1,3 para que se siga viendo la calle. `light` nunca baja de 1.
-const NEUTRAL := {"fog": Vector2.ONE, "light": 1.0, "day": Vector3.ONE, "night": Vector3.ONE}
+## de 1,3 para que se siga viendo la calle. `light` nunca baja de 1. `air` es el
+## ambiente de ambient_particles.gd.
+const NEUTRAL := {"fog": Vector2.ONE, "light": 1.0, "day": Vector3.ONE,
+	"night": Vector3.ONE, "air": &""}
 const MOODS := {
-	&"centro": {"fog": Vector2(1.0, 1.0), "light": 1.0,
-		"day": Vector3(1.0, 1.0, 1.0), "night": Vector3(1.10, 0.98, 0.94)},
-	&"residencial": {"fog": Vector2(0.7, 0.8), "light": 1.08,
-		"day": Vector3(1.04, 1.0, 0.92), "night": Vector3(0.94, 0.98, 1.06)},
-	&"industrial": {"fog": Vector2(1.7, 1.25), "light": 1.0,
-		"day": Vector3(1.08, 0.97, 0.80), "night": Vector3(1.18, 0.96, 0.72)},
-	&"puerto": {"fog": Vector2(1.6, 1.3), "light": 1.04,
-		"day": Vector3(0.86, 1.0, 1.08), "night": Vector3(0.80, 1.0, 1.12)},
+	# Altiplano: aire seco y limpio, luz un poco cálida sobre la cantera.
+	&"chihuahua": {"fog": Vector2(0.8, 0.9), "light": 1.04, "air": &"",
+		"day": Vector3(1.03, 1.0, 0.95), "night": Vector3(1.06, 0.99, 0.95)},
+	# Desierto: polvo en el aire de día, noche fría y despejada.
+	&"carretera": {"fog": Vector2(1.3, 0.8), "light": 1.06, "air": &"industrial",
+		"day": Vector3(1.07, 0.99, 0.86), "night": Vector3(0.92, 0.98, 1.08)},
+	# Bruma de ciudad grande, más densa y ámbar de noche.
+	&"juarez": {"fog": Vector2(1.5, 1.25), "light": 1.0, "air": &"",
+		"day": Vector3(1.05, 0.98, 0.88), "night": Vector3(1.14, 0.97, 0.82)},
+	&"el_paso": {"fog": Vector2(1.1, 1.1), "light": 1.02, "air": &"",
+		"day": Vector3(1.01, 1.0, 0.97), "night": Vector3(0.97, 0.99, 1.05)},
 }
 
-## Nombre de cada barrio en MexicanAtmosphereSolver, que tiñe el crepúsculo.
-const DISTRICTS := {&"centro": "Centro", &"residencial": "Residencial",
-	&"industrial": "Industrial", &"puerto": "Puerto"}
+## Tinte de crepúsculo de cada sector en MexicanAtmosphereSolver.
+const DISTRICTS := {&"chihuahua": "Centro", &"carretera": "Residencial",
+	&"juarez": "Industrial", &"el_paso": "Centro"}
 
 var _fog := 1.0
 var _light := 1.0
@@ -80,14 +85,15 @@ func tick(delta: float) -> void:
 	if at.y > UNDERGROUND_Y and not _storming():
 		zone = CityConfig.neighborhood_at(at)
 	DayNight.district = DISTRICTS.get(zone, "Centro")
-	_blend_mood(MOODS.get(zone, NEUTRAL), delta)
+	var mood: Dictionary = MOODS.get(zone, NEUTRAL)
+	_blend_mood(mood, delta)
 	var visible_air := Presets.current != Presets.IDS[0]
 	_scan_left -= delta
 	if _scan_left <= 0.0:
 		_scan_left = SCAN_SECONDS
 		_covered = _has_roof(at)
 		_particles.serve(at, get_tree().get_nodes_in_group(&"food_stands"), visible_air)
-	_particles.step(at, zone if visible_air and not _covered else &"",
+	_particles.step(at, mood["air"] if visible_air and not _covered else &"",
 		DayNight.night_factor, delta)
 
 

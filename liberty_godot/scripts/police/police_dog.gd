@@ -34,7 +34,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_lifetime -= delta
 	if _lifetime <= 0.0:
-		queue_free()
+		_leave()
 		return
 	_bite_timer = maxf(_bite_timer - delta, 0.0)
 
@@ -52,12 +52,23 @@ func _physics_process(delta: float) -> void:
 			rotation.y = lerp_angle(rotation.y, yaw,
 				clampf(TURN_RATE * delta, 0.0, 1.0))
 
-	# Velocidad horizontal suavizada para que el giro no sea instantáneo.
+	_run(desired, delta)
+	if target_distance < BITE_RANGE and _bite_timer <= 0.0:
+		bite()
+
+
+func _leave() -> void:
+	queue_free()
+
+
+## Velocidad horizontal suavizada para que el giro no sea instantáneo.
+func _run(desired: Vector3, delta: float) -> void:
 	var blend := clampf(ACCEL_RATE * delta, 0.0, 1.0)
 	velocity.x = lerp(velocity.x, desired.x, blend)
 	velocity.z = lerp(velocity.z, desired.z, blend)
-	# La bahía no tiene suelo: el perro se queda en el borde del muelle.
-	if CityConfig.over_water(global_position + velocity * delta, 0.5):
+	# El perro no se mete al río ni a los canales.
+	var ahead := global_position + velocity * delta
+	if CityConfig.over_water(ahead, 0.5):
 		velocity.x = 0.0
 		velocity.z = 0.0
 	if is_on_floor():
@@ -65,9 +76,6 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
-
-	if target_distance < BITE_RANGE and _bite_timer <= 0.0:
-		bite()
 
 
 func bite() -> bool:

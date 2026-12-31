@@ -2,7 +2,7 @@ extends Node3D
 ## Perchero-armario del piso franco: un armario de madera con espejo, dos
 ## puertas batientes y un perchero lateral. Al pulsar E pasa al siguiente
 ## aspecto del jugador y devuelve su nombre. La personalización vive en el
-## propio jugador ("PlayerCustomization"); si aún no existe, este módulo la
+## propio jugador ("PlayerCustomization"), si aún no existe, este módulo la
 ## crea al primer uso para no depender de otro cableado.
 
 const Customization := preload("res://scripts/player/player_customization.gd")

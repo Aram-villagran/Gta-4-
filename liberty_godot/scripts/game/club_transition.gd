@@ -1,6 +1,7 @@
 extends RefCounted
 ## Transición de entrada y salida del club nocturno The Triangle.
 
+const GroundGate := preload("res://scripts/world/ground_gate.gd")
 const CLUB_BUILD_Y := -200.0
 
 
@@ -9,7 +10,8 @@ static func enter(host: Node3D, club_scene: PackedScene, existing_club: Node3D,
 	var club := existing_club
 	if club == null:
 		club = club_scene.instantiate() as Node3D
-		club.position = Vector3(0.0, CLUB_BUILD_Y, 0.0)
+		# Bajo la propia puerta: así la calle sigue cargada mientras se está dentro.
+		club.position = Vector3(player.global_position.x, CLUB_BUILD_Y, player.global_position.z)
 		host.add_child(club)
 		club.call("setup", player)
 		club.set_process(false)
@@ -26,12 +28,18 @@ static func enter(host: Node3D, club_scene: PackedScene, existing_club: Node3D,
 	return club
 
 
-static func exit(club: Node3D, player: Node3D, return_pos: Vector3,
-		hud: Node) -> void:
+## Duerme el interior y avisa que ya no se está dentro.
+static func close(club: Node3D) -> void:
 	if club != null:
 		club.set_process(false)
 		club.call("set_music_active", false)
+	GlobalSignals.emit_exit_interior()
+
+
+static func exit(club: Node3D, player: Node3D, return_pos: Vector3,
+		hud: Node) -> void:
+	close(club)
+	GroundGate.solid(player.get_tree(), return_pos)
 	player.global_position = return_pos
 	player.set(&"velocity", Vector3.ZERO)
-	GlobalSignals.emit_exit_interior()
 	hud.call("set_prompt", "")

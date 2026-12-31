@@ -10,11 +10,9 @@ extends "res://scripts/pedestrian/pedestrian_ai.gd"
 ## (witness_system.gd y human_shield.gd solo miran ese grupo), ampliarlo allí si
 ## el jugador lo echa en falta.
 
-const CityConfig := preload("res://scripts/world/city_config.gd")
 const SpotProps := preload("res://scripts/pedestrian/npc_spot_props.gd")
 const RigLod := preload("res://scripts/visual/rig_lod.gd")
 const GROUP := &"npc_figurants"
-const FOOT_TO_CENTER := 0.92
 const EAT_CLIP := &"Idle_Torch"
 const TURN_RATE := 6.0
 ## Segundos que se deja en el suelo a un inconsciente para que llegue la ambulancia.
@@ -22,7 +20,6 @@ const DOWN_TIME := 40.0
 
 var posed := false
 var _yaw := 0.0
-var _buried := false
 var _down_until := 0
 var _meal: Node3D = null
 var _clips: AnimationPlayer = null
@@ -50,19 +47,10 @@ func _physics_process(delta: float) -> void:
 ## Ocupa un puesto: `at` en el suelo, mirando a `look`, con un clip en bucle.
 func take_post(at: Vector3, look: Vector3, clip: StringName) -> void:
 	_leave_post()
-	_enable_character_mode()
-	_mesh_instance.rotation.x = 0.0
-	_state = "walk"
-	_state_timer = 0.0
-	_health = HEALTH
-	_active = true
-	_buried = false
-	velocity = Vector3.ZERO
+	_restore()
 	visible = true
 	_player_ref = get_tree().get_first_node_in_group(&"player")
 	global_position = at + Vector3.UP * FOOT_TO_CENTER
-	var block := CityConfig.chunk_at(at)
-	_wander_center = CityConfig.block_center(block.x, block.y)  # al huir no cruza la ciudad
 	_yaw = atan2(at.x - look.x, at.z - look.z)
 	rotation.y = _yaw
 	NpcAppearance.refresh_district(self)
@@ -101,11 +89,6 @@ func knock_down(impulse: Vector3 = Vector3.ZERO, by_player: bool = false) -> voi
 func die(impulse: Vector3, from_player: bool) -> void:
 	_leave_post()
 	super(impulse, from_player)
-
-
-## Lo llama pedestrian_death.gd en lugar de liberar el nodo: el conjunto es fijo.
-func bury() -> void:
-	_buried = true
 
 
 func _start_flee() -> void:

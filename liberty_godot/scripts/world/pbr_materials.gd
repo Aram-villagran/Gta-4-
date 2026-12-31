@@ -6,7 +6,7 @@ extends RefCounted
 ## emisión. El mapeo es triplanar en espacio de mundo, así que estos materiales
 ## están pensados para geometría estática (edificios, suelo, mobiliario fijo).
 ## Todas comparten las mismas opciones de StandardMaterial3D, salvo las
-## fachadas, que añaden emisión; no se crea ningún shader propio por material.
+## fachadas, que añaden emisión, no se crea ningún shader propio por material.
 
 const _POLY := "res://assets/polyhaven/"
 const _AMBIENT := "res://assets/ambientcg/"
@@ -103,7 +103,7 @@ static func metal() -> StandardMaterial3D:
 		"metal_plate_02_rough_1k.jpg", 2.0, 0.85, Color(0.78, 0.80, 0.84))
 
 
-## Madera de grano fino; el mapa de color se llama _col_ y no _diff_.
+## Madera de grano fino, el mapa de color se llama _col_ y no _diff_.
 static func wood() -> StandardMaterial3D:
 	return _cached("wood", _POLY + "fine_grained_wood/",
 		"fine_grained_wood_col_1k.jpg", "fine_grained_wood_nor_gl_1k.jpg",
@@ -117,7 +117,7 @@ static func roof() -> StandardMaterial3D:
 		"metal_plate_02_rough_1k.jpg", 2.0, 0.85, Color(0.22, 0.23, 0.25))
 
 
-## Fachada con ventanas emisivas; 0 = Facade009, 1 = Facade012, 2 = Facade014.
+## Fachada con ventanas emisivas, 0 = Facade009, 1 = Facade012, 2 = Facade014.
 ## La emisión se registra en DayNight para que suba al anochecer, en la ola `wave`.
 static func facade(index: int, wave: int) -> StandardMaterial3D:
 	var slot := clampi(index, 0, FACADE_IDS.size() - 1)
@@ -126,14 +126,14 @@ static func facade(index: int, wave: int) -> StandardMaterial3D:
 		var id: String = FACADE_IDS[slot]
 		var dir := _AMBIENT + "Facade%s/Facade%s_1K-JPG_" % [id, id]
 		# Las fotos de ambientCG abarcan una crujía de ~30 m con ventanas de
-		# alrededor de un metro; mapearlas cada 8 m convertía las ventanas en
+		# alrededor de un metro, mapearlas cada 8 m convertía las ventanas en
 		# un microenrejado blanco.
 		var material := _textured(dir, "Color.jpg", "NormalGL.jpg",
 			"Roughness.jpg", FACADE_TILE_METERS, 0.0, Color.WHITE)
 		material.emission_enabled = true
 		material.emission_texture = load(dir + "Emission.jpg")
 		# Por defecto la emisión SUMA el color a la textura, y el blanco lavaba
-		# toda la fachada; en MULTIPLY solo brillan los píxeles de la textura.
+		# toda la fachada, en MULTIPLY solo brillan los píxeles de la textura.
 		material.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 		material.emission = Color.WHITE
 		material.emission_energy_multiplier = FACADE_EMISSION
@@ -172,7 +172,7 @@ static func concrete_uv(repeat := 2.0) -> StandardMaterial3D:
 ## Humedad del asfalto: 0 seco, 1 encharcado. Oscurece el albedo y baja la
 ## rugosidad multiplicando la textura. Al crearse el asfalto se guardan el
 ## color y la rugosidad base para poder volver al estado seco. `night` (0..1)
-## sube el especular para recoger farolas y faros; solo escribe si cambia.
+## sube el especular para recoger farolas y faros, solo escribe si cambia.
 static func set_wet(amount: float, night := 0.0) -> void:
 	var wet := clampf(amount, 0.0, 1.0)
 	var dark := clampf(night, 0.0, 1.0)

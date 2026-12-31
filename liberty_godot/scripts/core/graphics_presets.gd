@@ -1,46 +1,38 @@
 extends RefCounted
 ## Tabla de calidad gráfica y su persistencia en user://graphics.cfg.
-## "alta" reproduce los valores de project.godot y district_01.tscn (FSR 1.0 al
-## 75 % + SMAA, sol en 2 cortes a 55 m con filtro suave muy bajo). Objetivo: 75
-## FPS estables en iGPU AMD integrada sin perder legibilidad de carriles ni
-## vehículos. "media" y "baja" conservan todo el contenido visible y recortan
-## resolución interna, niebla volumétrica y sombras.
-## Medido en iGPU Ryzen 7730U a 720p: FSR 2.2 al 80 % cuesta ~6 ms de GPU más
-## que FSR 1.0 (19 frente a 13 ms), así que FSR 2.2 queda fuera de los presets.
+## "media" es el perfil de la gráfica integrada: conserva todo el contenido y recorta
+## resolución interna. "baja" quita además la oclusión de pantalla y un corte de sombra.
 
 const PATH := "user://graphics.cfg"
 const DEFAULT := "media"
 const IDS: Array[String] = ["baja", "media", "alta"]
 
-## scale = resolución interna que FSR 1.0 reescala; smaa = antialias de pantalla
-## (FSR 1.0 no lo trae); lod = umbral de malla; shadow_mode = cortes del sol/luna;
-## shadow_filter = filtro suave direccional (0 duro, 1 muy bajo). Sombras a 55 m y
-## filtro 1 ahorran ~0.9 y ~0.8 ms de GPU (A/B intercalado en la 7730U).
-## sun_angle = tamaño angular del sol/luna: mayor que 0 activa PCSS (más muestras de
-## sombra por píxel) y anula shadow_filter; 0 la desactiva y quita el disco solar.
-## A/B a 1920x1055: quitar SMAA -1.49 ms, scale 0.75->0.67 (píxeles x0.798)
-## -1.24 ms y niebla volumétrica 48³ -0.62 ms; juntos -3.32 ms -> p50 13.31 ms.
-## "media" pasa de 0.67 a 0.62 (píxeles x0.856) para acercar el p95 a 13.33 ms, y
-## "baja" a 0.58 para seguir siendo la más ligera. Sin A/B todavía.
+## scale = resolución interna (el HUD va siempre a la nativa), lod = umbral de malla,
+## shadow_mode = cortes del sol y la luna, shadow_filter = filtro suave (0 duro, 1 muy bajo),
+## sun_angle = tamaño angular del sol: mayor que 0 activa PCSS y anula shadow_filter.
+## aniso = filtrado anisotrópico de las texturas (4X a 2X ahorra 0.2 ms en la 7730U).
 const PRESETS := {
 	"baja": {
 		"scale": 0.55, "lod": 1.75, "volumetric": false, "fog": true, "glow": true,
 		"ssao": false, "ssil": false, "sdfgi": false, "fsr": false, "shadow_mode": 1,
 		"shadow_distance": 90.0, "shadow_filter": 1, "sun_angle": 0.0, "far": 14000.0,
+		"aniso": Viewport.ANISOTROPY_DISABLED,
 	},
-	# Gráfica integrada (Radeon Graphics del Ryzen 7 7730U): 6.2 ms de GPU a 1080p.
+	# Gráfica integrada (Radeon Graphics del Ryzen 7 7730U): 5.8 ms de GPU a 1080p.
 	# SSIL (+2.5 ms) y SDFGI (+1.6 a +4 ms) no caben: los suplen la oclusión horneada
 	# en vértices y la luz del cielo HDR.
 	"media": {
 		"scale": 0.60, "lod": 1.0, "volumetric": false, "fog": true, "glow": true,
 		"ssao": true, "ssil": false, "sdfgi": false, "fsr": false, "shadow_mode": 2,
 		"shadow_distance": 130.0, "shadow_filter": 1, "sun_angle": 0.0, "far": 14000.0,
+		"aniso": Viewport.ANISOTROPY_2X,
 	},
 	# Gráfica dedicada: todos los efectos.
 	"alta": {
 		"scale": 1.0, "lod": 1.0, "volumetric": true, "fog": true, "glow": true,
 		"ssao": true, "ssil": true, "sdfgi": true, "fsr": true, "shadow_mode": 2,
 		"shadow_distance": 130.0, "shadow_filter": 3, "sun_angle": 0.5, "far": 14000.0,
+		"aniso": Viewport.ANISOTROPY_8X,
 	},
 }
 
@@ -80,6 +72,7 @@ static func apply(tree: SceneTree, viewport: Viewport, id: String) -> void:
 		viewport.msaa_3d = Viewport.MSAA_DISABLED
 		viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 		viewport.use_taa = false
+		viewport.anisotropic_filtering_level = preset.aniso
 		viewport.mesh_lod_threshold = preset.lod
 		var camera := viewport.get_camera_3d()
 		if camera != null:

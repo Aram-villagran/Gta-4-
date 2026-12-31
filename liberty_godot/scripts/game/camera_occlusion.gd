@@ -2,16 +2,16 @@ extends RefCounted
 ## Oclusión volumétrica de la cámara: barre una esfera del pivote a la lente con
 ## cast_motion. La esfera cubre el plano cercano, así que un rayo que pasa a
 ## milímetros de una esquina ya no deja la lente dentro del muro.
-## Forma, consulta y lista de exclusión se crean una vez; cada tick solo se
+## Forma, consulta y lista de exclusión se crean una vez, cada tick solo se
 ## mueven transform y motion.
 
 ## Radio de la esfera: cubre el plano cercano sin engancharse en marcos anchos.
 const RADIUS := 0.28
 ## Holgura que se resta a la fracción para no dejar la esfera tangente al muro.
 const SKIN := 0.05
-## Solo geometría sólida del mundo (capa 1); áreas y sensores quedan fuera.
+## Solo geometría sólida del mundo (capa 1), áreas y sensores quedan fuera.
 const WORLD_MASK := 1
-## Al salir de una esquina el brazo se alarga suave; al chocar se acorta al instante.
+## Al salir de una esquina el brazo se alarga suave, al chocar se acorta al instante.
 const EXTEND_SMOOTH := 6.0
 
 var _shape: SphereShape3D = SphereShape3D.new()

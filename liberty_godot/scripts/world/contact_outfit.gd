@@ -7,7 +7,7 @@ extends RefCounted
 enum Part { SKIN, TOP, BOTTOM, SHOES }
 
 ## Hueso (por el principio de su nombre) y prenda que lo tapa. El antebrazo solo
-## se tapa con manga larga; cuello, cabeza y manos quedan al aire.
+## se tapa con manga larga, cuello, cabeza y manos quedan al aire.
 const BONES := {
 	"pelvis": Part.BOTTOM, "thigh": Part.BOTTOM, "calf": Part.BOTTOM,
 	"spine": Part.TOP, "clavicle": Part.TOP, "upperarm": Part.TOP, "lowerarm": Part.TOP,

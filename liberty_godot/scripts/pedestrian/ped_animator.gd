@@ -82,29 +82,22 @@ func _physics_process(delta: float) -> void:
 		return
 	var state: String = _body.call(&"get_state") if _has_state else ""
 	if state == "downed" or state == "dead":
+		_speed = 0.0
 		if not _down:
 			_down = true
-			_speed = 0.0
 			# Tendido no debe seguir corriendo con el impulso del atropello.
 			if _visual != null and _visual.has_method(&"play_state"):
 				_visual.call(&"play_state", "idle")
 		_fade_out(false)
 		return
 	_down = false
-	var v := _body.velocity
-	var horizontal := Vector2(v.x, v.z).length()
+	var horizontal := Vector2(_body.velocity.x, _body.velocity.z).length()
 	var moving := horizontal > TURN_MIN_SPEED
 	_speed = lerpf(_speed, horizontal if moving else 0.0, 1.0 - exp(-SPEED_SMOOTH * delta))
 	# Con sprinting=true el rig usa su tabla Walk→Jog→Sprint: sin patinar.
 	if _has_loco:
 		_visual.call(&"set_locomotion", _speed, true)
-	var lag := 0.0
-	if moving:
-		var diff := wrapf(atan2(-v.x, -v.z) - _body.rotation.y, -PI, PI)
-		var max_step := TURN_MAX_RATE * delta
-		var step := clampf(diff * (1.0 - exp(-TURN_SMOOTH * delta)), -max_step, max_step)
-		_body.rotation.y = wrapf(_body.rotation.y + step, -PI, PI)
-		lag = diff - step
+	var lag := _turn_to(_body.velocity, delta) if moving else 0.0
 	_detail_t -= delta
 	if _detail_t <= 0.0:
 		_detail_t = DETAIL_PERIOD
@@ -114,10 +107,18 @@ func _physics_process(delta: float) -> void:
 	if not _detail:
 		_fade_out(false)
 		return
-	if not _mod.active:
-		_mod.active = true
+	_mod.active = true
 	_mod.look_target = _look_angle(lag)
 	_mod.breath_target = 1.0 - smoothstep(0.15, 0.6, _speed)
+
+
+## Gira el cuerpo hacia su avance y devuelve el ángulo que aún le falta.
+func _turn_to(v: Vector3, delta: float) -> float:
+	var diff := wrapf(atan2(-v.x, -v.z) - _body.rotation.y, -PI, PI)
+	var max_step := TURN_MAX_RATE * delta
+	var step := clampf(diff * (1.0 - exp(-TURN_SMOOTH * delta)), -max_step, max_step)
+	_body.rotation.y = wrapf(_body.rotation.y + step, -PI, PI)
+	return diff - step
 
 
 ## Cerca del jugador y con el rig a plena frecuencia (sin jugador cuenta como
@@ -133,7 +134,7 @@ func _near() -> bool:
 
 
 ## Ángulo de mirada relativo al cuerpo (rad, + = izquierda). El rumbo de la
-## velocidad que el cuerpo aún no alcanzó anticipa el giro; el jugador cercano
+## velocidad que el cuerpo aún no alcanzó anticipa el giro, el jugador cercano
 ## y por delante lo sustituye con una mirada.
 func _look_angle(lag: float) -> float:
 	if _player == null or not is_instance_valid(_player):
@@ -152,7 +153,7 @@ func _look_angle(lag: float) -> float:
 	return atan2(forward.cross(dir).y, cos_angle)
 
 
-## Lleva mirada y respiración a cero y apaga el modificador al llegar; de golpe
+## Lleva mirada y respiración a cero y apaga el modificador al llegar, de golpe
 ## si el cuerpo ya no se procesa (el rig tampoco se actualiza entonces).
 func _fade_out(snap: bool) -> void:
 	if _mod == null or not _mod.active:
@@ -175,7 +176,7 @@ class LookModifier extends SkeletonModifier3D:
 	var _breath := 0.0
 	var _t := 0.0
 	var _phase := 0.0
-	## spine_02, spine_03, neck_01 y Head con sus padres; -1 si falta el hueso.
+	## spine_02, spine_03, neck_01 y Head con sus padres, -1 si falta el hueso.
 	var _bones := PackedInt32Array([-1, -1, -1, -1])
 	var _parents := PackedInt32Array([-1, -1, -1, -1])
 

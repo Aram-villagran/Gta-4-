@@ -13,6 +13,8 @@ const PhysicsBubble := preload("res://scripts/vehicle/physics_bubble.gd")
 const SLICES := 3
 const STEP := SLICES / 60.0
 ## Visitas entre decisiones del anillo visual: 20 Hz / 4 = 5 Hz.
+## Los dormidos esperan bajo el suelo: ni se suben ni se les habla.
+const BELOW := -60.0
 const VISUAL_EVERY := 4
 ## Coches que se intentan mantener dentro del anillo de carril.
 const NEAR_TARGET := 24
@@ -26,6 +28,8 @@ const FILL_NEAR := 25.0
 const STUCK_TIME := 40.0
 const RECYCLE_PAUSE := 0.3
 const PED_RETRY := 1.0
+## Hueco para lo que aparece sin avisar: piezas sueltas, figurantes de una escena.
+const SPARE := 4
 
 var cars: Array = []
 var peds: Array = []
@@ -41,6 +45,8 @@ var _camera: Camera3D = null
 var _fill := FILL_TIME
 var _pause := 0.0
 var _near := 0
+## Policía en la calle: por cada uno descansa un peatón, para no pasar de 90 cuerpos.
+var _guests := SPARE
 ## Una sola recolocación cara (coche o peatón) por tick.
 var _budget := 0
 
@@ -76,6 +82,8 @@ func _physics_process(delta: float) -> void:
 	_tick += 1
 	_track_focus(delta)
 	_budget = 1
+	_guests = SPARE + get_tree().get_node_count_in_group(&"police") \
+		+ get_tree().get_node_count_in_group(&"police_officers")
 	_near = _car_ring.count(Niveles.Anillo.FISICA) + _car_ring.count(Niveles.Anillo.CARRIL)
 	for i in range(_tick % SLICES, cars.size(), SLICES):
 		_visit_car(i)
@@ -109,7 +117,7 @@ func _visit_car(i: int) -> void:
 		return
 	var ring := Niveles.ring_for(distance, _car_ring[i])
 	if _car_ring[i] == Niveles.Anillo.DORMIDO or ring == Niveles.Anillo.DORMIDO \
-			or car.has_meta(Respawn.META_RETIRED) or _is_spare(i, ring):
+			or car.has_meta(Respawn.META_RETIRED) or car.is_in_group(&"wrecks") or _is_spare(i, ring):
 		_recycle_car(i, ring)
 		return
 	if ring != _car_ring[i]:
@@ -126,8 +134,12 @@ func _visit_car(i: int) -> void:
 ## misión o por una prueba.
 func _is_taken(car, distance: float) -> bool:
 	return car.controlled or car.has_meta(&"force_rigid") or car.is_in_group(&"wrecks") \
-		and not car.has_meta(Respawn.META_RETIRED) \
+		and not car.has_meta(Respawn.META_RETIRED) and not _is_cold_wreck(car, distance) \
 		or (car.has_meta(VehicleAccess.PARKED) and distance < Niveles.RADIO[2])
+
+
+func _is_cold_wreck(car, distance: float) -> bool:
+	return Respawn.WreckRecovery.is_cold(car, distance) and not _seen(car)
 
 
 ## Sobra donde está: lejos cuando faltan coches cerca, o atascado sin testigos.
@@ -150,6 +162,8 @@ func _recycle_car(i: int, ring: int) -> void:
 			Niveles.RADIO[1] if filling else SPAWN_FAR, null if filling else _camera, cars, seed_value):
 		_pause = RECYCLE_PAUSE
 		_car_still[i] = 0.0
+		# Fuera del espacio y dentro otra vez: el salto no debe contar como velocidad.
+		cars[i].process_mode = Node.PROCESS_MODE_DISABLED
 		_set_car_ring(i, Niveles.ring_for(_flat_distance(cars[i]), 0))
 	elif ring == Niveles.Anillo.DORMIDO or cars[i].has_meta(Respawn.META_RETIRED):
 		_set_car_ring(i, Niveles.Anillo.DORMIDO)
@@ -160,8 +174,10 @@ func _set_car_ring(i: int, ring: int) -> void:
 	_car_ring[i] = ring
 	car.visible = ring != Niveles.Anillo.DORMIDO
 	var here: Transform3D = car.global_transform
+	if not car.visible:
+		here.origin.y = BELOW
 	if ring >= Niveles.Anillo.VISUAL:
-		var speed: float = car.linear_velocity.length()
+		var speed := maxf(PhysicsBubble.speed_of(car), 0.0)
 		PhysicsBubble.hold(car)
 		car.process_mode = Node.PROCESS_MODE_DISABLED
 		car.linear_velocity = -here.basis.z * speed
@@ -176,7 +192,11 @@ func _visit_ped(i: int) -> void:
 	if not is_instance_valid(ped) or ped.get_parent().is_in_group(&"player"):
 		return
 	var distance := _flat_distance(ped)
-	var asleep := _ped_ring[i] == Niveles.Anillo.DORMIDO
+	if i >= peds.size() - _guests and (_ped_ring[i] == Niveles.Anillo.DORMIDO or not _seen(ped)):
+		_set_ped_ring(i, Niveles.Anillo.DORMIDO)
+		return
+	# Quien murió vuelve a la reserva en cuanto su cuerpo se retira.
+	var asleep: bool = _ped_ring[i] == Niveles.Anillo.DORMIDO or ped.is_buried()
 	if asleep or distance > Niveles.RADIO_PEATON:
 		if _fill > 0.0 or (_tick + i) % int(PED_RETRY * 60.0) < SLICES:
 			_recycle_ped(i, asleep)
@@ -188,7 +208,7 @@ func _visit_ped(i: int) -> void:
 	if ring != _ped_ring[i]:
 		_set_ped_ring(i, ring)
 	if ring == Niveles.Anillo.CARRIL:
-		ped.far_step(STEP)
+		ped.far_step(STEP, _seen(ped))
 
 
 func _recycle_ped(i: int, asleep: bool) -> void:
@@ -207,6 +227,8 @@ func _set_ped_ring(i: int, ring: int) -> void:
 	ped.visible = ring != Niveles.Anillo.DORMIDO
 	ped.process_mode = Node.PROCESS_MODE_INHERIT if ped.visible else Node.PROCESS_MODE_DISABLED
 	ped.set_physics_process(ring == Niveles.Anillo.FISICA)
+	if not ped.visible:
+		ped.global_position.y = BELOW
 
 
 func _seen(body: Node3D) -> bool:

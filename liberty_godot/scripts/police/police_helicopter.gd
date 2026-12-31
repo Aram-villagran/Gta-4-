@@ -144,7 +144,7 @@ func _has_line_of_sight(player) -> bool:
 		player.global_position + Vector3.UP * 1.0, RAY_MASK)
 	query.exclude = [get_rid()]
 	var result: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
-	# Sin impacto el aire está despejado; el foco apunta algo por encima del
+	# Sin impacto el aire está despejado, el foco apunta algo por encima del
 	# jugador, así que solo un obstáculo real (coche, muro) bloquea el disparo.
 	return result.is_empty() or result.get("collider") == player
 

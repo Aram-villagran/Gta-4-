@@ -2,7 +2,7 @@ class_name PedKinematics
 extends RefCounted
 ## Cinemática LOD de peatones: sustituto drop-in de move_and_slide().
 ## Dentro de la burbuja del jugador (o en huida, herido, hostil o despierto)
-## se usa move_and_slide() normal; fuera, integración analítica en XZ sin
+## se usa move_and_slide() normal, fuera, integración analítica en XZ sin
 ## colisiones ni gravedad. Uso en pedestrian_ai.gd: PedKinematics.move(self, delta)
 
 const Niveles := preload("res://scripts/world/sim_levels.gd")
@@ -25,7 +25,7 @@ class State:
 	## entonces cambia get_child_count() y se repite la búsqueda.
 	var hijos: int = -1
 
-## Contadores para benchmark (acumulados; reset_counters() los pone a cero).
+## Contadores para benchmark (acumulados, reset_counters() los pone a cero).
 static var full_count := 0
 static var analytic_count := 0
 
@@ -68,7 +68,7 @@ static func wake(ped: Node, duration := 3.0) -> void:
 
 
 ## Despierta a los peatones en un radio. Con `grid` (spatial_grid.gd) se
-## asume que sus ids son instance ids; si no, recorre el grupo "pedestrians".
+## asume que sus ids son instance ids, si no, recorre el grupo "pedestrians".
 static func wake_in_radius(origin: Vector3, radius: float, duration := 3.0,
 		grid: RefCounted = null) -> int:
 	var woken := 0
@@ -141,7 +141,7 @@ static func _dirty_contacts(ped: CharacterBody3D) -> bool:
 	return false
 
 
-## Nodo "Roles" cacheado en `state`; se busca de nuevo solo si cambian los hijos.
+## Nodo "Roles" cacheado en `state`, se busca de nuevo solo si cambian los hijos.
 static func _roles(ped: Node, state: State) -> Node:
 	if state == null: return ped.get_node_or_null(ROLES_PATH)
 	var hijos: int = ped.get_child_count()
