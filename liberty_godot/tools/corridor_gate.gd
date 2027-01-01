@@ -24,6 +24,15 @@ const OFF: Dictionary[String, Array] = {
 const START_WAIT := 6.0
 const MOVE_WAIT := 3.0
 const GOALS := {"media": 8.33, "p99": 11.5, "tiron": 16.6, "draws": 300, "cuerpos": 90}
+## Chihuahua: Independencia -> Doblado -> Libertad, por el carril derecho.
+const ROUTE_WAYPOINTS: Array[Vector3] = [
+	Vector3(6.75, 0.0, 5207.0), Vector3(20.0, 0.0, 5201.75), Vector3(96.0, 0.0, 5201.75), Vector3(101.75, 0.0, 5192.0),
+	Vector3(101.75, 0.0, 3907.0), Vector3(92.0, 0.0, 3898.25), Vector3(20.0, 0.0, 3898.25), Vector3(6.75, 0.0, 3898.25), Vector3(6.75, 0.0, 3888.0),
+]
+const LANE_SHIFT := 3.5
+const LANE_CORRECT := 1.8
+const CREEP := 0.3
+const TURN_SPEED := 6.0
 
 
 ## Primer y último nodo de cada fase: entre ambos queda el tiempo de los scripts. Del último
@@ -48,6 +57,12 @@ class Marca extends Node:
 		if inicio != null: suma_fisica += (fisica - inicio.fisica) / 1000.0
 		pasos += 1
 
+	func reset() -> void:
+		suma_proceso = 0.0
+		suma_fisica = 0.0
+		suma_motor = 0.0
+		pasos = 0
+
 
 var _seconds := 30.0
 var _names: Array[String] = []
@@ -61,6 +76,9 @@ var _end: Marca = null
 var _lane := 0.0
 var _stuck := 0.0
 var _failed := false
+var _routed := false
+var _route_leg := 0
+var _lane_shift := 0.0
 ## Cuerpos de la escena, al día por señal: recorrer el árbol en plena medición la falseaba.
 var _all_bodies: Array[Node] = []
 
@@ -134,6 +152,10 @@ func _turn_off() -> void:
 func _place(leg: String) -> void:
 	var spot: Array = LEGS[leg]
 	_lane = spot[0]
+	_routed = leg == "chihuahua"
+	_route_leg = 0
+	_lane_shift = 0.0
+	_stuck = 0.0
 	# Primero frena: un parón en seco al trasladar el coche lanzaría al jugador por el parabrisas.
 	while _car.linear_velocity.length() > 1.0:
 		_car.set_input_override(0.0, true, 0.0)
@@ -149,22 +171,49 @@ func _place(leg: String) -> void:
 		_steer(spot[2], 1.0 / 60.0)
 
 
-## Piloto: sigue el carril, frena ante lo que tenga delante y cambia de carril si se atasca.
+## Punto al que apuntar dentro de la ruta; el cambio de carril se mide desde la línea del tramo.
+func _route_aim(here: Vector3, speed: float) -> Vector3:
+	if _route_leg < ROUTE_WAYPOINTS.size() - 1 and Vector2(here.x - ROUTE_WAYPOINTS[_route_leg].x, here.z - ROUTE_WAYPOINTS[_route_leg].z).length() < 5.0:
+		_route_leg += 1
+		_lane_shift = 0.0
+	var target: Vector3 = ROUTE_WAYPOINTS[_route_leg]
+	var to_wp := Vector3(target.x - here.x, 0.0, target.z - here.z)
+	var reach := minf(to_wp.length(), maxf(speed, 6.0) * 0.9)
+	if _lane_shift < 1.0:
+		return to_wp.normalized() * reach
+	var prev: Vector3 = ROUTE_WAYPOINTS[_route_leg - 1] if _route_leg > 0 else Vector3(6.75, 0.0, 5570.0)
+	var seg := (target - prev).normalized()
+	var side := Vector3(-seg.z, 0.0, seg.x)
+	return seg * reach + side * clampf((target - here).dot(side) - _lane_shift, -LANE_CORRECT, LANE_CORRECT)
+
+
+## Piloto: sigue el carril o la ruta, frena ante lo que tenga delante y cambia de carril si se atasca.
 func _steer(cruise: float, delta: float) -> void:
 	var here := _car.global_position
 	var ahead := -_car.global_basis.z
 	var speed := _car.linear_velocity.length()
-	var query := PhysicsRayQueryParameters3D.create(here + Vector3.UP * 0.4 + ahead * 2.6,
-			here + Vector3.UP * 0.4 + ahead * (6.0 + speed), 0xFFFFFFFF, [_car.get_rid()])
+	var aim := Vector3(_lane, here.y, here.z - maxf(speed, 6.0) * 0.9) - here
+	var top := cruise
+	if _routed:
+		aim = _route_aim(here, speed)
+		if absf(ahead.signed_angle_to(aim, Vector3.UP)) > 0.25:
+			top = TURN_SPEED
+	var ray_dir := aim.normalized() if _routed else ahead
+	var query := PhysicsRayQueryParameters3D.create(here + Vector3.UP * 0.4 + ray_dir * 2.6,
+			here + Vector3.UP * 0.4 + ray_dir * (6.0 + speed), 0xFFFFFFFF, [_car.get_rid()])
 	var hit := not _car.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	if hit and _routed and _lane_shift < 1.0:
+		_lane_shift = LANE_SHIFT
 	_stuck = _stuck + delta if speed < 1.0 else 0.0
 	if _stuck > 2.5:
 		_stuck = 0.0
-		_lane = 3.25 if _lane > 5.0 else 6.75
-	var aim := Vector3(_lane, here.y, here.z - maxf(speed, 6.0) * 0.9) - here
+		if _routed:
+			_lane_shift = LANE_SHIFT if _lane_shift < 1.0 else 0.0
+		else:
+			_lane = 3.25 if _lane > 5.0 else 6.75
 	var angle := ahead.signed_angle_to(aim, Vector3.UP)
-	var throttle := 0.0 if hit else clampf((cruise - speed) * 0.4, 0.0, 1.0)
-	_car.set_input_override(throttle, hit and speed > 1.0, clampf(angle * 2.5, -1.0, 1.0))
+	var throttle := minf(CREEP, 0.0 if speed > 1.0 else clampf((top - speed) * 0.4, 0.0, 1.0)) if hit else clampf((top - speed) * 0.4, 0.0, 1.0)
+	_car.set_input_override(throttle, (hit or (_routed and top < speed - 1.0)) and speed > 1.0, clampf(angle * 2.5, -1.0, 1.0))
 
 
 func _measure(leg: String) -> void:
@@ -174,10 +223,7 @@ func _measure(leg: String) -> void:
 	var hitches: PackedStringArray = []
 	var view := root.get_viewport_rid()
 	var from := _car.global_position.z
-	_end.suma_proceso = 0.0
-	_end.suma_fisica = 0.0
-	_end.suma_motor = 0.0
-	_end.pasos = 0
+	_end.reset()
 	var steps := 0
 	var calm := Vector2.ZERO
 	if _profile: EngineDebugger.profiler_enable(&"scripts", true, [96])
@@ -192,13 +238,7 @@ func _measure(leg: String) -> void:
 		# Cuadros sin paso de física: su media dice cuánto pesa la GPU sola.
 		if _end.pasos == steps: calm += Vector2(ms, 1.0)
 		steps = _end.pasos
-		var gpu := RenderingServer.viewport_get_measured_render_time_gpu(view)
-		sums.gpu += gpu
-		sums.render += RenderingServer.viewport_get_measured_render_time_cpu(view)
-		var draws := _draws()
-		sums.draws += draws
-		tops.draws = maxi(tops.draws, draws)
-		tops.cuerpos = maxi(tops.cuerpos, _bodies() if times.size() % 30 == 0 else 0)
+		var gpu := _sample_view(view, times.size(), sums, tops)
 		if ms > GOALS.tiron:
 			hitches.append("%.1fms(t%.1f z%.0f gpu%.1f)" % [ms, (now - start) / 1e6, _car.global_position.z, gpu])
 		_steer(LEGS[leg][2], ms / 1000.0)
@@ -206,6 +246,18 @@ func _measure(leg: String) -> void:
 	print("  sin física: %d cuadros a %.2f ms" % [calm.y, calm.x / maxf(calm.y, 1.0)])
 	_report(leg, times, sums, tops, hitches, from)
 	if _photo != "": root.get_texture().get_image().save_png("%s_%s.png" % [_photo, leg])
+
+
+## Acumula las métricas de render y cuerpos visibles de un cuadro.
+func _sample_view(view: RID, count: int, sums: Dictionary, tops: Dictionary) -> float:
+	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(view)
+	sums.gpu += gpu
+	sums.render += RenderingServer.viewport_get_measured_render_time_cpu(view)
+	var draws := _draws()
+	sums.draws += draws
+	tops.draws = maxi(tops.draws, draws)
+	tops.cuerpos = maxi(tops.cuerpos, _bodies() if count % 30 == 0 else 0)
+	return gpu
 
 
 ## Misma cuenta que corridor_sim_checks.gd: con Jolt el monitor del motor da siempre 0.
