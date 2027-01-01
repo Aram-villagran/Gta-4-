@@ -6,7 +6,9 @@ const TrafficFreeze := preload("res://tools/traffic_freeze.gd")
 const Stage := preload("res://tools/h5_vehicle_stage.gd")
 const Signals := preload("res://scripts/vehicle/vehicle_signal_lights.gd")
 const OWN_SCENE := "res://scenes/vehicle/sedan.tscn"
-const SEAT := Vector3(22.0, Stage.CAR_Y, -10.0)
+## Aparcado junto al cruce, y lo bastante lejos para que la burbuja congele al cuarto coche.
+const SEAT := Vector3(28.0, Stage.CAR_Y, 28.0)
+const FAR_SEAT := Vector3(28.0, Stage.CAR_Y, 70.0)
 
 var _tree: SceneTree = null
 var _district: Node = null
@@ -47,10 +49,10 @@ func _run() -> void:
 	traffic.freeze(_tree)
 	_stage = Stage.new(_tree)
 	_player.velocity = Vector3.ZERO
-	_player.global_position = SEAT + Vector3(-3.0, 0.5, 0.0)
+	_player.global_position = _stage.center + SEAT + Vector3(-3.0, 0.5, 0.0)
 	_radio = _tree.get_first_node_in_group(&"car_radio")
-	_car = _stage.spawn(SEAT)
-	_own = _stage.place(load(OWN_SCENE).instantiate(), SEAT + Vector3(8.0, 0.0, 0.0))
+	_car = _stage.spawn(_stage.center + SEAT)
+	_own = _stage.place(load(OWN_SCENE).instantiate(), _stage.center + SEAT + Vector3(8.0, 0.0, 0.0))
 	_own.controlled = true  # obedece a las mismas teclas que el del jugador
 	await _wait(20)
 	_district._enter_vehicle(_car)
@@ -74,28 +76,34 @@ func _wait(ticks: int) -> void:
 
 func _turns() -> void:
 	_check.call(not _radio.is_sounding(), "radio: callada mientras el jugador sube")
-	_stage.approach("izquierda", 0.0, -25.0, 0.0, 28.0, Stage.LEFT)
-	_stage.approach("derecha", 50.0, -25.0, 0.0, 28.0, Stage.RIGHT)
-	_stage.approach("recto", 50.0, 25.0, PI, 28.0, Stage.NONE)
-	_stage.approach("congelado", 0.0, -75.0, PI * 0.5, 26.0, Stage.RIGHT)
 	var flicker := false
 	var pair: Array[RefCounted] = [Stage.lights(_car), Stage.lights(_own)]
-	for tick in 1500:
-		await _tree.physics_frame
-		for lights in pair:
-			flicker = flicker or (tick > 90 and (lights.braking or lights.reversing))
-		if _stage.follow():
-			break
+	var cases := [["izquierda", 28.0, Stage.LEFT], ["derecha", 28.0, Stage.RIGHT],
+		["recto", 28.0, Stage.NONE], ["congelado", 26.0, Stage.RIGHT]]
+	for case in cases:  # de uno en uno: usan el mismo cruce
+		_car.global_position = _stage.center + (FAR_SEAT if case[0] == "congelado" else SEAT)
+		await _wait(90)
+		_stage.approach(case[0], case[1], case[2])
+		for _i in 1500:
+			await _tree.physics_frame
+			for lights in pair:
+				flicker = flicker or lights.braking or lights.reversing
+			if _stage.follow():
+				break
+		if case[0] != "congelado":
+			_stage.runs[-1]["car"].process_mode = Node.PROCESS_MODE_DISABLED
+			_stage.runs[-1]["car"].visible = false
+	_car.global_position = _stage.center + SEAT
 	_check.call(not flicker, "luces: al ralentí ni el freno ni la reversa se encienden")
 	for run in _stage.runs:
 		print("  %s: aviso a %.1f m, giro de %.2f rad" % [run["label"], run["warned"], run["turned"]])
 		_check.call(_stage.turned_as_planned(run), "tráfico (%s): gira hacia donde decidió" % run["label"])
 		_check.call(_stage.warned_well(run), "tráfico (%s): avisa a tiempo y de su lado" % run["label"])
 	_check.call(_stage.runs[3]["frozen"], "tráfico: el cuarto coche iba congelado en la burbuja")
-	var car: VehicleBody3D = _stage.runs[0]["car"]
+	var car: VehicleBody3D = _stage.runs[3]["car"]
 	car.set_meta(&"force_rigid", true)  # ya se alejaba: que no lo congele la burbuja
 	await _wait(5)
-	car._state = "stop_at_intersection"
+	car.route.gap = 3.0  # otro coche parado justo delante
 	await _wait(3)
 	var stopping: bool = Stage.lights(car).braking
 	car.set_physics_process(false)  # lo que hace SimDirector a más de 80 m
@@ -135,7 +143,7 @@ func _pedals() -> void:
 	Stage.key(KEY_S, true)
 	await _wait(4)
 	_check.call(pair.all(func(l): return l.braking and not l.reversing \
-		and l._tail.emission_energy_multiplier == Signals.TAIL_BRAKE), "luces: con S, freno")
+		and Stage.lamps(l).x == Signals.TAIL_BRAKE), "luces: con S, freno")
 	var changes := [0, 0]
 	var was := [false, false]
 	var top := 0.0

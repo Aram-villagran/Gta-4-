@@ -74,8 +74,9 @@ func _locals() -> void:
 			"entrar en %s lleva al interior bajo tierra" % spec[0])
 		_check.call((local.call("interior") as Node3D).visible,
 			"el interior de %s se enciende al entrar" % spec[0])
-		print("TRZ ", local.call("interact", _player), local._interior.to_local(_player.global_position))
-		print("TRZ ", local.call("inside"), " ", _player.global_position, door)
+		if spec[0] == "PawnShop":  # la entrada queda a la misma distancia del chaleco que de la salida
+			_player.global_position = local._interior.to_global(local.STATIONS["exit"] + Vector3.UP)
+		local.call("interact", _player)
 		_check.call(not bool(local.call("inside")) and _player.global_position.distance_to(door) < 4.0,
 			"salir de %s devuelve al jugador a la calle" % spec[0])
 		await _wait(1)

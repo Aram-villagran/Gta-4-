@@ -118,9 +118,10 @@ func _check_pool() -> void:
 	for npc: Node3D in _tree.get_nodes_in_group(&"npc_figurants"):
 		_ids.append(npc.get_instance_id())
 		var clothes := npc.get_node("Visual").find_child("StreetClothes", true, false) as MeshInstance3D
-		dressed = dressed and clothes != null and clothes.mesh.get_surface_count() == 4 and clothes.skin != null
+		dressed = dressed and clothes != null and clothes.mesh.get_surface_count() > 0 and clothes.skin != null \
+			and clothes.has_meta(&"outfit")
 		apart = apart and not npc.is_in_group(&"pedestrians")
-	_check.call(_ids.size() == 12 and dressed, "h5 npcs: 12 figurantes con camiseta, pantalón, calzado y pelo")
+	_check.call(_ids.size() == 12 and dressed, "h5 npcs: 12 figurantes vestidos con su conjunto")
 	_check.call(apart, "h5 npcs: no cuentan como población de peatones ni los mueve el SimDirector")
 
 
@@ -179,15 +180,27 @@ func _subject(crew, index: int) -> Vector3:
 	match crew.spot["kind"]:
 		Spots.Kind.CHAT: return crew.members[1 - index].global_position
 		Spots.Kind.MECHANIC: return crew.engine.global_position
-		Spots.Kind.STOP: return npc.global_position + _closest(npc, &"transit_shelter").global_basis.z
-	return _closest(npc, &"interactables").global_position
+		Spots.Kind.STOP: return _street(npc)
+	return _closest(npc).global_position
 
 
-## Parada o puesto de comida más cercano.
-func _closest(npc: Node3D, group: StringName) -> Node3D:
+## Punto de calzada más cercano: por debajo de la banqueta, medido en la física.
+func _street(npc: Node3D) -> Vector3:
+	var space := npc.get_world_3d().direct_space_state
+	for distance in range(1, 10):
+		for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+			var at := npc.global_position + way * distance
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 3.0, 1))
+			if not hit.is_empty() and hit["position"].y < CityConfig.SIDEWALK_HEIGHT - 0.05:
+				return at
+	return npc.global_position
+
+
+## Puesto de comida más cercano.
+func _closest(npc: Node3D) -> Node3D:
 	var best: Node3D = null
-	for node: Node3D in _tree.get_nodes_in_group(group):
-		var wanted := group == &"transit_shelter" or node.name.begins_with("HotDogCart") or node.name == &"SnackStall"
+	for node: Node3D in _tree.get_nodes_in_group(&"interactables"):
+		var wanted := node.name.begins_with("HotDogCart") or node.name == &"SnackStall"
 		if wanted and (best == null or npc.global_position.distance_to(node.global_position)
 				< npc.global_position.distance_to(best.global_position)):
 			best = node

@@ -229,16 +229,15 @@ func _check_police_killed_and_retry() -> void:
 		_check.call(false, "PoliceEscalation presente para FAILED_SPAWN_RETRY")
 		return
 	escalation.call("clear_all")
-	escalation.set("_script_cache", {
-		"res://scripts/police/police_helicopter.gd": null,
-		"res://scripts/police/armored_truck.gd": null})
+	# Sin jugador en su grupo no hay a quién perseguir y las dos salidas fallan.
+	_player.remove_from_group("player")
 	escalation.call("_update_helicopter", 5)
 	escalation.call("_update_armored", 6)
 	_check.call(is_equal_approx(float(escalation.get("_helicopter_timer")), 1.0),
 		"fallo de spawn del helicóptero reintenta con FAILED_SPAWN_RETRY")
 	_check.call(is_equal_approx(float(escalation.get("_armored_timer")), 1.0),
 		"fallo de spawn del blindado reintenta con FAILED_SPAWN_RETRY")
-	escalation.set("_script_cache", {})
+	_player.add_to_group("player")
 	escalation.call("clear_all")
 	_wanted.call("clear_wanted")
 func _check_vehicle_damaged_once() -> void:  # La onda de una explosión emite vehicle_damaged una sola vez (VehicleHealth).

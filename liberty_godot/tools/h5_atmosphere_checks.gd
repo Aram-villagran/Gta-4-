@@ -150,7 +150,7 @@ func _check_yielding() -> void:
 func _check_particles() -> void:
 	var emitters := _air.find_children("*", "GPUParticles3D", true, false)
 	var alive: int = emitters.reduce(func(sum: int, emitter: Node) -> int: return sum + emitter.amount, 0)
-	_check.call(emitters.size() == Air.MAX_EMITTERS and alive <= Air.MAX_PARTICLES,
+	_check.call(emitters.size() == 1 + Air.STEAMERS and emitters.size() <= Air.MAX_EMITTERS and alive <= Air.MAX_PARTICLES,
 		"h5 atmósfera: presupuesto de %d emisores y %d partículas" % [emitters.size(), alive])
 	_go(&"chihuahua", SETTLE)
 	var calm := not _particles("Polvo").emitting

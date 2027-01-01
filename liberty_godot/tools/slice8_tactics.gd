@@ -203,7 +203,7 @@ func _triangle(tree: SceneTree) -> void:
 	print("[162] The Triangle: puerta de servicio SFW y acceso restringido")
 	var egg = TriangleEgg.new()
 	tree.root.add_child(egg)
-	egg.build()
+	egg.setup(Vector3.ZERO)
 	var player := Node3D.new()
 	_ok(egg.get_prompt(player) == TriangleEgg.PROMPT_HINT,
 		"a 0 m ofrece descubrir el triángulo de la puerta")

@@ -150,7 +150,9 @@ func _witness_merge() -> void:
 	ped.name = "Slice12Witness"
 	ped.add_to_group("pedestrians")
 	_district.add_child(ped)
-	var spot := Vector3(5000.0, 0.0, 5000.0)
+	# Cerca: a más de 300 m sin estrellas el centro de búsqueda vuelve al jugador.
+	var here: Vector3 = _tree.get_first_node_in_group("player").global_position
+	var spot := here + Vector3(0.0, 0.0, 200.0)
 	ped.global_position = spot
 	_wanted.set_stars(0)
 	_witness.call("cancel")
@@ -164,7 +166,6 @@ func _witness_merge() -> void:
 	var merged: float = float(ThreatRules.group([15.0, 25.0]))
 	_check.call(is_equal_approx(float(_wanted.threat), merged),
 		"la carga fusionada aplica %.1f (%s)" % [merged, _wanted.threat])
-	print("TRZ ", _wanted.call("search_center"), _wanted._refuge, _wanted._search_center)
 	_check.call(_wanted.call("search_center") == spot,
 		"el reporte conserva las coordenadas estáticas")
 	_witness.call("cancel")

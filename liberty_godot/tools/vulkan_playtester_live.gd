@@ -36,8 +36,7 @@ func _run() -> void:
 	var spikes := Checks.spike_log_failures()
 	_check.call(spikes.is_empty(), "los picos >33 ms quedan registrados y acotados %s" % [spikes])
 	var bot := _district.find_child("AutoPlaytesterBot", true, false)
-	_check.call(bot != null and not bot.is_processing() and bot.get(&"keys") == null,
-		"el bot está en la ciudad y apagado sin --bot-qa")
+	_check.call(bot == null, "sin --bot-qa el bot no existe en la partida")
 	var keys := Keys.new()
 	keys.sync(&"handbrake", true)
 	await _tree.process_frame

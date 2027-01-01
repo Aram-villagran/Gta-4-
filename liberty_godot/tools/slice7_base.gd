@@ -84,8 +84,7 @@ func advance(delta: float) -> void:
 
 func _calm_police() -> void:
 	_wanted.clear_wanted()
-	for node in _tree.get_nodes_in_group("police") + _tree.get_nodes_in_group("police_officers"):
-		node.queue_free()
+	load("res://tools/police_off.gd").clear(_tree)
 	var spawner = _world.get_parent().get_node_or_null("PoliceSpawner") if _world != null else null
 	if spawner != null:
 		spawner.set_process(false)

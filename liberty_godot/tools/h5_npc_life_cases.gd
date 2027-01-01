@@ -2,6 +2,7 @@ extends "res://tools/h5_npc_life_steps.gd"
 ## Casos que encontró la revisión: una colocación de reserva a la vista, el motor
 ## que se esfuma, la pareja que se queda a medias y las reacciones de peatón.
 
+const Spots := preload("res://scripts/pedestrian/npc_social_spots.gd")
 const WEAPON_DAMAGE := 5.0
 
 
@@ -28,15 +29,19 @@ func _fallback() -> void:
 	_store(crew)
 	var options: Array[Transform3D] = [post.translated(Vector3.DOWN * 60.0), post]
 	var only: Array[Dictionary] = [{"id": 1, "kind": crew.spot["kind"], "at": options[0].origin, "options": options}]
-	_life.set("_home", CityConfig.chunk_at(eye))
+	_life.set("_home", Vector2i((Vector2(eye.x, eye.z) / Spots.SPACING).floor()))
 	_life.set("_spots", only)
 	_life.set("_last", eye)
 	camera.look_at_from_position(eye, crew.at + Vector3.UP)
+	print("DBG0 arr=", _life.get("_arrived"), " tick=", _life.get("_tick"), " hid0=", _life.call("_hidden", options[0].origin, eye, camera), " hid1=", _life.call("_hidden", options[1].origin, eye, camera), " posed=", crew.members[0].posed, _life.get("_home"), " ", CityConfig.chunk_at(eye), " spots=", _life.get("_spots").size())
 	_life.call("refresh")
+	print("DBG1 spots=", _life.get("_spots").size(), " home=", _life.get("_home"))
 	var popped: bool = crew.members[0].posed
+	print("DBG pop=", popped, " crews=", _life.call("crews").map(func(c): return c.at))
 	_life.get("_blocked").clear()
 	camera.look_at_from_position(eye, eye * 2.0 - crew.at - Vector3.UP)
 	_life.call("refresh")
+	print("DBG2 ", crew.members[0].posed, " eye=", eye, " at=", crew.at)
 	_check.call(not popped and crew.members[0].posed,
 		"h5 npcs: tampoco aparecen a la vista en la colocación de reserva")
 	_store(crew)

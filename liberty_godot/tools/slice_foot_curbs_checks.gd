@@ -273,21 +273,19 @@ func _check_curb_climb() -> void:
 	_place_player(Vector3(ARENA_X + 25.0, 0.95, ARENA_Z + 15.0))
 	_player.active = false
 	var car = _spawn_test_car()
-	var target := Vector3(ARENA_X, 0.85, SIDEWALK_TARGET_Z)
+	car.controlled = true
+	_press(KEY_W, true)
 	var max_y := -10.0
 	var on_curb := false
 	for _i in 200:
 		await _tree.physics_frame
 		if not is_instance_valid(car):
 			break
-		car._state = "drive"
-		car._braking = false
-		car._target_waypoint = target
-		if _i % 20 == 0: print("TRZ ", _i, " ", car.global_position.z - ARENA_Z, " ", car.linear_velocity.length(), " x=", car.global_position.x - ARENA_X, " yaw=", car.global_rotation.y, " st=", car.steering, " ", car._target_waypoint)
 		max_y = maxf(max_y, float(car.global_position.y))
 		if car.global_position.z < CURB_FRONT - 1.0 \
 				and float(car.global_position.y) > CURB_TOP_MIN_Y:
 			on_curb = true
+	_press(KEY_W, false)
 	var fwd: float = car.linear_velocity.dot(-car.global_transform.basis.z)
 	var moved: bool = car.global_position.z < CURB_FRONT - 2.0 \
 		and fwd > 0.5 and float(car.global_position.y) > CURB_TOP_MIN_Y

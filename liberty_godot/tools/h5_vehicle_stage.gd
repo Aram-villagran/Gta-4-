@@ -9,25 +9,43 @@ const FACTORY := "res://scripts/vehicle/traffic_factory.gd"
 const LEFT := Signals.Blink.LEFT
 const RIGHT := Signals.Blink.RIGHT
 const NONE := Signals.Blink.NONE
-## Allí no llegan calles, semáforos ni peatones, pero la IA ve la misma rejilla.
+const LaneRoute := preload("res://scripts/traffic/lane_route.gd")
+const RoadGraph := preload("res://scripts/world/road_graph.gd")
+## Allí no llegan edificios ni peatones, pero la IA ve las mismas calles.
 const FLOOR_Y := 120.0
 const CAR_Y := FLOOR_Y + 0.8
 ## La intención se relee cada 0,1 s: margen para olvidar la decisión descartada.
 const SETTLE_TICKS := 10
 
 var runs: Array[Dictionary] = []
+## Cruce de cuatro salidas largas de Chihuahua sobre el que se hace la prueba.
+var node := -1
+var center := Vector3.ZERO
 var _tree: SceneTree = null
 var _props: Array[Node] = []
 
 
 func _init(tree: SceneTree) -> void:
 	_tree = tree
+	node = _crossing()
+	center = RoadGraph.graph().get_point_position(node) * Vector3(1.0, 0.0, 1.0)
 	var shape := CollisionShape3D.new()
 	shape.shape = BoxShape3D.new()
 	shape.shape.size = Vector3(240.0, 1.0, 240.0)
 	var slab := StaticBody3D.new()
 	slab.add_child(shape)
-	place(slab, Vector3(25.0, FLOOR_Y - 0.5, 0.0))
+	place(slab, center + Vector3(0.0, FLOOR_Y - 0.5, 0.0))
+
+
+static func _crossing() -> int:
+	var astar := RoadGraph.graph()
+	for id in astar.get_point_ids():
+		var at := astar.get_point_position(id)
+		var exits := astar.get_point_connections(id)
+		if at.z > 5200.0 and exits.size() == 4 and Array(exits).all(
+				func(other: int) -> bool: return astar.get_point_position(other).distance_to(at) > 40.0):
+			return id
+	return -1
 
 
 func place(node: Node3D, at: Vector3, yaw: float = 0.0) -> Node3D:
@@ -64,19 +82,35 @@ static func lights(car: Node) -> RefCounted:
 	return (owner if owner != null else car.get_node(^"VehicleLights"))._signals
 
 
-## Coche del tráfico a `gap` metros del cruce (x, z), por su carril y a 8 m/s. La decisión
-## es la de la IA: si no es `want`, se le pide otra en el tick siguiente (sale de la
-## posición), así que no depende de la población ni del azar.
-func approach(label: String, x: float, z: float, yaw: float, gap: float, want: int) -> void:
-	var way := Basis(Vector3.UP, yaw)
-	var crossing := Vector3(x, CAR_Y, z)
-	var lane := way * Vector3(3.0, 0.0, 0.0)
-	var car := spawn(crossing + lane + way * Vector3(0.0, 0.0, gap), yaw)
-	car._target_waypoint = crossing + lane
-	car._state_timer = 4.0  # ya lleva rato circulando: parará en este cruce
-	car.linear_velocity = way * Vector3(0.0, 0.0, -8.0)
-	runs.append({"car": car, "label": label, "crossing": crossing, "way": way, "want": want,
-		"ticks": -1, "warned": 0.0, "wrong": false, "turned": 0.0, "glow": Vector2.ZERO,
+## Energía de las lámparas (freno, reversa, izquierda, derecha): por material en el sedán
+## propio y por parámetro de instancia en los del tráfico.
+static func lamps(signals: RefCounted) -> Vector4:
+	if signals._tail != null:
+		return Vector4(signals._tail.emission_energy_multiplier, signals._reverse.emission_energy_multiplier,
+			signals._left.emission_energy_multiplier, signals._right.emission_energy_multiplier)
+	var value: Variant = signals._nodes[0].get_instance_shader_parameter(&"u_lamps")
+	return value if value is Vector4 else Vector4.ZERO
+
+
+## Coche del tráfico a `gap` metros del cruce, por su carril y a 8 m/s. La decisión es la de
+## la IA: se prueban semillas de su ruta hasta la que sale por el lado `want`.
+func approach(label: String, gap: float, want: int) -> void:
+	var from: int = RoadGraph.graph().get_point_connections(node)[0]
+	var start := RoadGraph.graph().get_point_position(from) * Vector3(1.0, 0.0, 1.0)
+	var way := Basis.looking_at((center - start).normalized())
+	var car := spawn(center)
+	var route: LaneRoute = car.route
+	var at := Vector3.ZERO
+	for seed_value in 4000:
+		route.setup(2.0 * car.wheelbase, seed_value)
+		at = route.place(from, node, 0 if want == LEFT else 9, start.distance_to(center) - gap)
+		if route.after != from and _side({"way": way, "crossing": center}, route.after_point()) == want:
+			break
+	car.global_transform = Transform3D(way, at + Vector3(0.0, CAR_Y, 0.0))
+	car.reset_physics_interpolation()
+	car.linear_velocity = route.heading * 8.0
+	runs.append({"car": car, "label": label, "crossing": center + Vector3(0.0, CAR_Y, 0.0), "way": way,
+		"want": want, "ticks": -1, "warned": 0.0, "wrong": false, "turned": 0.0, "glow": Vector2.ZERO,
 		"frozen": false, "done": false})
 
 
@@ -92,30 +126,23 @@ func follow() -> bool:
 
 func _follow(run: Dictionary) -> void:
 	var car = run["car"]
-	var planned: bool = car._next_waypoint != Vector3.INF
-	if run["ticks"] < 0:
-		if not planned:
-			return
-		if _side(run, car._next_waypoint) != run["want"]:
-			car._next_crossing = Vector3.INF
-			return
 	run["ticks"] += 1
 	if run["ticks"] < SETTLE_TICKS:
 		return
 	var signals := lights(car)
 	if signals.blink == run["want"] and run["warned"] == 0.0:
 		run["warned"] = car.global_position.distance_to(run["crossing"])
+	if not run["wrong"] and signals.blink != NONE and signals.blink != run["want"]:
+		print("DBG ", run["label"], " ", signals.blink, " d=", car.global_position.distance_to(run["crossing"]), " from=", car.route.from == node, " turning=", car.route.turning(), " h=", car.route.heading)
 	run["wrong"] = run["wrong"] or (signals.blink != NONE and signals.blink != run["want"])
 	run["frozen"] = run["frozen"] or car.freeze
-	run["glow"] = run["glow"].max(Vector2(signals._left.emission_energy_multiplier,
-		signals._right.emission_energy_multiplier))
+	var glow := lamps(signals)
+	run["glow"] = run["glow"].max(Vector2(glow.z, glow.w))
 	var heading: Vector3 = run["way"].inverse() * -car.global_basis.z
 	run["turned"] = atan2(-heading.x, -heading.z)  # positivo, a la izquierda
-	var to: Vector3 = car._target_waypoint - car.global_position
-	to.y = 0.0  # la losa está en alto y el destino, en la calle
-	# Recto otra vez: ya sigue el destino nuevo y la direccional se apagó sola.
-	run["done"] = not planned and to.length() > 40.0 \
-		and signals.blink == NONE and to.normalized().dot(-car.global_basis.z) > 0.97
+	# Recto otra vez: ya va por el tramo nuevo y la direccional se apagó sola.
+	run["done"] = car.route.from == node and signals.blink == NONE \
+		and car.route.heading.dot(-car.global_basis.z) > 0.97
 
 
 ## Lado del destino visto desde el cruce, sin usar el código que se prueba.

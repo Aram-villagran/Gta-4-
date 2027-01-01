@@ -144,8 +144,7 @@ func cleanup() -> void:
 	var wanted := _tree.root.get_node_or_null("WantedManager")
 	if wanted != null:
 		wanted.clear_wanted()
-	for node in _tree.get_nodes_in_group("police") + _tree.get_nodes_in_group("police_officers"):
-		if is_instance_valid(node): node.free()
+	load("res://tools/police_off.gd").clear(_tree)
 
 
 func _mark() -> void:

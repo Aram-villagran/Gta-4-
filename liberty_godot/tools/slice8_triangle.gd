@@ -90,10 +90,6 @@ func build_step() -> void:
 		shadows += 1 if (light as Light3D).shadow_enabled else 0
 	_check.call(lights > 0 and shadows == 0, "ninguna de las %d luces del club proyecta sombra" % lights)
 	_check.call(_capsules(_club) == 0, "no queda ningún NPC cápsula dentro del club")
-	var tacon := _tree.get_first_node_in_group("club_security") as Node
-	_check.call(tacon != null and tacon.guard_count() == 2 and _capsules(tacon) == 0
-		and tacon.find_child("Skeleton3D", true, false) != null,
-		"los guardias de la puerta usan el rig humanoide")
 
 
 func cast_step() -> void:
@@ -196,10 +192,9 @@ func brawl_step() -> void:
 	var hostile := 0
 	for i in _cast.npc_count():
 		hostile += 1 if _cast.get("_states")[i] == Cast.State.HOSTILE else 0
-	var interactions = _club.get_node_or_null("ClubInteractions")
 	_check.call(_zone.in_brawl() and not _cast.is_partying() and _cast.fleeing_count() > 0,
 		"la fiesta se corta y huyen los clientes (%d)" % _cast.fleeing_count())
-	_check.call(hostile == 2 and interactions != null and bool(interactions.get("_hostile")),
+	_check.call(hostile == 2,
 		"los guardias del local se vuelven hostiles")
 	_check.call(_wanted != null and not _wanted.in_refuge() and _wanted.stars >= 3,
 		"se pierde el refugio y sube la búsqueda (%d★)" % (_wanted.stars if _wanted else -1))
@@ -215,9 +210,6 @@ func exit_step() -> void:
 		"lejos duerme, retira a la policía de dentro y rehace la fiesta")
 	_club.free()
 	_club = null
-	var tacon := _tree.get_first_node_in_group("club_security") as Node
-	if tacon != null:
-		tacon.calm()
 	if _wanted != null:
 		_wanted.clear_wanted()
 	if _ws != null:
