@@ -18,7 +18,9 @@ const HALF_CYCLE := CYCLE * 0.5
 ## Revisión de las lentes: 5 veces por segundo, no cada cuadro.
 const REFRESH_INTERVAL := 0.2
 const LENS_ON_ENERGY := 5.0
-const LENS_OFF_ENERGY := 0.12
+const LENS_OFF_ENERGY := 0.0
+const LENS_OFF_DARKEN := 0.82
+const LENS_COLORS: Array[Color] = [Color(0.9, 0.1, 0.1), Color(1.0, 0.75, 0.1), Color(0.1, 0.85, 0.3)]
 const LENS_RED := 0
 const LENS_AMBER := 1
 const LENS_GREEN := 2
@@ -98,13 +100,13 @@ static func _build_shared() -> void:
 	_lens_mesh = SphereMesh.new()
 	_lens_mesh.radius = 0.09
 	_lens_mesh.height = 0.18
-	for color: Color in [Color(0.9, 0.1, 0.1), Color(1.0, 0.75, 0.1), Color(0.1, 0.85, 0.3)]:
-		_lens_looks.append([_lens_look(color, LENS_OFF_ENERGY), _lens_look(color, LENS_ON_ENERGY)])
+	for color: Color in LENS_COLORS:
+		_lens_looks.append([_lens_look(color, LENS_OFF_ENERGY, true), _lens_look(color, LENS_ON_ENERGY, false)])
 
 
-static func _lens_look(color: Color, energy: float) -> StandardMaterial3D:
+static func _lens_look(color: Color, energy: float, off: bool) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
-	material.albedo_color = color
+	material.albedo_color = color.darkened(LENS_OFF_DARKEN) if off else color
 	material.emission_enabled = true
 	material.emission = color
 	material.emission_energy_multiplier = energy
@@ -131,6 +133,7 @@ func _add_lens_column(offset: Vector3, stretch: Vector3) -> Array[MeshInstance3D
 		var lens := _add_mesh(_lens_mesh, HEAD + offset + Vector3.UP * (0.3 - i * 0.28))
 		lens.scale = stretch
 		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lens.material_override = _lens_looks[i][0]
 		lenses.append(lens)
 	return lenses
 
@@ -243,4 +246,8 @@ func _lens_for(phase: String) -> int:
 
 func _light_lens(lenses: Array[MeshInstance3D], lit: int) -> void:
 	for i in lenses.size():
-		lenses[i].material_override = _lens_looks[i][1 if i == lit else 0]
+		var look: StandardMaterial3D = _lens_looks[i][1 if i == lit else 0]
+		var active := i == lit
+		look.albedo_color = LENS_COLORS[i] if active else LENS_COLORS[i].darkened(LENS_OFF_DARKEN)
+		look.emission_energy_multiplier = LENS_ON_ENERGY if active else LENS_OFF_ENERGY
+		lenses[i].material_override = look

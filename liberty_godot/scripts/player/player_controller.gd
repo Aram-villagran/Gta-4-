@@ -103,6 +103,7 @@ func _physics_process(delta: float) -> void:
 	var swimming_now := swimming and not GlobalSignals.is_player_dead
 	var direction := _read_move_direction()
 	_apply_movement(delta, direction, swimming_now)
+	_foot.before_move(self)
 	move_and_slide()
 	_foot.post_move(self, delta)
 	_climber.step(self, delta, direction, swimming, _dead)

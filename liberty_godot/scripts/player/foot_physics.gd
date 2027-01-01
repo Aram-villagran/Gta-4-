@@ -11,6 +11,8 @@ const PROP_MAX_MASS := 250.0
 const PROP_GUARD_TIME := 0.15
 const PUSH_RATE := 9.0
 const PUSH_MAX_SPEED := 4.5
+const LATERAL_PUSH_CAP := 4.5
+const WALL_NORMAL_Y := 0.7
 ## Un cambio de posición mayor entre dos pasos es un teletransporte.
 const TELEPORT_DISTANCE := 2.0
 const FLOOR_LAYERS := 0xFFFFFFFF
@@ -23,6 +25,8 @@ var _prop_guard := 0.0
 var _intent := Vector3.ZERO
 var _last_position := Vector3.INF
 var _last_frame := -1
+var _pre_move_y := 0.0
+var _pre_horizontal := Vector3.ZERO
 
 
 func reset() -> void:
@@ -32,6 +36,8 @@ func reset() -> void:
 	_was_on_floor = true
 	_prop_guard = 0.0
 	_intent = Vector3.ZERO
+	_pre_move_y = 0.0
+	_pre_horizontal = Vector3.ZERO
 
 
 ## Movimiento horizontal, salto asistido y conservación de inercia en el aire.
@@ -132,6 +138,12 @@ func _flat_dir(body: CharacterBody3D, direction: Vector3) -> Vector3:
 	return Vector3.ZERO
 
 
+## Guarda la velocidad previa a move_and_slide para medir empujes de colisión.
+func before_move(body: CharacterBody3D) -> void:
+	_pre_move_y = body.velocity.y
+	_pre_horizontal = Vector3(body.velocity.x, 0.0, body.velocity.z)
+
+
 ## Tras move_and_slide: limita lanzamientos por props ligeros y empuja suave.
 func post_move(body: CharacterBody3D, delta: float) -> void:
 	_last_position = body.global_position
@@ -139,12 +151,30 @@ func post_move(body: CharacterBody3D, delta: float) -> void:
 	for i in body.get_slide_collision_count():
 		var collision := body.get_slide_collision(i)
 		var collider = collision.get_collider()
-		if not (collider is RigidBody3D):
-			continue
-		var prop := collider as RigidBody3D
-		if prop.mass > PROP_MAX_MASS:
-			continue
-		_on_prop_contact(body, prop, collision, delta)
+		if collision.get_normal().y < WALL_NORMAL_Y and _is_lateral_solid(collider):
+			_cap_lateral_bounce(body)
+		if collider is RigidBody3D and (collider as RigidBody3D).mass <= PROP_MAX_MASS:
+			_on_prop_contact(body, collider as RigidBody3D, collision, delta)
+
+
+func _is_lateral_solid(collider: Variant) -> bool:
+	if collider is StaticBody3D or collider is AnimatableBody3D:
+		return true
+	if collider is RigidBody3D:
+		var rigid := collider as RigidBody3D
+		if rigid.mass > PROP_MAX_MASS or rigid.is_in_group(&"vehicles"):
+			return true
+	return collider is Node and (collider as Node).is_in_group(&"vehicles")
+
+
+func _cap_lateral_bounce(body: CharacterBody3D) -> void:
+	if body.velocity.y > _pre_move_y:
+		body.velocity.y = _pre_move_y
+	var extra := Vector3(body.velocity.x - _pre_horizontal.x, 0.0, body.velocity.z - _pre_horizontal.z)
+	if extra.length() > LATERAL_PUSH_CAP:
+		extra = extra.normalized() * LATERAL_PUSH_CAP
+	body.velocity.x = _pre_horizontal.x + extra.x
+	body.velocity.z = _pre_horizontal.z + extra.z
 
 
 func _on_prop_contact(body: CharacterBody3D, prop: RigidBody3D,
