@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/world/sim_director.gd" id="15_sim"]
 [ext_resource type="Script" path="res://scripts/world/world_spawner.gd" id="16_spawner"]
 [ext_resource type="Script" path="res://scripts/police/police_spawner.gd" id="17_police"]
+[ext_resource type="Script" path="res://scripts/corridor/props/mobiliario_plazas.gd" id="18_mobiliario"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_corridor"]
 sky_top_color = Color(0.22, 0.48, 0.88, 1)
@@ -111,3 +112,6 @@ script = ExtResource("16_spawner")
 
 [node name="PoliceSpawner" type="Node3D" parent="."]
 script = ExtResource("17_police")
+
+[node name="MobiliarioPlazas" type="Node3D" parent="."]
+script = ExtResource("18_mobiliario")

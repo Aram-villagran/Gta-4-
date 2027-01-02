@@ -156,6 +156,14 @@ static func anchors() -> Dictionary[StringName, PackedFloat32Array]:
 	return {&"arbol": arboles, &"farol": faroles}
 
 
+## Mobiliario ligero del atrio bajo, fuera de la loma: bancas, botes y faroles.
+static func furniture() -> Dictionary[StringName, PackedFloat32Array]:
+	var seats := PackedFloat32Array([-28.0, 56.0, PI, 28.0, 56.0, PI, -40.0, 86.0, PI, 40.0, 86.0, PI])
+	var bins := PackedFloat32Array([-30.2, 56.0, 0.0, 25.8, 56.0, 0.0, -42.2, 86.0, 0.0, 37.8, 86.0, 0.0])
+	var lamps := PackedFloat32Array([-44.0, 62.0, 0.0, 44.0, 62.0, 0.0, -44.0, 88.0, 0.0, 44.0, 88.0, 0.0])
+	return {&"banca": seats, &"bote": bins, &"farol_colonial": lamps}
+
+
 static func build_boxes() -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	var c := LOTE.get_center()

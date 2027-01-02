@@ -249,6 +249,21 @@ static func _flat(spots: Array[Vector3]) -> PackedFloat32Array:
 	return out
 
 
+## Mobiliario ligero extra para el lote de MultiMesh: botes, bancas de esquina y faroles.
+static func furniture() -> Dictionary[StringName, PackedFloat32Array]:
+	var bins := PackedFloat32Array()
+	var seats := PackedFloat32Array()
+	var lamps := PackedFloat32Array()
+	for side: float in [-1.0, 1.0]:
+		for z: float in [-40.2, -23.2, -6.2, 33.8, 49.8]:
+			bins.append_array([side * 33.0, z, 0.0])
+		for z: float in [-60.4, 60.4]:
+			bins.append_array([side * 17.2, z, 0.0])
+			seats.append_array([side * 30.0, z, PI if z > 0.0 else 0.0])
+			lamps.append_array([side * 35.0, 62.5 if z > 0.0 else -62.5, 0.0])
+	return {&"bote": bins, &"banca": seats, &"farol_colonial": lamps}
+
+
 static func build_boxes() -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	var middle := PLOT.get_center()

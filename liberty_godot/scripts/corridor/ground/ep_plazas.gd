@@ -82,6 +82,53 @@ static func reparte(pon: Callable, area: Rect2) -> void:
 			pon.call(&"bote", Vector3(c.x, Map.CURB, j.end.y + 0.8), 0.0)
 
 
+## Mobiliario ligero de las jardineras y sus andadores: bancas, botes, faroles y matas.
+static func furniture() -> Dictionary[StringName, PackedFloat32Array]:
+	var out: Dictionary[StringName, PackedFloat32Array] = {}
+	for j: Rect2 in JARDINERAS:
+		_furnish(out, j)
+	return out
+
+
+static func _furnish(out: Dictionary[StringName, PackedFloat32Array], j: Rect2) -> void:
+	if j.size.x > j.size.y:
+		_furnish_long(out, j)
+	else:
+		_furnish_tall(out, j)
+
+
+## Jardineras horizontales: bancas y botes al norte, faroles a los lados y matas adentro.
+static func _furnish_long(out: Dictionary[StringName, PackedFloat32Array], j: Rect2) -> void:
+	var c := j.get_center()
+	for s: float in [-1.0, 1.0]:
+		_add(out, &"banca", c.x + s * 5.0, j.position.y - 0.9, 0.0)
+		_add(out, &"bote", c.x + s * 8.5, j.position.y - 0.9, 0.0)
+		_add(out, &"farol_colonial", c.x + s * (j.size.x * 0.5 + 0.9), c.y, 0.0)
+		for k: float in [-1.0, 1.0]:
+			_add(out, &"gobernadora", c.x + s * (j.size.x * 0.5 - 1.0), c.y + k * 3.3, 0.0)
+
+
+## Jardineras verticales: bancas y botes a los costados, faroles y matas en los extremos.
+static func _furnish_tall(out: Dictionary[StringName, PackedFloat32Array], j: Rect2) -> void:
+	var c := j.get_center()
+	for s: float in [-1.0, 1.0]:
+		var x := c.x + s * (j.size.x * 0.5 + 0.9)
+		_add(out, &"banca", x, c.y, -s * PI * 0.5)
+		_add(out, &"bote", x, c.y + s * 3.2, 0.0)
+		for k: float in [-1.0, 1.0]:
+			_add(out, &"farol_colonial", x, c.y + k * (j.size.y * 0.5 - 0.9), 0.0)
+			_add(out, &"gobernadora", c.x + s * (j.size.x * 0.5 - 1.0), c.y + k * (j.size.y * 0.5 - 1.2), 0.0)
+	for k: float in [-1.0, 1.0]:
+		_add(out, &"bote", c.x, c.y + k * (j.size.y * 0.5 + 0.9), 0.0)
+		_add(out, &"gobernadora", c.x, c.y + k * (j.size.y * 0.5 - 1.2), 0.0)
+
+
+static func _add(out: Dictionary[StringName, PackedFloat32Array], prop: StringName, x: float, z: float, yaw: float) -> void:
+	var list: PackedFloat32Array = out.get(prop, PackedFloat32Array())
+	list.append_array([x, z, yaw])
+	out[prop] = list
+
+
 ## Centro (x, z) y sentido de cada cajón. Las hileras van a lo largo de x, por pares.
 static func _cajones(lote: Rect2) -> PackedVector3Array:
 	var out := PackedVector3Array()
