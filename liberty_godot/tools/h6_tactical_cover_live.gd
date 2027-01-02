@@ -9,7 +9,6 @@ const Stage := preload("res://tools/h5_vehicle_stage.gd")
 const DEPLOYER_PATH := "res://scripts/police/officer_deployer.gd"
 const Controller := preload("res://scripts/combat/tactical_cover_controller.gd")
 const Checks := preload("res://tools/h6_tactical_cover_checks.gd")
-const SPOT := Vector3(60.0, Stage.FLOOR_Y + 0.05, 0.0)
 const PLENTY := 5000.0
 
 var _tree: SceneTree = null
@@ -22,6 +21,8 @@ var _wanted: Node = null
 var _cover: Node = null
 var _home := Vector3.ZERO
 var _health := 0.0
+## Sobre la losa del escenario, que cuelga del cruce elegido y no del origen.
+var _spot := Vector3.ZERO
 
 
 func bind(tree: SceneTree, _district: Node, check_cb: Callable) -> void:
@@ -50,6 +51,7 @@ func _run() -> void:
 	var freeze := TrafficFreeze.new()
 	freeze.freeze(_tree)
 	_stage = Stage.new(_tree)
+	_spot = _stage.center + Vector3(60.0, Stage.FLOOR_Y + 0.05, 0.0)
 	_wanted.clear_wanted()
 	_player.health = PLENTY
 	await _player_cover()
@@ -74,7 +76,7 @@ func _put_player() -> void:
 	if _player.is_in_cover():
 		_player.toggle_cover()
 	_player.velocity = Vector3.ZERO
-	_player.global_position = SPOT
+	_player.global_position = _spot
 	await _wait(5)
 
 
@@ -88,7 +90,7 @@ func _wall(at: Vector3, width: float) -> Node3D:
 
 
 func _officer(offset: Vector3, thinking: bool) -> Node3D:
-	var officer: Node3D = load(DEPLOYER_PATH).spawn_at(_tree.root, _player, SPOT + offset)
+	var officer: Node3D = load(DEPLOYER_PATH).spawn_at(_tree.root, _player, _spot + offset)
 	officer.set_physics_process(thinking)
 	return officer
 
@@ -110,7 +112,7 @@ func _player_cover() -> void:
 	_check.call(_player.is_in_cover() and not _cover.cover.in_cover and open > 0.0,
 		"sin muro, C solo agacha y el tiro llega entero (%.1f)" % open)
 	_player.toggle_cover()
-	var wall := _wall(SPOT + Vector3(0.0, 0.0, -1.0), 4.0)
+	var wall := _wall(_spot + Vector3(0.0, 0.0, -1.0), 4.0)
 	await _wait(2)
 	_player.toggle_cover()
 	var weapon: Node = _player.get_node(^"WeaponSystem")
@@ -127,7 +129,7 @@ func _player_cover() -> void:
 	await _wait(40)
 	_check.call(_cover.cover.in_cover and not _cover.cover.is_peeking,
 		"al dejar de disparar vuelve a cubrirse")
-	officer.global_position = SPOT + Vector3(0.0, 0.0, 8.0)
+	officer.global_position = _spot + Vector3(0.0, 0.0, 8.0)
 	var behind := _shot(officer)
 	_check.call(is_equal_approx(behind, open), "por la espalda llega entero (%.1f)" % behind)
 	officer.free()
@@ -137,14 +139,14 @@ func _player_cover() -> void:
 func _losing_cover() -> void:
 	await _put_player()
 	var officer := _officer(Vector3(0.0, 0.0, -10.0), false)
-	var wall := _wall(SPOT + Vector3(0.0, 0.0, -1.0), 4.0)
+	var wall := _wall(_spot + Vector3(0.0, 0.0, -1.0), 4.0)
 	await _wait(2)
 	_player.toggle_cover()
 	var engaged: bool = _cover.cover.in_cover
-	officer.global_position = SPOT + Vector3(10.0, 0.0, 0.0)
+	officer.global_position = _spot + Vector3(10.0, 0.0, 0.0)
 	await _wait(30)
 	_check.call(engaged and not _cover.cover.in_cover, "un flanqueo rompe la cobertura")
-	officer.global_position = SPOT + Vector3(0.0, 0.0, -10.0)
+	officer.global_position = _spot + Vector3(0.0, 0.0, -10.0)
 	_player.toggle_cover()
 	_player.toggle_cover()
 	engaged = _cover.cover.in_cover
@@ -168,7 +170,7 @@ func _squad() -> void:
 		"en CÓDIGO 4 no dispara con un compañero en medio (%.1f, %.1f, %.1f)" % [loose, held, clear])
 	shooter.free()
 	mate.free()
-	_wall(SPOT + Vector3(0.0, 0.0, -13.0), 16.0)
+	_wall(_spot + Vector3(0.0, 0.0, -13.0), 16.0)
 	var first := _officer(Vector3(-0.5, 0.0, -16.0), true)
 	var second := _officer(Vector3(0.8, 0.0, -16.0), true)
 	await _wait(240)

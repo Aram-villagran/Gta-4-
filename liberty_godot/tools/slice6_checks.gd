@@ -63,7 +63,7 @@ func _escalation_stage() -> void:
 	if _witness != null: _witness.cancel()
 	# Cruce despejado: el puesto, los perros y los disparos caen en calzada.
 	_traffic.freeze(_tree)  # un coche encima del jugador tapa los rayos del helicóptero y del pandillero
-	_player.global_position = Vector3(0.0, 0.95, -25.0)
+	_player.global_position = preload("res://scripts/world/road_graph.gd").nearest_crossing(_player.global_position) * Vector3(1.0, 0.0, 1.0) + Vector3(0.0, 0.95, 0.0)
 	_player.rotation = Vector3.ZERO
 	_escalation.clear_all()  # reinicia los intentos fallidos: el puesto sale ya
 	_signals.k9_enabled = false
@@ -85,12 +85,10 @@ func _dog_stage() -> void:
 	_check.call(not dogs.is_empty(), "el interruptor K-9 despliega perros (%d)" % dogs.size())
 	if not dogs.is_empty():
 		var dog = dogs[0]
-		dog.global_position = _player.global_position \
-			- _player.global_transform.basis.z * 1.2
+		dog.global_position = _player.global_position - _player.global_transform.basis.z * 1.2
 		var health: float = _player.health
 		_check.call(dog.bite(), "el K-9 muerde al jugador al alcanzarlo")
-		_check.call(_player.health < health,
-			"la mordida resta salud (%.0f→%.0f)" % [health, _player.health])
+		_check.call(_player.health < health, "la mordida resta salud (%.0f→%.0f)" % [health, _player.health])
 	_escalation.clear_all()
 	_wanted.set_stars(5)
 	_escalation.update_escalation(0.0)
@@ -108,15 +106,13 @@ func _heli_fire_stage() -> void:
 	_traffic.freeze(_tree)
 	var health: float = _player.health
 	_check.call(heli.fire_burst(), "la ráfaga aérea alcanza al jugador")
-	_check.call(_player.health < health,
-		"la ráfaga resta salud (%.0f→%.0f)" % [health, _player.health])
+	_check.call(_player.health < health, "la ráfaga resta salud (%.0f→%.0f)" % [health, _player.health])
 	_wanted.set_stars(6)
 	_escalation.update_escalation(0.0)
 	var armored = _escalation.armored()
 	_check.call(armored != null, "con 6 estrellas entra el blindado")
 	if armored == null: return
-	_check.call(armored.mass_kg() >= 8000.0,
-		"el blindado pesa 9 t y embiste sin frenar (%.0f kg)" % armored.mass_kg())
+	_check.call(armored.mass_kg() >= 8000.0, "el blindado pesa 9 t y embiste sin frenar (%.0f kg)" % armored.mass_kg())
 	_rocket = armored.fire_rocket()
 	_check.call(_rocket != null, "el blindado dispara un proyectil explosivo")
 func _rocket_stage() -> void:
@@ -192,8 +188,7 @@ func _roles_fire_stage() -> void:
 		ped.global_position = _player.global_position - _player.global_transform.basis.x * 2.0
 		fired = roles.attack_once()
 	_check.call(fired, "el pandillero dispara al jugador")
-	_check.call(_player.health < health,
-		"el disparo resta salud (%.0f→%.0f)" % [health, _player.health])
+	_check.call(_player.health < health, "el disparo resta salud (%.0f→%.0f)" % [health, _player.health])
 	# Un testigo cercano llama al 911, no queda policía que lo impida.
 	var caller = _first_ped()
 	if caller == null:
@@ -211,8 +206,6 @@ func _roles_fire_stage() -> void:
 	_stars = _wanted.stars
 func _witness_stage() -> void:
 	_traffic.thaw()
-	if not _witness.is_calling():  # el testigo se espantó entre etapas
-		print("DBG no llama ", _witness._cooldown, " ", _first_ped().get_state(), " sigs=", _wanted.stars, " dead=", _signals.is_player_dead)
 	_witness._process(4.1)
 	_check.call(_wanted.stars == _stars + 1, "la llamada completada sube una estrella (%d→%d)" % [_stars, _wanted.stars])
 	_check.call(not _witness.is_calling() and _witness.icon() == null,
@@ -235,8 +228,7 @@ func _witness_stage() -> void:
 	_check.call(melee.is_fists() and _signals.melee_mode, "X cambia el arma por los puños")
 	_punch_ped = _first_ped()
 	if _punch_ped != null:
-		_punch_ped.global_position = _player.global_position \
-			- _player.global_transform.basis.z * 1.6
+		_punch_ped.global_position = _player.global_position - _player.global_transform.basis.z * 1.6
 		_punch_health = _punch_ped._health
 func _melee_stage() -> void:
 	var melee = _player.get_node_or_null("MeleeCombat")

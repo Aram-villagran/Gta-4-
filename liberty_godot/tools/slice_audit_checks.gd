@@ -230,6 +230,7 @@ func _check_police_killed_and_retry() -> void:
 		return
 	escalation.call("clear_all")
 	# Sin jugador en su grupo no hay a quién perseguir y las dos salidas fallan.
+	escalation.set("_player", null)  # la referencia cacheada haría salir al helicóptero
 	_player.remove_from_group("player")
 	escalation.call("_update_helicopter", 5)
 	escalation.call("_update_armored", 6)

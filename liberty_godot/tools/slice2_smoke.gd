@@ -26,8 +26,7 @@ var _slices: Array = []
 var _last_check_count := 0
 var _idle_time := 0.0
 func _initialize() -> void:
-	var packed: PackedScene = load("res://scenes/world/district_01.tscn")
-	_district = packed.instantiate()
+	_district = load("res://scenes/world/corridor.tscn").instantiate()
 	root.add_child(_district)
 func _process(delta: float) -> bool:
 	if _signals == null:
@@ -54,7 +53,7 @@ func _advance(step: Callable) -> void:
 	step.call()
 	_next_stage()
 func _run_stage(delta: float) -> bool:  # 0-12: escenario base. 13/14: rebanadas registradas (--suite).
-	if _stage == 0 and _stage_time >= 0.3: _advance(_stage_initial_world)
+	if _stage == 0 and _stage_time >= 0.3 and _district.get_node("CityStreaming").is_settled(): _advance(_stage_initial_world)
 	elif _stage == 1 and _stage_time >= 0.2: _advance(_stage_shots_and_panic)
 	elif _stage == 2 and _stage_time >= 0.2: _advance(_stage_damage_vehicle)
 	elif _stage == 3 and _stage_time >= 0.2: _advance(_stage_burning)
@@ -132,12 +131,14 @@ func _stage_initial_world() -> void:
 	_check(peds.size() >= 20, "peatones instanciados (%d)" % peds.size())
 	_check(player != null, "jugador presente y en el grupo player")
 	_vehicle = traffic[0] if not traffic.is_empty() else null
-	_ped = peds[0] if not peds.is_empty() else null
+	_ped = _nearest(peds)  # los lejanos duermen y no saben quién es el jugador
+func _nearest(nodes: Array) -> Node:
+	var at: Vector3 = get_first_node_in_group("player").global_position
+	nodes.sort_custom(func(a, b): return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
+	return null if nodes.is_empty() else nodes[0]
 func _stage_shots_and_panic() -> void:
 	print("[2] Disparos provocan pánico en el tráfico")
-	if _vehicle == null:
-		_check(false, "hay un vehículo civil para probar")
-		return
+	if _vehicle == null: return _check(false, "hay un vehículo civil para probar")
 	_signals.emit_shot(_vehicle.global_position, 0)
 	_check(_vehicle._panic_timer > 0.0, "el vehículo cercano entra en pánico")
 func _stage_damage_vehicle() -> void:
@@ -147,8 +148,7 @@ func _stage_damage_vehicle() -> void:
 		return
 	var health = _vehicle.get_node_or_null("VehicleHealth")
 	_check(health != null, "el vehículo expone VehicleHealth")
-	if health == null:
-		return
+	if health == null: return
 	# Sin bomberos en esta ventana: el coche debe arder y explotar por sí solo.
 	# El camión sale por señal, no por _process: hay que desconectar el aviso.
 	var emergency = _district.get_node_or_null("EmergencyServices")
@@ -161,9 +161,7 @@ func _stage_burning() -> void:
 	print("[4] El vehículo arde y prepara la explosión")
 	if _vehicle == null or not is_instance_valid(_vehicle): return
 	var health = _vehicle.get_node_or_null("VehicleHealth")
-	if health == null:
-		_check(false, "el vehículo conserva su VehicleHealth")
-		return
+	if health == null: return _check(false, "el vehículo conserva su VehicleHealth")
 	_check(health._burning, "el motor arde y arranca la cuenta atrás")
 func _stage_vehicle_exploded() -> void:
 	print("[5] El vehículo explota y queda carbonizado")
@@ -175,11 +173,8 @@ func _stage_kill_pedestrian() -> void:
 	if emergency != null and not _signals.vehicle_fire_started.is_connected(fire_cb):
 		_signals.vehicle_fire_started.connect(fire_cb)
 	if _ped == null or not is_instance_valid(_ped):
-		var alive: Array = get_nodes_in_group("pedestrians")
-		_ped = alive[0] if not alive.is_empty() else null
-	if _ped == null:
-		_check(false, "hay un peatón vivo")
-		return
+		_ped = _nearest(get_nodes_in_group("pedestrians"))
+	if _ped == null: return _check(false, "hay un peatón vivo")
 	_money_before = _money.money
 	DamageUtil.apply(_ped, 100.0, Vector3(4, 2, 0), true)
 	_check(_ped.get_state() == "dead", "el peatón muere al recibir el impacto")
@@ -209,7 +204,8 @@ func _stage_club() -> void:
 	club.free()
 func _stage_garage_setup() -> void:
 	print("[10] Taller Pay 'n' Spray")
-	_garage = _district.get_node_or_null("PayNSpray")
+	# El taller lo monta poi_world_spawner.gd: se toma el generado más cercano al jugador.
+	_garage = _nearest(_district.find_children("PayNSpray*", "", true, false))
 	_check(_garage != null, "el taller existe en la escena")
 	if _garage == null: return
 	_money.add(400)
@@ -230,7 +226,7 @@ func _stage_garage_result() -> void:
 		_check(false, "el vehículo reparado sigue en la escena")
 		return
 	_check(not _garage_health.is_damaged(), "la salud vuelve al 100 %% (%d)" % _garage_health.health)
-	_check(_money.money == _money_before - 188 and _garage.price() == 188, "el taller del centro cobra $188")
+	_check(_money.money == _money_before - 150 and _garage.price() == 150, "el taller de Chihuahua cobra $150")
 	_check(_wanted.stars == 0, "el taller baja hasta 3 niveles el Código de Despacho (%d)" % _wanted.stars)
 	_check(_garage.get_prompt().contains("reparado"), "el taller anuncia la reparación")
 	# Limpieza: el coche deja de ser del jugador para no arrastrar estado.
@@ -258,8 +254,7 @@ func _stage_audio_and_console() -> void:
 		sfx.play_money(Vector3.ZERO)
 	var console = _district.get_node_or_null("CheatConsole")
 	_check(console != null, "la consola de trucos existe")
-	if console == null:
-		return
+	if console == null: return
 	_check(console.execute("ammo").contains("Munición"), "el truco de munición responde")
 	var before: int = get_nodes_in_group("vehicles").size()
 	console.execute("car")
@@ -275,9 +270,12 @@ func _isolate_player() -> void:
 	_wanted.clear_wanted()
 	var witness = _district.get_node_or_null("WitnessSystem")
 	if witness != null: witness.cancel()
-	for node in get_nodes_in_group("police") + get_nodes_in_group("police_officers"): node.queue_free()
 	var spawner = _district.get_node_or_null("PoliceSpawner")
-	if spawner != null: spawner.set_process(false)
+	if spawner != null: spawner.set_physics_process(false)
+	for node in get_nodes_in_group("police") + get_nodes_in_group("police_officers"):
+		# Las patrullas del spawner son un conjunto fijo: se guardan, no se liberan.
+		if node is VehicleBody3D and node.get_parent() == spawner: spawner._rest(node)
+		else: node.queue_free()
 	var player = get_first_node_in_group("player")
 	if player != null and player.is_dead():
 		player.revive()

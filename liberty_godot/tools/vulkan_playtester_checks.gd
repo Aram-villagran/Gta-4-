@@ -58,10 +58,10 @@ static func _check_steering(failures: Array[String]) -> void:
 	_expect(failures, buf[Planner.IntentIdx.BRAKE] > 0.5
 		and buf[Planner.IntentIdx.THROTTLE] == 0.0, "no retrocede tras un atasco")
 	planner.approach = Vector3.INF
-	planner.target_world = Vector3(100.0, 0.0, 200.0)
-	_expect(failures, planner._waypoint(Vector3(0.0, 0.0, -22.0)) == Vector3(15.0, 0.0, -25.0),
+	planner.target_world = Vector3(100.0, 0.0, 5575.0)  # cruce de Chihuahua en (0, 5350)
+	_expect(failures, planner._waypoint(Vector3(0.0, 0.0, 5353.0)) == Vector3(15.0, 0.0, 5350.0),
 		"corta por la manzana en vez de seguir la calle")
-	_expect(failures, planner._waypoint(Vector3(20.0, 0.0, -10.0)) == Vector3(20.0, 0.0, -25.0),
+	_expect(failures, planner._waypoint(Vector3(20.0, 0.0, 5365.0)) == Vector3(20.0, 0.0, 5350.0),
 		"no sale a la calle más cercana")
 	var pusher := Planner.new()
 	pusher.configure(1)
