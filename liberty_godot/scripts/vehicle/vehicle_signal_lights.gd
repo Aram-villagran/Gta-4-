@@ -117,7 +117,7 @@ func _on_brake(driven: bool, speed: float) -> bool:
 
 
 ## Hacia dónde va a girar. La IA decide el cruce antes de llegar (_next_waypoint,
-## ver turn_planner.gd) y luego dirige a _target_waypoint: el lado sale del
+## ver turn_planner.gd) y en recta dirige a _aim, en su carril: el lado sale del
 ## mismo ángulo con el que mueve el volante.
 func _blink_mode(driven: bool, speed: float) -> Blink:
 	if _health != null and float(_health.get(&"health")) < HAZARD_HEALTH:
@@ -130,7 +130,8 @@ func _blink_mode(driven: bool, speed: float) -> Blink:
 	var next: Vector3 = _body.get(&"_next_waypoint")
 	var planned := next != Vector3.INF
 	if not planned:
-		next = _body.get(&"_target_waypoint")
+		next = _body.get(&"_aim")  # el nodo cae en el centro de la calle, no en el carril
+	if not next.is_finite(): return Blink.NONE  # sin ruta todavía
 	var to := next - _body.global_position
 	var forward := -_body.global_transform.basis.z
 	var angle := wrapf(atan2(to.x, to.z) - atan2(forward.x, forward.z), -PI, PI)

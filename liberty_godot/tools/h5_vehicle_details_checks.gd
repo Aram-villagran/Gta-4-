@@ -103,8 +103,11 @@ func _turns() -> void:
 	var car: VehicleBody3D = _stage.runs[3]["car"]
 	car.set_meta(&"force_rigid", true)  # ya se alejaba: que no lo congele la burbuja
 	await _wait(5)
+	var fleet := _tree.get_first_node_in_group(&"traffic_fleet")
+	fleet.set_process(false)  # reescribe gap a 20 Hz y borraba el coche parado delante
 	car.route.gap = 3.0  # otro coche parado justo delante
-	await _wait(3)
+	await _wait(12)  # la IA reparte sus ticks: 3 cuadros no siempre le tocan
+	fleet.set_process(true)
 	var stopping: bool = Stage.lights(car).braking
 	car.set_physics_process(false)  # lo que hace SimDirector a más de 80 m
 	await _wait(2)
