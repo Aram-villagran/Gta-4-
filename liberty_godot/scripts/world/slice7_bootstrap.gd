@@ -10,7 +10,7 @@ const CURB := preload("res://scripts/corridor/corridor_map.gd").CURB
 const MODULES := [
 	["HarborWater", "res://scripts/world/harbor_water.gd", Vector3.ZERO],
 	["GunStore", "res://scripts/shops/gun_store.gd", Vector3(-86.0, CURB, 5307.0)],
-	["Safehouse", "res://scripts/world/safehouse.gd", Vector3(245.0, CURB, 5471.5)],
+	["Safehouse", "res://scripts/world/safehouse.gd", Vector3(245.0, CURB, 5458.0)],
 	["StreetEconomy", "res://scripts/world/street_economy.gd", Vector3.ZERO],
 	["StreetRace", "res://scripts/world/street_race.gd", Vector3.ZERO],
 	["WeatherSystem", "res://scripts/world/weather_system.gd", Vector3.ZERO],

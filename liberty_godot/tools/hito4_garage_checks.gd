@@ -100,20 +100,8 @@ func _check_take(car: VehicleBody3D) -> void:
 	_access.take(car)
 	await _frames(30)
 	var from := car.global_position
-	print("DBG ", car.controlled, car.freeze, car.global_position, _player.active, _player.is_dead(), car.process_mode, car.is_physics_processing(), " ", car.get("fuel"), car.get("health"))
 	_press_w(true)
 	await _frames(90)
-	var sq := PhysicsShapeQueryParameters3D.new()
-	var bx := BoxShape3D.new()
-	bx.size = Vector3(2.4, 1.2, 5.6)
-	sq.shape = bx
-	sq.transform = Transform3D(car.global_basis, car.global_position + Vector3.UP * 0.7)
-	sq.exclude = [car.get_rid()]
-	print("DBG hits ", car.get_world_3d().direct_space_state.intersect_shape(sq).map(func(h): return [str(h.collider.get_path()), h.collider.global_position]), car.get_script().resource_path)
-	var rs := car.get_world_3d().direct_space_state.get_rest_info(sq)
-	var sh := PhysicsServer3D.body_get_shape(instance_from_id(rs.collider_id).get_rid(), rs.shape)
-	print("DBG rest ", PhysicsServer3D.shape_get_type(sh), " ", PhysicsServer3D.shape_get_data(sh), " ", PhysicsServer3D.body_get_shape_transform(instance_from_id(rs.collider_id).get_rid(), rs.shape), " safe=", _safe.get("_anchor"), " door=", _safe.call("door_position"))
-	print("DBG ", car.freeze, car.controlled, car.engine_force, car.linear_velocity, car.sleeping, car.brake, Input.is_physical_key_pressed(KEY_W))
 	_press_w(false)
 	_check.call(_sound(car) and car.global_position.distance_to(from) > 1.0 and car.is_in_group(&"traffic"),
 		"hito 4c: el coche guardado vuelve a rodar y al tráfico (%.1f m)" % car.global_position.distance_to(from))
