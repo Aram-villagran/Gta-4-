@@ -6,6 +6,7 @@ extends SceneTree
 ##   --off=trafico,peatones,policia,hud,slice7,sombras,mundo,emergencias,audio (perfil por eliminación)
 ## Con "-d" en la línea y --perfil imprime además el costo por función (falsea los tiempos del tramo)
 
+const Marks := preload("res://tools/corridor_gate_marks.gd")
 const SCENE := "res://scenes/world/corridor.tscn"
 ## Nombre -> salida (x del carril, z) y velocidad de crucero (m/s), siempre hacia el norte.
 const LEGS: Dictionary[String, Array] = {
@@ -36,35 +37,6 @@ const CREEP := 0.3
 const TURN_SPEED := 6.0
 
 
-## Primer y último nodo de cada fase: entre ambos queda el tiempo de los scripts. Del último
-## de física al primero de proceso queda el paso del motor (Jolt, transformaciones, huesos).
-class Marca extends Node:
-	var proceso := 0
-	var fisica := 0
-	var inicio: Marca = null
-	var suma_proceso := 0.0
-	var suma_fisica := 0.0
-	var suma_motor := 0.0
-	var pasos := 0
-
-	func _process(_delta: float) -> void:
-		proceso = Time.get_ticks_usec()
-		if inicio != null: suma_proceso += (proceso - inicio.proceso) / 1000.0
-		if inicio != null and fisica > 0: suma_motor += (inicio.proceso - fisica) / 1000.0
-		fisica = 0
-
-	func _physics_process(_delta: float) -> void:
-		fisica = Time.get_ticks_usec()
-		if inicio != null: suma_fisica += (fisica - inicio.fisica) / 1000.0
-		pasos += 1
-
-	func reset() -> void:
-		suma_proceso = 0.0
-		suma_fisica = 0.0
-		suma_motor = 0.0
-		pasos = 0
-
-
 var _seconds := 30.0
 var _names: Array[String] = []
 var _off: PackedStringArray = []
@@ -73,7 +45,7 @@ var _mode := DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 var _photo := ""
 var _profile := false
 var _car: VehicleBody3D = null
-var _end: Marca = null
+var _marks := Marks.new()
 var _lane := 0.0
 var _stuck := 0.0
 var _failed := false
@@ -107,7 +79,7 @@ func _run() -> void:
 	current_scene._enter_vehicle(_car)
 	await create_timer(START_WAIT * 0.5).timeout
 	_turn_off()
-	_mount_marks()
+	_marks.mount(self)
 	for kind: String in ["RigidBody3D", "CharacterBody3D"]:
 		_all_bodies.append_array(current_scene.find_children("*", kind, true, false))
 	node_added.connect(_on_added)
@@ -119,18 +91,6 @@ func _run() -> void:
 		await _measure(leg)
 	print("RESULTADO %s" % ("FALLO: alguna meta no se cumple" if _failed else "CUMPLE todas las metas"))
 	quit(1 if _failed else 0)
-
-
-func _mount_marks() -> void:
-	var first := Marca.new()
-	_end = Marca.new()
-	_end.inicio = first
-	first.process_priority = -100000
-	first.process_physics_priority = -100000
-	_end.process_priority = 100000
-	_end.process_physics_priority = 100000
-	root.add_child(first)
-	root.add_child(_end)
 
 
 func _turn_off() -> void:
@@ -224,10 +184,10 @@ func _measure(leg: String) -> void:
 	var hitches: PackedStringArray = []
 	var view := root.get_viewport_rid()
 	var from := _car.global_position.z
-	_end.reset()
 	var steps := 0
 	var calm := Vector2.ZERO
 	if _profile: EngineDebugger.profiler_enable(&"scripts", true, [96])
+	_marks.start(_car, view, _seconds)
 	var start := Time.get_ticks_usec()
 	var last := start
 	while last - start < _seconds * 1e6:
@@ -237,15 +197,17 @@ func _measure(leg: String) -> void:
 		last = now
 		times.append(ms)
 		# Cuadros sin paso de física: su media dice cuánto pesa la GPU sola.
-		if _end.pasos == steps: calm += Vector2(ms, 1.0)
-		steps = _end.pasos
+		if _marks.pasos == steps: calm += Vector2(ms, 1.0)
+		steps = _marks.pasos
 		var gpu := _sample_view(view, times.size(), sums, tops)
 		if ms > GOALS.tiron:
 			hitches.append("%.1fms(t%.1f z%.0f gpu%.1f)" % [ms, (now - start) / 1e6, _car.global_position.z, gpu])
 		_steer(LEGS[leg][2], ms / 1000.0)
+	_marks.stop()
 	if _profile: EngineDebugger.profiler_enable(&"scripts", false)
 	print("  sin física: %d cuadros a %.2f ms" % [calm.y, calm.x / maxf(calm.y, 1.0)])
 	_report(leg, times, sums, tops, hitches, from)
+	_marks.report()
 	if _photo != "": root.get_texture().get_image().save_png("%s_%s.png" % [_photo, leg])
 
 
@@ -294,6 +256,6 @@ func _report(leg: String, times: PackedFloat32Array, sums: Dictionary, tops: Dic
 	_failed = _failed or not good
 	print("TRAMO %-13s %s media %.2f p50 %.2f p99 %.2f max %.1f >16.6: %d | GPU %.2f render %.2f proceso %.2f fisica %.2f+%.2f por paso | draws %.0f/%d cuerpos %d | %d cuadros, %.0f m" % [
 		leg, "OK   " if good else "FALLO", mean, times[count / 2], p99, times[count - 1], hitches.size(),
-		sums.gpu / count, sums.render / count, _end.suma_proceso / count, _end.suma_fisica / _end.pasos, _end.suma_motor / _end.pasos,
+		sums.gpu / count, sums.render / count, _marks.suma_proceso / count, _marks.suma_fisica / _marks.pasos, _marks.suma_motor / _marks.pasos,
 		sums.draws / count, tops.draws, tops.cuerpos, count, absf(_car.global_position.z - from)])
 	if not hitches.is_empty(): print("  TIRONES ", " ".join(hitches.slice(0, 12)))

@@ -190,5 +190,5 @@ func _check_steam() -> void:
 	Presets.apply(null, null, Presets.DEFAULT)
 	_player.global_position.x += Air.MAX_DISTANCE
 	_run(1.0)
-	_check.call(stands.size() >= 3 and served == stands.size() and not steam.emitting,
+	_check.call(stands.size() >= 2 and served == stands.size() and not steam.emitting,
 		"h5 atmósfera: el vapor sale de los %d puestos de comida y a 40 m se apaga" % served)

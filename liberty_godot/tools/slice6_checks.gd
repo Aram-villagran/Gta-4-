@@ -272,13 +272,14 @@ func _unit_for(group_name: String, target) -> Node:
 	return null
 func _first_ped() -> Node:
 	for ped in _tree.get_nodes_in_group("pedestrians"):
-		if not is_instance_valid(ped): continue
-		if ped.has_method("is_downed") and ped.is_downed(): continue
-		if ped.get_state() == "dead" or not ped.visible: continue
-		return ped
+		if is_instance_valid(ped) and ped.has_node("Roles") and not (ped.has_method("is_downed") and ped.is_downed()) \
+				and ped.get_state() != "dead" and ped.visible: return ped
 	# La reserva puede tener a todos lejos: uno propio al lado del jugador.
 	var own: Node3D = load("res://scenes/pedestrian/pedestrian.tscn").instantiate()
 	_player.get_parent().add_child(own)
+	var roles: Node = load("res://scripts/pedestrian/pedestrian_roles.gd").new()
+	roles.name = "Roles"
+	own.add_child(roles)
 	own.global_position = _player.global_position + Vector3(3.0, 0.0, 0.0)
 	return own
 func _clear_police() -> void:

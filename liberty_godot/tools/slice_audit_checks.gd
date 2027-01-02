@@ -119,9 +119,13 @@ func _check_traffic_brake_releases() -> void:
 	# Sin rumbo no hay parada de cruce: junto a uno, el coche frena con razón.
 	var waypoint: Vector3 = car.get("_next_waypoint")
 	car.set("_next_waypoint", Vector3.INF)
+	# Tampoco un límite heredado de la ruta: el coche va libre hasta 14 m/s.
+	var limit: float = car.get("ai_target_speed")
+	car.set("ai_target_speed", maxf(14.0, car.linear_velocity.length()))
 	car.call("_update_state", 0.0)
 	var braking: bool = bool(car.get("_braking"))
 	car.set("_next_waypoint", waypoint)
+	car.set("ai_target_speed", limit)
 	sensor.target_position = reach
 	sensor.enabled = was_enabled
 	sensor.force_raycast_update()

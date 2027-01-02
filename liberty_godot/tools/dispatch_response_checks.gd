@@ -48,6 +48,10 @@ func advance(_delta: float) -> void:
 			_swap = node
 	_check.call(_indicator != null and _swap != null,
 		"despacho: el distrito monta el indicador y la evasión por cambio de coche")
+	# Una llamada heredada de otra suite dejaría el indicador visible.
+	var witness := _district.find_child("WitnessSystem", true, false)
+	if witness != null:
+		witness.call("cancel")
 	_check_hud_levels()
 	_check_hud_cache()
 	_check_console()
