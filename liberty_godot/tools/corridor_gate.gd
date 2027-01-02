@@ -1,6 +1,6 @@
 extends SceneTree
 ## Puerta de fluidez: el juego completo a 1920x1080 sin vsync, con el jugador al volante,
-## cuatro tramos de 30 s. Solo se descartan el arranque y los segundos de cada reubicación.
+## cinco tramos de 30 s ("costura" cruza z 3900). Solo se descartan el arranque y los segundos de cada reubicación.
 ##   godot --path liberty_godot --resolution 1920x1080 --disable-vsync --script res://tools/corridor_gate.gd
 ## Opciones tras "--": --segundos=N --tramos=chihuahua,puente --modo=N (WindowMode) --foto=C:/ruta/prefijo
 ##   --off=trafico,peatones,policia,hud,slice7,sombras,mundo,emergencias,audio (perfil por eliminación)
@@ -11,6 +11,7 @@ const SCENE := "res://scenes/world/corridor.tscn"
 const LEGS: Dictionary[String, Array] = {
 	"chihuahua": [6.75, 5570.0, 14.0],
 	"carretera": [8.25, 1700.0, 25.0],
+	"costura": [8.25, 4150.0, 20.0],
 	"juarez_puente": [6.75, -4330.0, 14.0],
 	"el_paso": [6.75, -4990.0, 14.0],
 }
